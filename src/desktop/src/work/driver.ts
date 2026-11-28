@@ -270,7 +270,11 @@ function parseExecutionProfile(
     throw new BrokerPipeError("shape");
   const allowedPorts = allowedPortsValue as number[];
   const requirement = (policy as Record<string, unknown>).listener_requirement;
-  if (!requirement || typeof requirement !== "object" || Array.isArray(requirement))
+  if (
+    !requirement ||
+    typeof requirement !== "object" ||
+    Array.isArray(requirement)
+  )
     throw new BrokerPipeError("shape");
   const r = requirement as Record<string, unknown>;
   const strings = (key: string, maxItems: number, maxLength: number) => {
@@ -461,14 +465,19 @@ function previewAuthEpoch(previewHash: string): string {
   }
 }
 
-function parseModelProbeStatus(value: unknown, probeId: string): ModelProbeStatus {
+function parseModelProbeStatus(
+  value: unknown,
+  probeId: string,
+): ModelProbeStatus {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new BrokerPipeError("shape");
   const d = value as Record<string, unknown>;
   const keys =
     "binding_id,created_at,expires_at,operation_id,preview_hash,probe_id,profile_id,profile_revision,run_id,safe_error,state,task_id,updated_at,usage";
-  if (Object.keys(d).sort().join(",") !== keys) throw new BrokerPipeError("shape");
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (Object.keys(d).sort().join(",") !== keys)
+    throw new BrokerPipeError("shape");
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const digest = /^[0-9a-f]{64}$/;
   const str = (key: string) => {
     const field = d[key];
@@ -485,12 +494,16 @@ function parseModelProbeStatus(value: unknown, probeId: string): ModelProbeStatu
   const usageValue = d.usage;
   let usage: ModelProbeStatus["usage"] = null;
   if (usageValue !== null) {
-    if (!usageValue || typeof usageValue !== "object" || Array.isArray(usageValue))
+    if (
+      !usageValue ||
+      typeof usageValue !== "object" ||
+      Array.isArray(usageValue)
+    )
       throw new BrokerPipeError("shape");
     const u = usageValue as Record<string, unknown>;
     if (
       Object.keys(u).sort().join(",") !==
-      "cached_input_tokens,input_tokens,output_tokens,usage_estimated" ||
+        "cached_input_tokens,input_tokens,output_tokens,usage_estimated" ||
       typeof u.input_tokens !== "number" ||
       !Number.isSafeInteger(u.input_tokens) ||
       u.input_tokens < 0 ||
@@ -561,7 +574,10 @@ function parseModelProbePreview(
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new BrokerPipeError("shape");
   const d = value as Record<string, unknown>;
-  if (Object.keys(d).sort().join(",") !== "binding_id,binding_revision,probe_preview")
+  if (
+    Object.keys(d).sort().join(",") !==
+    "binding_id,binding_revision,probe_preview"
+  )
     throw new BrokerPipeError("shape");
   const preview = d.probe_preview;
   if (!preview || typeof preview !== "object" || Array.isArray(preview))
@@ -572,7 +588,8 @@ function parseModelProbePreview(
     "expires_at,max_output_tokens,preview_hash,probe_id,template_hash"
   )
     throw new BrokerPipeError("shape");
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const digest = /^[0-9a-f]{64}$/;
   const expiresAt = p.expires_at;
   const expiry = typeof expiresAt === "string" ? Date.parse(expiresAt) : NaN;
@@ -611,15 +628,20 @@ interface ModelProbeReceiptProof {
 }
 
 function parseModelProbeReceipts(value: unknown): ModelProbeReceiptProof[] {
-  if (!Array.isArray(value) || value.length > 16) throw new BrokerPipeError("shape");
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!Array.isArray(value) || value.length > 16)
+    throw new BrokerPipeError("shape");
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const digest = /^[0-9a-f]{64}$/;
   const now = Date.now();
   return value.map((entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       throw new BrokerPipeError("shape");
     const proof = entry as Record<string, unknown>;
-    if (Object.keys(proof).sort().join(",") !== "client_request_id,receipt,signature")
+    if (
+      Object.keys(proof).sort().join(",") !==
+      "client_request_id,receipt,signature"
+    )
       throw new BrokerPipeError("shape");
     const receipt = proof.receipt;
     if (!receipt || typeof receipt !== "object" || Array.isArray(receipt))
@@ -627,7 +649,8 @@ function parseModelProbeReceipts(value: unknown): ModelProbeReceiptProof[] {
     const d = receipt as Record<string, unknown>;
     const keys =
       "auth_epoch,binding_id,device_id,expires_at,nonce,org_id,preview_hash,probe_id,receipt_hash,receipt_ref,session_id,state,subject_id,v";
-    if (Object.keys(d).sort().join(",") !== keys) throw new BrokerPipeError("shape");
+    if (Object.keys(d).sort().join(",") !== keys)
+      throw new BrokerPipeError("shape");
     const str = (key: string) => {
       const field = d[key];
       if (typeof field !== "string") throw new BrokerPipeError("shape");
@@ -1102,21 +1125,29 @@ export class WorkDeviceDriver {
     ) {
       throw new BrokerPipeError("shape");
     }
-    const profile = this.readBundleProfile();
+    const bundleProfile = this.readBundleProfile();
+    const profile = await this.getActiveExecutionProfile(
+      bundleProfile.profile_id,
+    );
+    if (
+      profile.runtimeDigest !== bundleProfile.runtime_digest ||
+      profile.toolManifestHash !== bundleProfile.tool_manifest_hash
+    )
+      throw new BrokerPipeError("shape");
     const targetSelection = {
       kind: "local",
-      profile_id: profile.profile_id,
-      profile_revision: String(profile.profile_revision),
-      profile_hash: profile.profile_hash,
+      profile_id: profile.profileId,
+      profile_revision: String(profile.revision),
+      profile_hash: profile.contentHash,
       device_id: deviceId,
       session_id: sessionId,
       workspace_grants: input.selectedGrantIds.map((id, index) => ({
         grant_id: id,
         grant_revision: grants[index].revision,
       })),
-      runtime_digest: profile.runtime_digest,
-      tool_manifest_hash: profile.tool_manifest_hash,
-      model_version: profile.model_version,
+      runtime_digest: profile.runtimeDigest,
+      tool_manifest_hash: profile.toolManifestHash,
+      model_version: profile.model,
     };
     this.checkEpoch();
     const preview = await this.deps.api.request<{
@@ -1166,9 +1197,9 @@ export class WorkDeviceDriver {
       targetSelectionHash: preview.target_selection_hash,
       selectedGrantIds: input.selectedGrantIds,
       grantRevisions: grants.map((grant) => grant.revision),
-      profileId: profile.profile_id,
-      profileRevision: profile.profile_revision,
-      profileHash: profile.profile_hash,
+      profileId: profile.profileId,
+      profileRevision: profile.revision,
+      profileHash: profile.contentHash,
       artifactClassificationFloor: preview.artifact_classification_floor,
       availableDestinations: preview.available_destinations,
     });
@@ -1570,7 +1601,9 @@ export class WorkDeviceDriver {
     return parseExecutionProfile(response, profileId, profileRevision);
   }
 
-  async getActiveExecutionProfile(profileId: string): Promise<ExecutionProfile> {
+  async getActiveExecutionProfile(
+    profileId: string,
+  ): Promise<ExecutionProfile> {
     if (
       this.state !== "running" ||
       !this.record ||
@@ -1613,7 +1646,8 @@ export class WorkDeviceDriver {
   }
 
   async getModelProbe(probeId: string): Promise<ModelProbeStatus> {
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (this.state !== "running" || !this.record || !uuid.test(probeId))
       throw new BrokerPipeError("shape");
     this.checkEpoch();
@@ -1630,7 +1664,8 @@ export class WorkDeviceDriver {
     sessionId: string,
     revision: string,
   ): Promise<ModelProbePreview> {
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const bindingRevision = Number(revision);
     if (
       this.state !== "running" ||
@@ -1660,7 +1695,8 @@ export class WorkDeviceDriver {
     port: number,
     sessionId: string,
   ): Promise<ModelBindingConfirmation | undefined> {
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (
       this.state !== "running" ||
       !this.record ||
@@ -1738,12 +1774,19 @@ export class WorkDeviceDriver {
         (typeof p.listener_signer_thumbprint !== "string" ||
           p.listener_signer_thumbprint.length === 0 ||
           p.listener_signer_thumbprint.length > 256 ||
-          p.listener_signer_thumbprint.trim() !== p.listener_signer_thumbprint)) ||
+          p.listener_signer_thumbprint.trim() !==
+            p.listener_signer_thumbprint)) ||
       (!p.listener_owner_is_current_user &&
-        !profile.listenerRequirement.allowedServiceSids.includes(p.listener_owner_sid)) ||
-      !(profile.listenerRequirement.allowUserPinnedHash ||
+        !profile.listenerRequirement.allowedServiceSids.includes(
+          p.listener_owner_sid,
+        )) ||
+      !(
+        profile.listenerRequirement.allowUserPinnedHash ||
         (typeof p.listener_signer_thumbprint === "string" &&
-          profile.listenerRequirement.allowedSigners.includes(p.listener_signer_thumbprint))) ||
+          profile.listenerRequirement.allowedSigners.includes(
+            p.listener_signer_thumbprint,
+          ))
+      ) ||
       p.local_ref !== `http://127.0.0.1:${port}` ||
       typeof p.nonce !== "string" ||
       !/^[A-Za-z0-9_-]{8,128}$/.test(p.nonce) ||
@@ -1813,7 +1856,11 @@ export class WorkDeviceDriver {
     sessionId: string,
   ): Promise<DeviceModelBinding> {
     const profile = await this.getActiveExecutionProfile(profileId);
-    const confirmation = await this.configureLocalModel(profile, port, sessionId);
+    const confirmation = await this.configureLocalModel(
+      profile,
+      port,
+      sessionId,
+    );
     if (!confirmation) throw new BrokerPipeError("cancelled");
     this.checkEpoch();
     if (this.state !== "running" || !this.record)
@@ -1834,7 +1881,8 @@ export class WorkDeviceDriver {
       listener_identity_hash: confirmation.proof.listenerIdentityHash,
       listener_signer_thumbprint: confirmation.proof.listenerSignerThumbprint,
       listener_owner_sid: confirmation.proof.listenerOwnerSid,
-      listener_owner_is_current_user: confirmation.proof.listenerOwnerIsCurrentUser,
+      listener_owner_is_current_user:
+        confirmation.proof.listenerOwnerIsCurrentUser,
       nonce: confirmation.proof.nonce,
       expires_at: confirmation.proof.expiresAt,
     };
@@ -1861,7 +1909,9 @@ export class WorkDeviceDriver {
       Object.keys(response).sort().join(",") !==
         "binding_hash,binding_id,created_at,device_id,listener_identity_hash,local_ref,probe_preview,profile_hash,profile_id,profile_revision,revision,session_id,status,updated_at" ||
       typeof response.binding_id !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.binding_id) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        response.binding_id,
+      ) ||
       response.device_id !== record.deviceId ||
       response.session_id !== sessionId ||
       response.profile_id !== profile.profileId ||
@@ -1879,7 +1929,11 @@ export class WorkDeviceDriver {
     )
       throw new BrokerPipeError("shape");
     const preview = parseModelProbePreview(
-      { binding_id: response.binding_id, binding_revision: response.revision, probe_preview: response.probe_preview },
+      {
+        binding_id: response.binding_id,
+        binding_revision: response.revision,
+        probe_preview: response.probe_preview,
+      },
       response.binding_id,
       1,
     );
@@ -1904,7 +1958,8 @@ export class WorkDeviceDriver {
   async submitConfigurationProbe(
     bindingId: string,
   ): Promise<ConfigurationProbeSubmission> {
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const binding = this.modelBindings.get(bindingId);
     if (
       this.state !== "running" ||

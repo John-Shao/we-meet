@@ -82,7 +82,9 @@ function modelBindingHash(port = 11434) {
           executionProfile.contentHash,
           localRef,
           listenerIdentityHash,
-        ].map(field).join("|"),
+        ]
+          .map(field)
+          .join("|"),
     )
     .digest("hex");
 }
@@ -205,9 +207,9 @@ function localIntentReply(method, fields) {
         device_id: deviceId,
         session_id: fields.session_id ?? "22222222-2222-4222-8222-222222222222",
         request_id: fields.client_request_id,
-        input_hash: fields.input_hash ?? createHash("sha256")
-          .update("device-model-probe-v1")
-          .digest("hex"),
+        input_hash:
+          fields.input_hash ??
+          createHash("sha256").update("device-model-probe-v1").digest("hex"),
         preview_hash: fields.preview_hash,
         target_selection_hash: fields.target_selection_hash,
         selected_grant_ids: fields.selected_grant_ids ?? [],
@@ -344,6 +346,8 @@ function harness(t, overrides = {}) {
       status: "active",
       created_at: "2026-11-28T00:00:00Z",
     }),
+    getActiveExecutionProfile: (action, options) =>
+      apiResponses.getExecutionProfile(action, { id: options.id, id2: "2" }),
     createDeviceModelBinding: (action, options) => ({
       binding_id: bindingId,
       device_id: options.id,
@@ -586,7 +590,9 @@ function harness(t, overrides = {}) {
             status:
               fields.action === "discard" ? "discarded" : "pending_confirm",
             request_id: fields.draft_request_id,
-            version_id: preparedEdit?.version_id ?? "33333333-3333-4333-8333-333333333333",
+            version_id:
+              preparedEdit?.version_id ??
+              "33333333-3333-4333-8333-333333333333",
             content_hash: fields.sealed_hash,
           },
         };
@@ -594,7 +600,8 @@ function harness(t, overrides = {}) {
         data: {
           status: "pending_publish",
           request_id: fields.draft_request_id,
-          version_id: preparedEdit?.version_id ?? "33333333-3333-4333-8333-333333333333",
+          version_id:
+            preparedEdit?.version_id ?? "33333333-3333-4333-8333-333333333333",
           artifact_id: "11111111-1111-4111-8111-111111111111",
           device_id: deviceId,
           session_id: "22222222-2222-4222-8222-222222222222",
@@ -614,7 +621,9 @@ function harness(t, overrides = {}) {
             artifact_id: "11111111-1111-4111-8111-111111111111",
             base_version_no: 1,
             base_hash: "a".repeat(64),
-            version_id: preparedEdit?.version_id ?? "33333333-3333-4333-8333-333333333333",
+            version_id:
+              preparedEdit?.version_id ??
+              "33333333-3333-4333-8333-333333333333",
             format: "text/markdown",
             content_hash: fields.sealed_hash.slice(7),
             bytes: 11,
@@ -1030,7 +1039,10 @@ test("the poll submits each Host receipt to REST before confirming its model res
     return {};
   };
   await h.driver.start();
-  await waitFor(() => confirmations.length === proofs.length, "receipt confirmations");
+  await waitFor(
+    () => confirmations.length === proofs.length,
+    "receipt confirmations",
+  );
   await h.driver.stop();
   assert.ok(receiptRequests.length > 0);
   for (const request of receiptRequests)
@@ -1359,8 +1371,14 @@ test("getExecutionProfile returns canonical bounds and listener policy", async (
 
 test("getExecutionProfile rejects invalid bounds, policy and identifiers", async (t) => {
   const h = harness(t);
-  await assert.rejects(h.driver.getExecutionProfile("profile-1", "0"), BrokerPipeError);
-  await assert.rejects(h.driver.getExecutionProfile(" profile-1", "1"), BrokerPipeError);
+  await assert.rejects(
+    h.driver.getExecutionProfile("profile-1", "0"),
+    BrokerPipeError,
+  );
+  await assert.rejects(
+    h.driver.getExecutionProfile(" profile-1", "1"),
+    BrokerPipeError,
+  );
   await h.driver.start();
   await assert.rejects(
     h.driver.configureLocalModel(executionProfile, 11435, sessionId),
@@ -1372,16 +1390,26 @@ test("getExecutionProfile rejects invalid bounds, policy and identifiers", async
     { max_output_tokens: 4097 },
     { max_turns: 9007199254740992 },
     { status: "draft" },
-    { endpoint_policy: { allowed_ports: [11434], listener_requirement: {
-      allowed_signers: [], allow_pinned_hash: false, allowed_service_sids: [],
-    } } },
+    {
+      endpoint_policy: {
+        allowed_ports: [11434],
+        listener_requirement: {
+          allowed_signers: [],
+          allow_pinned_hash: false,
+          allowed_service_sids: [],
+        },
+      },
+    },
     { unexpected: true },
   ]) {
     h.apiResponses.getExecutionProfile = (action, options) => ({
       ...respond(action, options),
       ...patch,
     });
-    await assert.rejects(h.driver.getExecutionProfile("profile-1", "1"), BrokerPipeError);
+    await assert.rejects(
+      h.driver.getExecutionProfile("profile-1", "1"),
+      BrokerPipeError,
+    );
   }
 });
 
@@ -1391,11 +1419,17 @@ test("getExecutionProfile fences a late response after account change", async (t
     apiResponse(action) {
       if (action !== "getExecutionProfile") return undefined;
       h.auth.epoch++;
-      return h.apiResponses.getExecutionProfile(action, { id: "profile-1", id2: "1" });
+      return h.apiResponses.getExecutionProfile(action, {
+        id: "profile-1",
+        id2: "1",
+      });
     },
   });
   await h.driver.start();
-  await assert.rejects(h.driver.getExecutionProfile("profile-1", "1"), WorkApiError);
+  await assert.rejects(
+    h.driver.getExecutionProfile("profile-1", "1"),
+    WorkApiError,
+  );
 });
 
 test("getActiveExecutionProfile reads the active revision without a revision argument", async (t) => {
@@ -1417,9 +1451,13 @@ test("getCurrentSessionId validates the Broker session reply", async (t) => {
   const h = harness(t);
   await assert.rejects(h.driver.getCurrentSessionId(), BrokerPipeError);
   await h.driver.start();
-  h.pipeResponses.getCurrentSession = () => ({ data: { session_id: sessionId } });
+  h.pipeResponses.getCurrentSession = () => ({
+    data: { session_id: sessionId },
+  });
   assert.equal(await h.driver.getCurrentSessionId(), sessionId);
-  h.pipeResponses.getCurrentSession = () => ({ data: { session_id: "not-a-uuid" } });
+  h.pipeResponses.getCurrentSession = () => ({
+    data: { session_id: "not-a-uuid" },
+  });
   await assert.rejects(h.driver.getCurrentSessionId(), BrokerPipeError);
 });
 
@@ -1527,7 +1565,11 @@ test("refreshModelProbePreview submits the closed request and validates the prev
     seen = options;
     return respond(action, options);
   };
-  const result = await h.driver.refreshModelProbePreview(bindingId, sessionId, "1");
+  const result = await h.driver.refreshModelProbePreview(
+    bindingId,
+    sessionId,
+    "1",
+  );
   assert.deepEqual(result, {
     bindingId,
     bindingRevision: 1,
@@ -1604,7 +1646,11 @@ test("configureLocalModel signs and validates the native binding proof", async (
     confirmFields = fields;
     return { data: modelBindingConfirmation(11434) };
   };
-  const result = await h.driver.configureLocalModel(executionProfile, 11434, sessionId);
+  const result = await h.driver.configureLocalModel(
+    executionProfile,
+    11434,
+    sessionId,
+  );
   assert.equal(result.profileId, executionProfile.profileId);
   assert.equal(result.bindingHash, modelBindingHash(11434));
   assert.notEqual(result.bindingHash, result.listenerIdentityHash);
@@ -1644,7 +1690,11 @@ test("cancelling the model dialog sends approved:false and produces no proof", a
     confirmFields = fields;
     return {};
   };
-  const result = await h.driver.configureLocalModel(executionProfile, 11434, sessionId);
+  const result = await h.driver.configureLocalModel(
+    executionProfile,
+    11434,
+    sessionId,
+  );
   assert.equal(result, undefined);
   assert.equal(confirmFields.approved, false);
 });
@@ -1697,7 +1747,11 @@ test("createDeviceModelBinding submits the signed proof and returns its preview"
     seen = options;
     return respond(action, options);
   };
-  const result = await h.driver.createDeviceModelBinding(executionProfile.profileId, 11434, sessionId);
+  const result = await h.driver.createDeviceModelBinding(
+    executionProfile.profileId,
+    11434,
+    sessionId,
+  );
   assert.equal(result.bindingId, bindingId);
   assert.equal(result.bindingRevision, 1);
   assert.equal(result.profileId, executionProfile.profileId);
@@ -1738,8 +1792,12 @@ test("submitConfigurationProbe signs and submits the fixed empty-grant intent", 
   const activeProfile = h.apiResponses.getExecutionProfile;
   h.apiResponses.getActiveExecutionProfile = (action, options) =>
     activeProfile(action, { id: options.id, id2: "2" });
-  h.pipeResponses.confirmLocalModel = () => ({ data: modelBindingConfirmation(11434) });
-  h.pipeResponses.getCurrentSession = () => ({ data: { session_id: sessionId } });
+  h.pipeResponses.confirmLocalModel = () => ({
+    data: modelBindingConfirmation(11434),
+  });
+  h.pipeResponses.getCurrentSession = () => ({
+    data: { session_id: sessionId },
+  });
   h.pipeResponses.confirmLocalConfigurationProbe = localIntentReply;
   const taskId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const runId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -1774,7 +1832,7 @@ test("submitConfigurationProbe signs and submits the fixed empty-grant intent", 
   assert.deepEqual(submission.body.local_intent.grant_revisions, []);
   assert.equal(
     submission.body.local_intent.input_hash,
-    createHash("sha256").update("device-model-probe-v1").digest("hex")
+    createHash("sha256").update("device-model-probe-v1").digest("hex"),
   );
   assert.ok(h.events.includes("gesture:confirmConfigurationProbe"));
 });
@@ -1794,7 +1852,11 @@ test("createDeviceModelBinding fences a late response after account change", asy
     return respond(action, options);
   };
   await assert.rejects(
-    h.driver.createDeviceModelBinding(executionProfile.profileId, 11434, sessionId),
+    h.driver.createDeviceModelBinding(
+      executionProfile.profileId,
+      11434,
+      sessionId,
+    ),
     WorkApiError,
   );
 });
@@ -2551,9 +2613,7 @@ test("local artifact edit carries task context, signs, publishes and completes t
     format: "text/markdown",
     body: "edited body",
     clipboardDerived: true,
-    clipboardSourceVersionIds: [
-      "99999999-9999-4999-8999-999999999999",
-    ],
+    clipboardSourceVersionIds: ["99999999-9999-4999-8999-999999999999"],
   });
   assert.equal(h.preparedEdit().clipboard_derived, true);
   assert.deepEqual(h.preparedEdit().clipboard_source_version_ids, [
@@ -2646,12 +2706,14 @@ test("submitLocalTask previews, confirms natively, signs and submits the exact l
   assert.deepEqual(confirmationFacts.availableDestinations, ["device_local"]);
   const relevant = h.events.filter(
     (event) =>
+      event === "api:getActiveExecutionProfile" ||
       event === "api:createLocalTaskPreview" ||
       event === "gesture:confirmSubmission" ||
       event === "pipe:confirmLocalSubmission" ||
       event === "api:submitLocalTask",
   );
   assert.deepEqual(relevant, [
+    "api:getActiveExecutionProfile",
     "api:createLocalTaskPreview",
     "gesture:confirmSubmission",
     "pipe:confirmLocalSubmission",
@@ -2664,21 +2726,36 @@ test("submitLocalTask previews, confirms natively, signs and submits the exact l
   ]);
   assert.deepEqual(submit.body.local_intent.grant_revisions, ["1"]);
   assert.equal(submit.body.local_intent.profile_id, "profile-dev-fixture-v1");
-  assert.equal(submit.body.local_intent.profile_revision, "1");
-  assert.equal(
-    submit.body.local_intent.profile_hash,
-    createHash("sha256")
-      .update(
-        readFileSync(
-          path.join(
-            h.resourceRoot,
-            "work-device-bundle",
-            "dev-fixture-profile.json",
-          ),
-        ),
-      )
-      .digest("hex"),
+  assert.equal(submit.body.local_intent.profile_revision, "2");
+  assert.equal(submit.body.local_intent.profile_hash, "e".repeat(64));
+  assert.equal(submit.body.target_selection.profile_hash, "e".repeat(64));
+});
+
+test("submitLocalTask refuses active profile drift from the shipped bundle", async (t) => {
+  const h = harness(t);
+  await h.driver.start();
+  await h.driver.grantWorkspace(["WeMeet成果"]);
+  h.apiResponses.getActiveExecutionProfile = (action, options) => ({
+    ...h.apiResponses.getExecutionProfile(action, { id: options.id, id2: "2" }),
+    runtime_digest: "c".repeat(64),
+  });
+  await assert.rejects(
+    () =>
+      h.driver.submitLocalTask({
+        clientRequestId: "local-submit-drift",
+        inputRef: "12345678-1234-4234-8234-123456789abc",
+        inputHash: `sha256:${"a".repeat(64)}`,
+        inputBytes: 27,
+        title: "local goal",
+        templateId: "summary",
+        templateVersion: 1,
+        permissionMode: "ask_each",
+        outputFormat: "text/markdown",
+        selectedGrantIds: [workspaceGrantId],
+      }),
+    (error) => error.code === "shape",
   );
+  assert.ok(!h.events.includes("api:createLocalTaskPreview"));
 });
 
 test("the config carries the dev fixture profile's real hashes and profile_id", async (t) => {

@@ -91,6 +91,70 @@ function provisionLocalPolicy(actor) {
   );
   return org;
 }
+function provisionExecutionProfile(actor, port) {
+  const org = one("select id from work.org order by created_at limit 1");
+  const fixture = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        project,
+        "dist",
+        "work-device",
+        "work-device-bundle",
+        "dev-fixture-profile.json",
+      ),
+      "utf8",
+    ),
+  );
+  const profile = {
+    profile_id: fixture.profile_id,
+    kind: "device_local",
+    provider: "device_local",
+    model: "fixture-model",
+    api_type: "chat_completions",
+    residency: "device",
+    endpoint_policy: {
+      allowed_ports: [port],
+      listener_requirement: {
+        allowed_signers: fixture.listener_requirement.allowed_signers,
+        allow_pinned_hash: fixture.listener_requirement.allow_user_pinned_hash,
+        allowed_service_sids: fixture.listener_requirement.allowed_service_sids,
+      },
+    },
+    tokenizer_id: "fixture",
+    context_tokens: 4096,
+    max_request_bytes: 262144,
+    max_output_tokens: 1024,
+    usage_mode: "actual",
+    runtime_digest: fixture.runtime_digest,
+    tool_manifest_hash: fixture.tool_manifest_hash,
+    compat_profile_version: String(fixture.compat_profile_version),
+    max_turns: 4,
+    status: "draft",
+  };
+  const json = JSON.stringify(profile).replace(/'/g, "''");
+  const requestId = `e2e-profile-${Date.now()}`;
+  psql(
+    `begin; select set_config('app.org_id','${org}',true); select set_config('app.subject_id','${actor}',true); select work.publish_execution_profile('${org}','${actor}','${requestId}','${json}'::jsonb); commit;`,
+  );
+  const revision = Number(
+    one(
+      `select max(revision) from work.execution_profile_revision where org_id='${org}' and profile_id='${fixture.profile_id}'`,
+    ),
+  );
+  const activeRevision = Number(
+    one(
+      `select coalesce(max(revision),0) from work.execution_profile_revision where org_id='${org}' and profile_id='${fixture.profile_id}' and status='active'`,
+    ),
+  );
+  psql(
+    `begin; select set_config('app.org_id','${org}',true); select set_config('app.subject_id','${actor}',true); select work.activate_execution_profile('${org}','${actor}','${requestId}-activate','${fixture.profile_id}',${revision},${activeRevision}); commit;`,
+  );
+  const contentHash = one(
+    `select content_hash from work.execution_profile_revision where org_id='${org}' and profile_id='${fixture.profile_id}' and revision=${revision}`,
+  );
+  console.error("stage execution profile", fixture.profile_id, revision);
+  return contentHash;
+}
 async function freePort() {
   const server = net.createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -347,6 +411,7 @@ async function main() {
     ]),
   );
   await startFixture();
+  const profileHash = provisionExecutionProfile(actor, fixturePort);
   const env = {
     ...process.env,
     WEMEET_USER_DATA: userData,
@@ -831,9 +896,7 @@ async function main() {
     assert.match(acceptanceTruthRaw.proofDigest, /^[0-9a-f]{64}$/);
 
     const brokerPid = await app.evaluate(() => globalThis.__workE2EBrokerPid);
-    const viewerPid = await app.evaluate(() =>
-      globalThis.__workE2EViewerPid(),
-    );
+    const viewerPid = await app.evaluate(() => globalThis.__workE2EViewerPid());
     const electronPath = require("electron");
     const receipt = {
       passed: true,
@@ -880,7 +943,7 @@ async function main() {
       noGesturePreparePipeFrameCount,
       dbAcceptanceTruth: acceptanceTruthRaw,
       device: config.profile_id,
-      profileHash: config.runtime_digest,
+      profileHash,
       testedAt: new Date().toISOString(),
     };
     assert.equal(receipt.viewerGestureObserved, true, "viewerGestureObserved");

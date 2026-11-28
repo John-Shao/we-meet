@@ -1,6 +1,7 @@
 const { app, dialog, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 
 const originalHandle = ipcMain.handle;
 ipcMain.handle = function (channel, listener) {
@@ -247,17 +248,62 @@ app.prependOnceListener("ready", () => {
       "utf8",
     ),
   );
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const step = async (name, fn) => {
+    try {
+      return await fn();
+    } catch (error) {
+      throw new Error(`${name}:${error.message}`);
+    }
+  };
+  const prepareFixtureModel = async (driver, port) => {
+    const sessionDeadline = Date.now() + 30000;
+    let sessionId;
+    while (!sessionId) {
+      try {
+        sessionId = await step("session", () => driver.getCurrentSessionId());
+      } catch (error) {
+        if (Date.now() >= sessionDeadline) throw error;
+        await wait(200);
+      }
+    }
+    const binding = await step("binding", () =>
+      driver.createDeviceModelBinding(profile.profile_id, port, sessionId),
+    );
+    const submission = await step("probe-submit", () =>
+      driver.submitConfigurationProbe(binding.bindingId),
+    );
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+      const approvals = await step("approvals-list", () =>
+        driver.listPendingLocalApprovals(),
+      );
+      for (const approval of approvals) {
+        if (approval.taskId !== submission.taskId) continue;
+        try {
+          const detail = await step("approval-read", () =>
+            driver.getLocalApproval(approval.approvalId),
+          );
+          await step("approval-decide", () =>
+            driver.decideLocalApproval(detail, "approved", randomUUID()),
+          );
+        } catch {}
+      }
+      const probe = await step("probe-status", () =>
+        driver.getModelProbe(submission.probeId),
+      );
+      if (probe.state === "verified") return;
+      if (probe.state === "failed")
+        throw new Error(`probe_failed:${probe.safeError || "unknown"}`);
+      await wait(200);
+    }
+    throw new Error("probe_timeout");
+  };
   const timer = setInterval(() => {
     const driver = globalThis.__workE2EDriver;
     if (!driver || driver.currentState !== "running") return;
     clearInterval(timer);
-    void driver
-      .configureLocalModel(profile.profile_id, Number(fixturePort), {
-        allowedSigners: profile.listener_requirement.allowed_signers,
-        allowUserPinnedHash:
-          profile.listener_requirement.allow_user_pinned_hash,
-        allowedServiceSids: profile.listener_requirement.allowed_service_sids,
-      })
+    void prepareFixtureModel(driver, Number(fixturePort))
       .then(() => fs.writeFileSync(readyFile, "ok"))
       .catch((error) => fs.writeFileSync(readyFile, `error:${error.message}`));
   }, 100);
