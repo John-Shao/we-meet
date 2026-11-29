@@ -111,6 +111,6 @@ Failures emit only an enumeration code on stderr and no evidence object. Prompts
 
 - The runner removes its temporary fixture secret but intentionally retains run, receipt, usage, artifact, and audit evidence. It does not delete Content Store objects or database rows.
 - The real secret file is operator-managed and is not removed. Revoke or rotate staging credentials through `work-provider-setup` under normal change control.
-- Credential creation is not a reusable mint API: repeated runs for the same provider can fail with `provider_credential_exists`. Prefer a fresh isolated staging organization or explicitly rotate/revoke the old credential.
+- Credential creation is not a reusable mint API: repeated runs for the same provider can fail with `provider_credential_failed` (the child error is intentionally not echoed). Prefer a fresh isolated staging organization or explicitly rotate/revoke the old credential.
 - A timed-out run is still waiting for reconciliation and can hold quota. Inspect it with `work-reconcile -org ORG -scan`. Use `-finish-from-receipt` only when trusted receipt/staged-output evidence exists; never fabricate `sent_succeeded`, mark an unknown call successful, or resend the model request.
 - Successful runs finish at `awaiting_acceptance`; artifact publication is not task acceptance. Retire staging tasks/orgs through the normal lifecycle rather than ad hoc SQL deletion.
