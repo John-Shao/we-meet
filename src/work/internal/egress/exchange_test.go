@@ -183,6 +183,12 @@ func TestExecuteProviderFailureIsUnknown(t *testing.T) {
 		{name: "400_with_nested_cache_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens_details":{"cached_tokens":1}}}`), wantCause: "status_with_usage"},
 		{name: "400_with_malformed_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":"unknown"}`), wantCause: "status_with_usage"},
 		{name: "400_with_negative_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens":-1}}`), wantCause: "status_with_usage"},
+		{name: "400_with_total_tokens", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"total_tokens":5}}`), wantCause: "status_with_usage"},
+		{name: "400_with_unknown_usage_field", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"billing_tokens":5}}`), wantCause: "status_with_usage"},
+		{name: "400_with_duplicate_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens":5},"usage":null}`), wantCause: "status_with_usage"},
+		{name: "400_with_duplicate_counter", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens":5,"prompt_tokens":0}}`), wantCause: "status_with_usage"},
+		{name: "400_with_duplicate_cached_counter", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens_details":{"cached_tokens":5,"cached_tokens":0}}}`), wantCause: "status_with_usage"},
+		{name: "400_with_unknown_usage_details", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens_details":{"audio_tokens":5}}}`), wantCause: "status_with_usage"},
 		{name: "truncated", handler: truncated, wantCause: "truncated_response"},
 		{
 			name:    "timeout",
@@ -236,7 +242,7 @@ func TestExecuteProviderFailureIsUnknown(t *testing.T) {
 }
 
 func TestExecuteProviderRejectionAttachesZeroUsageReceipt(t *testing.T) {
-	const evidenceBody = `{"error":{"message":"model not allowed","type":"invalid_request_error"}}`
+	const evidenceBody = `{"error":{"message":"model not allowed","type":"invalid_request_error"},"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0,"prompt_cache_hit_tokens":0,"prompt_tokens_details":{"cached_tokens":0}}}`
 	store := newMemoryStore()
 	gate := newGate()
 	provider := newProvider(t, statusHandler(400, evidenceBody))

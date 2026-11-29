@@ -251,36 +251,89 @@ func rejectionCode(status int) string {
 // errorBodyHasTokens reports whether a 4xx body claims consumed tokens or cannot
 // prove the absence of usage. Such a body cannot justify rejected_not_executed.
 func errorBodyHasTokens(body []byte) bool {
-	var envelope struct {
-		Usage json.RawMessage `json:"usage"`
-	}
-	if err := json.Unmarshal(body, &envelope); err != nil {
+	envelope, ok := uniqueJSONObject(body)
+	if !ok {
 		return true
 	}
-	if len(envelope.Usage) == 0 || string(envelope.Usage) == "null" {
+	rawUsage, exists := envelope["usage"]
+	if !exists || bytes.Equal(bytes.TrimSpace(rawUsage), []byte("null")) {
 		return false
 	}
-	var usage struct {
-		PromptTokens         *int64 `json:"prompt_tokens"`
-		CompletionTokens     *int64 `json:"completion_tokens"`
-		PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
-		PromptTokensDetails  *struct {
-			CachedTokens *int64 `json:"cached_tokens"`
-		} `json:"prompt_tokens_details"`
-	}
-	if err := json.Unmarshal(envelope.Usage, &usage); err != nil {
+	usage, ok := uniqueJSONObject(rawUsage)
+	if !ok {
 		return true
 	}
-	counts := []*int64{usage.PromptTokens, usage.CompletionTokens, usage.PromptCacheHitTokens}
-	if usage.PromptTokensDetails != nil {
-		counts = append(counts, usage.PromptTokensDetails.CachedTokens)
-	}
-	for _, count := range counts {
-		if count != nil && (*count < 0 || *count > 0) {
+	for key := range usage {
+		switch key {
+		case "prompt_tokens", "completion_tokens", "total_tokens", "prompt_cache_hit_tokens", "prompt_tokens_details":
+		default:
 			return true
 		}
 	}
-	return false
+	for _, key := range []string{"prompt_tokens", "completion_tokens", "total_tokens", "prompt_cache_hit_tokens"} {
+		raw, present := usage[key]
+		if !present || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			continue
+		}
+		var count int64
+		if err := json.Unmarshal(raw, &count); err != nil || count != 0 {
+			return true
+		}
+	}
+	rawDetails, present := usage["prompt_tokens_details"]
+	if !present || bytes.Equal(bytes.TrimSpace(rawDetails), []byte("null")) {
+		return false
+	}
+	details, ok := uniqueJSONObject(rawDetails)
+	if !ok {
+		return true
+	}
+	for key := range details {
+		if key != "cached_tokens" {
+			return true
+		}
+	}
+	rawCached, present := details["cached_tokens"]
+	if !present || bytes.Equal(bytes.TrimSpace(rawCached), []byte("null")) {
+		return false
+	}
+	var cached int64
+	return json.Unmarshal(rawCached, &cached) != nil || cached != 0
+}
+
+func uniqueJSONObject(body []byte) (map[string]json.RawMessage, bool) {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, false
+	}
+	fields := make(map[string]json.RawMessage)
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return nil, false
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return nil, false
+		}
+		if _, duplicate := fields[key]; duplicate {
+			return nil, false
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return nil, false
+		}
+		fields[key] = value
+	}
+	if _, err := decoder.Token(); err != nil {
+		return nil, false
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return nil, false
+	}
+	return fields, true
 }
 
 func transportFailure(ctx context.Context, err error) *ProviderFailure {
