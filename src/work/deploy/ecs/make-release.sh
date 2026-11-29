@@ -157,6 +157,8 @@ cp "$ROOT/scripts/run-retention-preflight.sh" "$OUT/"
 # 只入一半就红；再加 service／timer／env 模板三件（env 模板只放组织清单，口令仍复用 work-worker.env）。
 cp "$ROOT/scripts/retention-scan.sql" "$OUT/"
 cp "$ROOT/scripts/run-retention-scan.sh" "$OUT/"
+cp "$ROOT/scripts/content-reconcile.sql" "$OUT/"
+cp "$ROOT/scripts/run-content-reconcile.sh" "$OUT/"
 cp "$ROOT/deploy/ecs/work-retention-scan.service" "$OUT/"
 cp "$ROOT/deploy/ecs/work-retention-scan.timer" "$OUT/"
 cp "$ROOT/deploy/ecs/work-retention-scan.env.example" "$OUT/"

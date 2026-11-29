@@ -78,6 +78,15 @@ test('every packaged path exists in the repo', () => {
   );
 });
 
+test('the read-only Content Store reconciler travels with its SQL twin', () => {
+  for (const needed of ['scripts/content-reconcile.sql', 'scripts/run-content-reconcile.sh']) {
+    assert.ok(copySources.includes(needed), `make-release.sh does not package ${needed}`);
+  }
+  const wrapper = readFileSync(join(WORK_DIR, 'scripts/run-content-reconcile.sh'), 'utf8');
+  assert.match(wrapper, /content-reconcile\.sql/);
+  assert.doesNotMatch(wrapper, /\b(rm|mv|unlink|shred)\b/);
+});
+
 test('the governance role provisioner travels with the rollout package', () => {
   assert.ok(
     copySources.includes('deploy/ecs/provision-r0b-roles.sh'),

@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -190,9 +191,24 @@ func parseRef(orgID, contentRef string) (string, int, error) {
 	}
 	version := 1
 	if len(parts) == 2 {
-		if _, err := fmt.Sscanf(parts[1], "v=%d", &version); err != nil || version <= 0 {
+		query := parts[1]
+		if !strings.HasPrefix(query, "v=") {
 			return "", 0, errors.New("invalid content key version")
 		}
+		digits := strings.TrimPrefix(query, "v=")
+		if digits == "" {
+			return "", 0, errors.New("invalid content key version")
+		}
+		for _, digit := range digits {
+			if digit < '0' || digit > '9' {
+				return "", 0, errors.New("invalid content key version")
+			}
+		}
+		parsed, err := strconv.Atoi(digits)
+		if err != nil || parsed <= 0 {
+			return "", 0, errors.New("invalid content key version")
+		}
+		version = parsed
 	}
 	return segments[1], version, nil
 }

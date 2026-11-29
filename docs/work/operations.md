@@ -524,6 +524,13 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 - 手工补跑用包装件 `run-retention-scan.sh`，不手抄 SQL；空 org 清单按配错退 1。`verify-r0a-0027.sh` 对 reconcile／retention／runstream 分别输出 `reconcile_org_coverage=true|FALSE`、`retention_org_coverage=true|FALSE` 与 `runstream_org_coverage=true|FALSE`，三者均按完整组织集合精确比较，不再按数量比较或只告警；本地运行时契约覆盖精确匹配、同数量错组织、缺失、重复、空清单、缺配置、重复配置、缺 env 与 SQL 失败。
 - `content_orphans` 只报不删、不进退出码；与 `shred_stuck` 同轮 PAIR 行一起看。refs−disk 稳态属正常（行比对象活得久），要盯的是 status='active' 行的 dangling 引用；孤儿先定性再决定回收，不写自动删除。
 
+#### 8.2.1 Content Store 只读对账
+
+- 包装件 `run-content-reconcile.sh` 与 `content-reconcile.sql` 成对交付；SQL 只调用 `work.list_content_refs` 和只读 outbox 查询，不执行 expiry/shred/delete。脚本要求 `WORK_DATABASE_URL`、非空 `WORK_CONTENT_RECONCILE_ORGS` 和已存在的 `WORK_CONTENT_DIR`，缺任一项即退 1。
+- 每组织输出 `content_refs/content_ref_ids/content_objects/content_live/content_orphans/content_dangling/content_shared_refs/content_tmp/content_invalid_objects/content_invalid_refs/shred_stuck`；`.tmp` 是崩溃遗留，非法 32 位小写 hex 对象/引用单列，不静默当成正常对象。
+- 默认只报不删、异常不退非零；门禁场景设 `WORK_CONTENT_RECONCILE_FAIL_ON_DRIFT=1` 时 drift 退 2，数据库/读数/配置错误仍退 1。`WORK_CONTENT_RECONCILE_GRACE_MINUTES` 默认 15 分钟，仅用于 `shred_stuck` 宽限。
+- 该工具不替代真实 bucket 验证、对象级留存/擦除、轮换或 C17 SLO；当前没有自动 timer，生产执行仍需按窗口授权。
+
 ### 8.3 组织退出与留存期
 
 1. 停用 **[生产写]**：`work.apply_execution_entitlement`（仅 work_operator，只有 SQL 入口，无 HTTP/CLI）；恢复是四步 ack（conflict→同 rev ack→rev+1 pending_ack→ack restored），不是"把标志改回来"；禁止裸 UPDATE work.org。详见旧 runbook §5.22。

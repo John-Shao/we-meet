@@ -74,7 +74,7 @@
     },
     "content_store": {
       "value": "local-pilot-deployed-zero-real-requests",
-      "reason": "Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级留存清扫与 key_version 重加密驱动未实现。",
+      "reason": "Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级留存清扫与 key_version 重加密驱动未实现。2026-11-29 仓库新增独立只读 content-reconcile 对账（orphan/dangling/shared/tmp/invalid/shred_stuck），真实 PostgreSQL worker 权限与脚本回归通过；真实 bucket、对象级擦除/轮换与客户数据验证仍未闭合。",
       "evidence": [
         "src/work/internal/content/local.go",
         "src/work/scripts/retention-scan.sql",
@@ -82,7 +82,7 @@
         "docs/work/security.md",
         "docs/work/operations.md"
       ],
-      "verified_at": "2026-11-28"
+      "verified_at": "2026-11-29"
     },
     "cloud_kms": {
       "value": "not-connected-scope-exception-D03B",

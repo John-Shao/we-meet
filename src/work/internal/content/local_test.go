@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -162,5 +163,67 @@ func TestEncodeMasterKeyAcceptsHexAndBase64(t *testing.T) {
 	}
 	if _, err := EncodeMasterKey("short"); err == nil {
 		t.Fatal("short key accepted")
+	}
+}
+
+func TestLocalDeleteIsIdempotent(t *testing.T) {
+	store, err := NewLocal(bytes.Repeat([]byte{15}, 32), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := store.Put(context.Background(), "org_a", []byte("delete once"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := store.Delete(context.Background(), "org_a", ref.ContentRef); err != nil {
+			t.Fatalf("delete attempt %d: %v", attempt+1, err)
+		}
+	}
+	if _, err := store.Get(context.Background(), "org_a", ref.ContentRef); err == nil {
+		t.Fatal("deleted content remained readable")
+	}
+}
+
+func TestLocalRejectsMalformedRefs(t *testing.T) {
+	validID := strings.Repeat("a", 32)
+	cases := []string{
+		"",
+		"file:///tmp/object",
+		"content://work/org_b/" + validID + "?v=1",
+		"content://work/org_a/short?v=1",
+		"content://work/org_a/" + strings.Repeat("z", 32) + "?v=1",
+		"content://work/org_a/" + validID + "?v=0",
+		"content://work/org_a/" + validID + "?v=-1",
+		"content://work/org_a/" + validID + "?v=1&extra=2",
+		"content://work/org_a/" + validID + "/extra?v=1",
+	}
+	for _, contentRef := range cases {
+		if _, _, err := parseRef("org_a", contentRef); err == nil {
+			t.Errorf("malformed content reference accepted: %q", contentRef)
+		}
+	}
+}
+
+func TestLocalCrashTemporaryFileIsNotReadable(t *testing.T) {
+	directory := t.TempDir()
+	store, err := NewLocal(bytes.Repeat([]byte{16}, 32), directory, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := store.Put(context.Background(), "org_a", []byte("committed body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := parseRef("org_a", ref.ContentRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, orgHash("org_a"), id+".enc.tmp"), []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(context.Background(), "org_a", ref.ContentRef)
+	if err != nil || !bytes.Equal(got, []byte("committed body")) {
+		t.Fatalf("committed content after crash temp = %q, %v", got, err)
 	}
 }
