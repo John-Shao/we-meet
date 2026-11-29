@@ -357,9 +357,9 @@ test('a refusal reaches the shell before the pipe is disconnected', () => {
 
 test('only the configured shell process passes the pipe PID predicate', () => {
   const src = read(PIPE);
-  // M2 ruling: same-user is not enough. accept() must compare the OS-reported client PID
+  // M2 ruling: same-user is not enough. try_accept() must compare the OS-reported client PID
   // against the configured shell PID and disconnect on mismatch, BEFORE the handshake.
-  const accept = fnBody(code(src), 'pub fn accept(');
+  const accept = fnBody(code(src), 'pub fn try_accept(');
   assert.match(accept, /GetNamedPipeClientProcessId\(self\.handle, &mut pid\)/);
   assert.match(accept, /if pid != self\.expected_shell_pid \{/);
   assert.match(accept, /return Err\(PipeError::PidMismatch\)/);
