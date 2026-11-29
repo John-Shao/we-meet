@@ -84,6 +84,8 @@ Startup performs these steps:
 7. Compare egress metrics before and after each leg: every leg adds exactly one
    `work_provider_requests_total`; only `success` adds exactly one
    `work_model_ttft_seconds_count`. The timeout leg must add zero TTFT samples.
+8. Require `work_outbox_lag_seconds_count` to increase by at least one after
+   `success`; the timeout leg must never decrease the counter.
 
 The script prints only fixed status lines and a small summary of the runner's
 validated JSON evidence. Child stdout/stderr, Compose output, database URLs,

@@ -927,6 +927,57 @@ def verify_metric_delta(
         raise FixtureError("egress_metrics_mismatch")
 
 
+def read_relay_outbox_lag_count(
+    project: str,
+    env_file: Path,
+    env: dict[str, str],
+) -> int:
+    output = run_command(
+        compose_command(
+            project,
+            env_file,
+            "exec",
+            "-T",
+            "relay",
+            "curl",
+            "--fail",
+            "--silent",
+            "--max-time",
+            "5",
+            "http://127.0.0.1:19091/metrics",
+        ),
+        env=env,
+        timeout=30,
+        capture=True,
+        failure_code="relay_metrics_unavailable",
+    )
+    return metric_total(output, "work_outbox_lag_seconds_count")
+
+
+def metric_delta(before: int, after: int, name: str) -> int:
+    delta = after - before
+    if delta < 0:
+        raise FixtureError("metrics_counter_decreased")
+    return delta
+
+
+def wait_for_outbox_lag_increase(
+    project: str,
+    env_file: Path,
+    env: dict[str, str],
+    before: int,
+) -> tuple[int, int]:
+    deadline = time.monotonic() + 10
+    while True:
+        after = read_relay_outbox_lag_count(project, env_file, env)
+        delta = metric_delta(before, after, "work_outbox_lag_seconds_count")
+        if delta >= 1:
+            return after, delta
+        if time.monotonic() >= deadline:
+            raise FixtureError("outbox_lag_sample_missing")
+        time.sleep(0.25)
+
+
 def run_fixture_leg(
     project: str,
     env_file: Path,
@@ -1074,18 +1125,33 @@ def orchestrate(
     print("Waiting for the authenticated Temporal worker poller...", flush=True)
     wait_for_worker(resources.project, env_file, env)
     before = read_egress_metric_totals(resources.project, env_file, env)
+    relay_before = read_relay_outbox_lag_count(resources.project, env_file, env)
     run_fixture_leg(resources.project, env_file, env, "success")
     after = read_egress_metric_totals(resources.project, env_file, env)
     verify_metric_delta(before, after, "work_provider_requests_total", 1)
     verify_metric_delta(before, after, "work_model_ttft_seconds_count", 1)
-    print("fixture success metrics: PASS; request_delta=1; ttft_delta=1", flush=True)
+    relay_after, outbox_delta = wait_for_outbox_lag_increase(
+        resources.project, env_file, env, relay_before
+    )
+    print(
+        "fixture success metrics: PASS; request_delta=1; ttft_delta=1; "
+        f"outbox_lag_delta={outbox_delta}",
+        flush=True,
+    )
 
     before = after
+    relay_before = relay_after
     run_fixture_leg(resources.project, env_file, env, "timeout")
     after = read_egress_metric_totals(resources.project, env_file, env)
     verify_metric_delta(before, after, "work_provider_requests_total", 1)
     verify_metric_delta(before, after, "work_model_ttft_seconds_count", 0)
-    print("fixture timeout metrics: PASS; request_delta=1; ttft_delta=0", flush=True)
+    relay_after = read_relay_outbox_lag_count(resources.project, env_file, env)
+    outbox_delta = metric_delta(relay_before, relay_after, "work_outbox_lag_seconds_count")
+    print(
+        "fixture timeout metrics: PASS; request_delta=1; ttft_delta=0; "
+        f"outbox_lag_delta={outbox_delta}",
+        flush=True,
+    )
 
 
 def run_local_fixture(docker_context: str) -> None:
@@ -1213,6 +1279,11 @@ work_model_ttft_seconds_count{org_id="org_a",provider="deepseek"} 1
         with self.assertRaises(FixtureError) as caught:
             verify_metric_delta(before, after, "work_model_ttft_seconds_count", 1)
         self.assertEqual(caught.exception.code, "egress_metrics_mismatch")
+        self.assertEqual(metric_delta(1, 3, "work_outbox_lag_seconds_count"), 2)
+        self.assertEqual(metric_delta(3, 3, "work_outbox_lag_seconds_count"), 0)
+        with self.assertRaises(FixtureError) as caught:
+            metric_delta(3, 2, "work_outbox_lag_seconds_count")
+        self.assertEqual(caught.exception.code, "metrics_counter_decreased")
 
     def test_evidence_parser_accepts_only_the_runner_schema(self) -> None:
         evidence = {
