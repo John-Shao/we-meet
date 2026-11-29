@@ -3,9 +3,10 @@ package relay
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
+
+	dto "github.com/prometheus/client_model/go"
 )
 
 func TestRelayMetricsExposeBoundedOutboxLag(t *testing.T) {
@@ -19,16 +20,59 @@ func TestRelayMetricsExposeBoundedOutboxLag(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.Code)
 	}
-	body := response.Body.String()
-	for _, want := range []string{
-		`work_outbox_lag_seconds_count{org_id="org_relay",queue="start_workflow"} 1`,
-		`work_outbox_lag_seconds_sum{org_id="org_relay",queue="start_workflow"} 1.5`,
-		`work_outbox_lag_seconds_count{org_id="org_relay",queue="unknown"} 1`,
-		`work_outbox_lag_seconds_sum{org_id="org_relay",queue="unknown"} 0`,
-		`work_outbox_lag_seconds_count{org_id="unknown",queue="task_event"} 1`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("metrics missing %s:\n%s", want, body)
+	families, err := metrics.registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var family *dto.MetricFamily
+	for _, candidate := range families {
+		if candidate.GetName() == "work_outbox_lag_seconds" {
+			family = candidate
+			break
 		}
 	}
+	if family == nil {
+		t.Fatal("metrics missing work_outbox_lag_seconds")
+	}
+	for _, want := range []struct {
+		org, queue string
+		count      uint64
+		sum        float64
+	}{
+		{"org_relay", "start_workflow", 1, 1.5},
+		{"org_relay", "unknown", 1, 0},
+		{"unknown", "task_event", 1, 0},
+	} {
+		metric := metricWithLabels(t, family, map[string]string{"org_id": want.org, "queue": want.queue})
+		histogram := metric.GetHistogram()
+		if histogram.GetSampleCount() != want.count || histogram.GetSampleSum() != want.sum {
+			t.Errorf("%s/%s count=%d sum=%v, want count=%d sum=%v", want.org, want.queue,
+				histogram.GetSampleCount(), histogram.GetSampleSum(), want.count, want.sum)
+		}
+	}
+}
+
+func metricWithLabels(t *testing.T, family *dto.MetricFamily, labels map[string]string) *dto.Metric {
+	t.Helper()
+	for _, metric := range family.GetMetric() {
+		got := map[string]string{}
+		for _, label := range metric.GetLabel() {
+			got[label.GetName()] = label.GetValue()
+		}
+		if len(got) != len(labels) {
+			continue
+		}
+		match := true
+		for name, value := range labels {
+			if got[name] != value {
+				match = false
+				break
+			}
+		}
+		if match {
+			return metric
+		}
+	}
+	t.Fatalf("metrics missing labels %v", labels)
+	return nil
 }
