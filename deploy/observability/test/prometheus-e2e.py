@@ -62,7 +62,8 @@ def webhook_status(path, status):
         for alert in record["alerts"]:
             if (
                 alert.get("status") == status
-                and alert.get("labels", {}).get("alertname") == "WorkObservabilityDemoFailure"
+                and alert.get("labels", {}).get("alertname")
+                == "WorkObservabilityDemoFailure"
             ):
                 return True
     return False
@@ -150,39 +151,58 @@ def main():
                 "WORK_DEMO_WEBHOOK_ADDR": "127.0.0.1:19094",
                 "WORK_WEBHOOK_DATA_FILE": str(webhook_file),
             }
-            processes.append(subprocess.Popen(
-                [sys.executable, str(ROOT / "demo-metrics.py")],
-                env=metrics_env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            ))
-            processes.append(subprocess.Popen(
-                [sys.executable, str(ROOT / "demo-webhook.py")],
-                env=webhook_env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            ))
+            processes.append(
+                subprocess.Popen(
+                    [sys.executable, str(ROOT / "demo-metrics.py")],
+                    env=metrics_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
+            processes.append(
+                subprocess.Popen(
+                    [sys.executable, str(ROOT / "demo-webhook.py")],
+                    env=webhook_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
             wait_http("http://127.0.0.1:19092/metrics")
             wait_http("http://127.0.0.1:19094/healthz")
 
             common = (
-                "docker", "run", "-d", "--rm", "--network", network,
-                "--add-host", "host.docker.internal:host-gateway",
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--network",
+                network,
+                "--add-host",
+                "host.docker.internal:host-gateway",
             )
             run(
-                *common, "--name", alertmanager,
-                "-p", "127.0.0.1:19093:19093",
-                "-v", f"{alertmanager_config.as_posix()}:/etc/alertmanager/alertmanager.yml:ro",
+                *common,
+                "--name",
+                alertmanager,
+                "-p",
+                "127.0.0.1:19093:19093",
+                "-v",
+                f"{alertmanager_config.as_posix()}:/etc/alertmanager/alertmanager.yml:ro",
                 ALERTMANAGER_IMAGE,
                 "--config.file=/etc/alertmanager/alertmanager.yml",
                 "--web.listen-address=0.0.0.0:19093",
             )
             containers.append(alertmanager)
             run(
-                *common, "--name", prometheus,
-                "-p", "127.0.0.1:19090:19090",
-                "-v", f"{prometheus_config.as_posix()}:/etc/prometheus/prometheus.yml:ro",
-                "-v", f"{(ROOT / 'demo-rules.yaml').as_posix()}:/etc/prometheus/demo-rules.yaml:ro",
+                *common,
+                "--name",
+                prometheus,
+                "-p",
+                "127.0.0.1:19090:19090",
+                "-v",
+                f"{prometheus_config.as_posix()}:/etc/prometheus/prometheus.yml:ro",
+                "-v",
+                f"{(ROOT / 'demo-rules.yaml').as_posix()}:/etc/prometheus/demo-rules.yaml:ro",
                 PROMETHEUS_IMAGE,
                 "--config.file=/etc/prometheus/prometheus.yml",
                 "--storage.tsdb.path=/prometheus",
