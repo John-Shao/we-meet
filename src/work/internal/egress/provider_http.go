@@ -255,6 +255,11 @@ func errorBodyHasTokens(body []byte) bool {
 	if !ok {
 		return true
 	}
+	for key := range envelope {
+		if key != "usage" && (strings.EqualFold(key, "usage") || strings.Contains(strings.ToLower(key), "token")) {
+			return true
+		}
+	}
 	rawUsage, exists := envelope["usage"]
 	if !exists || bytes.Equal(bytes.TrimSpace(rawUsage), []byte("null")) {
 		return false
