@@ -43,19 +43,20 @@ func validTestOptions(t *testing.T) ([]string, map[string]string) {
 		"-org", "org_staging", "-actor", "subject_owner", "-model", "fixture-model", "-region", "global",
 	}
 	env := map[string]string{
-		"WORK_DATABASE_URL":           "postgres://worker@db.invalid/work",
-		"WORK_CONTENT_MASTER_KEY":     strings.Repeat("ab", 32),
-		"WORK_CONTENT_DIR":            filepath.Join(t.TempDir(), "content"),
-		"WORK_RUNTIME_VERSION":        "runtime-e2e",
-		"WORK_TEMPORAL_ADDRESS":       "temporal.invalid:7233",
-		"WORK_TEMPORAL_NAMESPACE":     "work-staging",
-		"WORK_TEMPORAL_TASK_QUEUE":    "work-staging-run",
-		"WORK_TEMPORAL_WORKFLOW_TYPE": runflow.WorkflowAdvanceName,
-		"WORK_TEMPORAL_CERT":          filepath.Join(t.TempDir(), "temporal.crt"),
-		"WORK_TEMPORAL_KEY":           filepath.Join(t.TempDir(), "temporal.key"),
-		"WORK_TEMPORAL_CA":            filepath.Join(t.TempDir(), "temporal-ca.crt"),
-		"WORK_TEMPORAL_SERVER_NAME":   "temporal-server",
-		"WORK_E2E_BIN_DIR":            binDir,
+		"WORK_DATABASE_URL":                       "postgres://worker@db.invalid/work",
+		"WORK_CONTENT_MASTER_KEY":                 strings.Repeat("ab", 32),
+		"WORK_CONTENT_DIR":                        filepath.Join(t.TempDir(), "content"),
+		"WORK_RUNTIME_VERSION":                    "runtime-e2e",
+		"WORK_TEMPORAL_ADDRESS":                   "temporal.invalid:7233",
+		"WORK_TEMPORAL_NAMESPACE":                 "work-staging",
+		"WORK_TEMPORAL_TASK_QUEUE":                "work-staging-run",
+		"WORK_TEMPORAL_WORKFLOW_TYPE":             runflow.WorkflowAdvanceName,
+		"WORK_TEMPORAL_CERT":                      filepath.Join(t.TempDir(), "temporal.crt"),
+		"WORK_TEMPORAL_KEY":                       filepath.Join(t.TempDir(), "temporal.key"),
+		"WORK_TEMPORAL_CA":                        filepath.Join(t.TempDir(), "temporal-ca.crt"),
+		"WORK_TEMPORAL_SERVER_NAME":               "temporal-server",
+		"WORK_E2E_BIN_DIR":                        binDir,
+		"WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS": "1",
 	}
 	return args, env
 }
@@ -100,6 +101,8 @@ func TestParseOptionsRejectsInvalidInput(t *testing.T) {
 		{name: "unknown flag", extra: []string{"-secret", secretMarker}, wantCode: "invalid_flags"},
 		{name: "positional argument", extra: []string{secretMarker}, wantCode: "invalid_flags"},
 		{name: "fixture remote endpoint", extra: []string{"-endpoint", "http://provider.invalid/v1/chat/completions"}, wantCode: "invalid_endpoint"},
+		{name: "fixture tls opt in missing", remove: "WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS", wantCode: "fixture_tls_opt_in_required"},
+		{name: "fixture plain http", extra: []string{"-endpoint", "http://127.0.0.1:1234/v1/chat/completions"}, wantCode: "invalid_endpoint"},
 		{name: "fixture userinfo", extra: []string{"-endpoint", "http://user:key@127.0.0.1:1234/v1/chat/completions"}, wantCode: "invalid_endpoint"},
 		{name: "fixture query", extra: []string{"-endpoint", "http://127.0.0.1:1234/v1/chat/completions?key=value"}, wantCode: "invalid_endpoint"},
 		{name: "fixture fragment", extra: []string{"-endpoint", "http://127.0.0.1:1234/v1/chat/completions#fragment"}, wantCode: "invalid_endpoint"},
@@ -140,9 +143,8 @@ func TestParseOptionsAcceptsValidEndpoints(t *testing.T) {
 		endpoint string
 	}{
 		{name: "fixture generated", mode: "fixture"},
-		{name: "fixture loopback http", mode: "fixture", endpoint: "http://127.0.0.1:1234/v1/chat/completions"},
 		{name: "fixture localhost https", mode: "fixture", endpoint: "https://localhost:1234/v1/chat/completions"},
-		{name: "fixture ipv6", mode: "fixture", endpoint: "http://[::1]:1234/v1/chat/completions"},
+		{name: "fixture ipv6", mode: "fixture", endpoint: "https://[::1]:1234/v1/chat/completions"},
 		{name: "real default", mode: "real"},
 		{name: "real explicit", mode: "real", endpoint: "https://provider.invalid/v1/chat/completions"},
 	}
@@ -209,7 +211,8 @@ func TestSubprocessEnvironmentAllowlist(t *testing.T) {
 	}
 	for _, forbidden := range []string{
 		"H02_", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "ALIYUN_API_KEY", "DASHSCOPE_API_KEY",
-		"VOLCENGINE_API_KEY", "ARK_API_KEY", "AZURE_OPENAI_API_KEY", "WORK_E2E_", "UNRELATED_VALUE", secretMarker,
+		"VOLCENGINE_API_KEY", "ARK_API_KEY", "AZURE_OPENAI_API_KEY", "WORK_E2E_",
+		"WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS", "UNRELATED_VALUE", secretMarker,
 	} {
 		require.NotContains(t, strings.ToUpper(joined), strings.ToUpper(forbidden))
 	}
@@ -220,7 +223,7 @@ func TestFixtureSuccessReturnsOpenAIUsage(t *testing.T) {
 	fixture, err := newFixtureProvider("success", "", "fixture-model")
 	require.NoError(t, err)
 	defer fixture.Close()
-	require.True(t, strings.HasPrefix(fixture.Endpoint(), "http://127.0.0.1:"))
+	require.True(t, strings.HasPrefix(fixture.Endpoint(), "https://127.0.0.1:"))
 
 	response, err := fixture.server.Client().Post(fixture.Endpoint(), "application/json", strings.NewReader(`{"model":"fixture-model","messages":[]}`))
 	require.NoError(t, err)
@@ -378,7 +381,7 @@ func successfulSnapshot() runSnapshot {
 		usageFactCount: 1, usageFactValid: true, usageSource: "provider", usageBindingValid: true, usageCounted: true,
 		factInput: pgtype.Int8{Int64: 12, Valid: true}, factOutput: pgtype.Int8{Int64: 4, Valid: true},
 		factCached:    pgtype.Int8{Int64: 3, Valid: true},
-		usageDaily:    usageAmounts{rows: 1, input: 12, output: 4, cached: 3},
+		usageDaily:    usageAmounts{rows: 1, runs: 1, input: 12, output: 4, cached: 3},
 		artifactCount: 1, artifactVersionCount: 1, publishedArtifactCount: 1, publishedArtifactVersionCount: 1,
 		providerHits: 1, temporalStatus: "Completed",
 	}
@@ -388,7 +391,7 @@ func timeoutSnapshot() runSnapshot {
 	return runSnapshot{
 		runID: testRunID, taskID: testTaskID, runState: "waiting", waitReason: "reconcile", workflowID: "run:" + testRunID,
 		modelOperationCount: 1, operationID: testOperationID, operationState: "dispatching",
-		dispatchGateCount: 1, gateState: "consumed", providerHits: 1, temporalStatus: "Running",
+		dispatchGateCount: 1, gateState: "consumed", providerHits: 1, providerCanceled: 1, temporalStatus: "Running",
 	}
 }
 
@@ -421,6 +424,12 @@ func TestEvidencePredicate(t *testing.T) {
 	})
 	t.Run("timeout fail closed", func(t *testing.T) {
 		require.Empty(t, evidenceViolation("fixture", "timeout", timeoutSnapshot()))
+	})
+	t.Run("timeout requires observed fixture cancellation", func(t *testing.T) {
+		snapshot := timeoutSnapshot()
+		snapshot.providerCanceled = 0
+		require.Equal(t, "timeout_evidence_invalid", evidenceViolation("fixture", "timeout", snapshot))
+		require.Empty(t, evidenceViolation("real", "timeout", snapshot))
 	})
 	t.Run("timeout rejects receipt", func(t *testing.T) {
 		snapshot := timeoutSnapshot()
@@ -508,6 +517,14 @@ func TestUsageFactMatchesDaily(t *testing.T) {
 	t.Run("double counted daily delta is rejected", func(t *testing.T) {
 		snapshot := successfulSnapshot()
 		snapshot.usageDaily.input = 24
+		require.False(t, usageFactMatchesDaily(snapshot))
+	})
+	t.Run("duplicate zero-token run count is rejected", func(t *testing.T) {
+		snapshot := successfulSnapshot()
+		snapshot.factInput = pgtype.Int8{Int64: 0, Valid: true}
+		snapshot.factOutput = pgtype.Int8{Int64: 0, Valid: true}
+		snapshot.factCached = pgtype.Int8{Int64: 0, Valid: true}
+		snapshot.usageDaily = usageAmounts{rows: 1, runs: 2}
 		require.False(t, usageFactMatchesDaily(snapshot))
 	})
 	t.Run("missing cache count is not guessed", func(t *testing.T) {

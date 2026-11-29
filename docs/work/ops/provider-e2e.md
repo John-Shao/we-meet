@@ -13,7 +13,7 @@ GRANT SELECT ON work.operation_usage_fact TO work_worker;
 ```
 
 `work.content_reference` is intentionally read through its security-definer domain resolver instead of widening table privileges.
-- A staging egress deployment that trusts any explicitly selected loopback HTTPS fixture endpoint. The generated fixture endpoint is plain loopback HTTP.
+- For fixture mode only, start the staging egress with `WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS=1`. The runner requires the same explicit opt-in and generates a loopback HTTPS endpoint; the egress factory refuses this bypass for every non-loopback URL. Never set this flag in production.
 - Build the reusable commands into the directory named by `WORK_E2E_BIN_DIR`; the runner never builds or finds them elsewhere:
 
 ```sh
@@ -39,13 +39,15 @@ export WORK_TEMPORAL_CERT=/absolute/staging/temporal.crt
 export WORK_TEMPORAL_KEY=/absolute/staging/temporal.key
 export WORK_TEMPORAL_CA=/absolute/staging/temporal-ca.crt
 export WORK_TEMPORAL_SERVER_NAME=temporal-server
+# Fixture mode only; never set this in production.
+export WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS=1
 ```
 
 `H02_ALLOW_PRODUCTION_SECRET` is rejected whenever present. Child commands receive only the listed `WORK_*` values plus minimal OS process variables; no `H02_*`, provider API-key variables, runner opt-ins, or secret values are inherited.
 
 ## Fixture runs
 
-Fixture mode creates a restrictive temporary fake secret and a loopback OpenAI-compatible server. It makes no real provider call. Success and receipt-loss return deterministic usage with matching cached-token evidence; timeout waits for request-context cancellation.
+Fixture mode creates a restrictive temporary fake secret and a loopback HTTPS OpenAI-compatible server. It makes no real provider call. Success and receipt-loss return deterministic usage with matching cached-token evidence; timeout waits for request-context cancellation and the runner requires exactly one observed cancellation before accepting timeout evidence.
 
 ```sh
 go run ./cmd/work-e2e-provider \
@@ -57,7 +59,7 @@ go run ./cmd/work-e2e-provider \
   -org ORG -actor SUBJECT -model fixture-model -region cn-beijing -timeout 10m
 ```
 
-`-endpoint` is optional. A supplied fixture endpoint must be loopback HTTP(S), without userinfo, query, or fragment, and must be the full chat-completions URL.
+`-endpoint` is optional. A supplied fixture endpoint must be loopback HTTPS, without userinfo, query, or fragment, and must be the full chat-completions URL.
 
 ### Receipt-loss injection
 
@@ -80,7 +82,7 @@ It never writes arbitrary database state or infers success. If the workflow comp
 
 ## Real staging run
 
-Use a dedicated staging credential file readable only by the operator (`0600` on POSIX; the runner rejects group/other-readable files). The secret value must never appear in argv, environment, logs, or shell history. Real calls cost provider quota.
+Restart the staging egress without `WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS` before any real call; the fixture bypass intentionally refuses non-loopback endpoints. Use a dedicated staging credential file readable only by the operator (`0600` on POSIX; the runner rejects group/other-readable files). The secret value must never appear in argv, environment, logs, or shell history. Real calls cost provider quota.
 
 ```sh
 export WORK_E2E_ALLOW_REAL=1
@@ -101,9 +103,9 @@ Success writes exactly one sanitized JSON object to stdout:
 {"mode":"fixture","provider":"deepseek","fault":"success","org":"ORG","actor":"SUBJECT","model":"fixture-model","region":"global","run_id":"UUID","task_id":"UUID","operation_id":"UUID","provider_hits":1,"run_state":"succeeded","operation_state":"succeeded","receipt_count":1,"usage_fact_count":1,"artifact_count":1,"artifact_version_count":1,"reconciled":false}
 ```
 
-The assertions cover exactly one model operation and dispatch gate, one registered and cryptographically verified receipt for successful faults, exactly one usage fact, and one published artifact/version. When usage is available, the fact must be counted once and the usage-daily token delta must equal that fact exactly; when usage is unavailable, token fields must remain null and usage-daily totals must not change. Fixture mode also requires exactly one provider hit. Receipt-loss evidence has `reconciled:true`. Real-mode `provider_hits` is `0` because no external hit counter is claimed; operation/gate/receipt facts remain authoritative.
+The assertions cover exactly one model operation and dispatch gate, one registered and cryptographically verified receipt for successful faults, exactly one usage fact, and one published artifact/version. When usage is available, the fact must be counted once, `usage_daily.run_count` must increase by exactly one, and the token delta must equal that fact exactly; when usage is unavailable, token fields must remain null and usage-daily row/token/run-count totals must not change. Fixture mode also requires exactly one provider hit. Receipt-loss evidence has `reconciled:true`. Real-mode `provider_hits` is `0` because no external hit counter is claimed; operation/gate/receipt facts remain authoritative.
 
-Timeout evidence has zero receipts, usage facts, published artifacts, and unchanged usage-daily row/token totals. Its normal fail-closed shape is `run_state:"waiting"` with `wait_reason:"reconcile"` and Temporal `Running`; `operation_state` can truthfully remain `dispatching` until operator reconciliation. A terminal failed workflow is also accepted only with the same no-success-evidence predicate.
+Timeout evidence has zero receipts, usage facts, published artifacts, and unchanged usage-daily row/token/run-count totals. Its normal fail-closed shape is `run_state:"waiting"` with `wait_reason:"reconcile"` and Temporal `Running`; `operation_state` can truthfully remain `dispatching` until operator reconciliation. A terminal failed workflow is also accepted only with the same no-success-evidence predicate.
 
 Failures emit only an enumeration code on stderr and no evidence object. Prompts, bodies, auth headers, endpoints, secret paths, database URLs, and raw child stderr are never printed.
 

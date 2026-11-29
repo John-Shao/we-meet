@@ -31,7 +31,7 @@ func newFixtureProvider(fault, endpoint, model string) (*fixtureProvider, error)
 	}
 	address := "127.0.0.1:0"
 	path := fixtureCompletionPath
-	tlsEnabled := false
+	tlsEnabled := true
 	if endpoint != "" {
 		if !validEndpoint(endpoint, "fixture") {
 			return nil, errors.New("invalid fixture endpoint")

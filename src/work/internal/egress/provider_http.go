@@ -248,20 +248,39 @@ func rejectionCode(status int) string {
 	}
 }
 
-// errorBodyHasTokens reports whether a 4xx body claims consumed tokens. Such a
-// body cannot be used as proof that nothing was executed.
+// errorBodyHasTokens reports whether a 4xx body claims consumed tokens or cannot
+// prove the absence of usage. Such a body cannot justify rejected_not_executed.
 func errorBodyHasTokens(body []byte) bool {
 	var envelope struct {
-		Usage *struct {
-			PromptTokens     *int64 `json:"prompt_tokens"`
-			CompletionTokens *int64 `json:"completion_tokens"`
-		} `json:"usage"`
+		Usage json.RawMessage `json:"usage"`
 	}
-	if err := json.Unmarshal(body, &envelope); err != nil || envelope.Usage == nil {
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return true
+	}
+	if len(envelope.Usage) == 0 || string(envelope.Usage) == "null" {
 		return false
 	}
-	return (envelope.Usage.PromptTokens != nil && *envelope.Usage.PromptTokens > 0) ||
-		(envelope.Usage.CompletionTokens != nil && *envelope.Usage.CompletionTokens > 0)
+	var usage struct {
+		PromptTokens         *int64 `json:"prompt_tokens"`
+		CompletionTokens     *int64 `json:"completion_tokens"`
+		PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
+		PromptTokensDetails  *struct {
+			CachedTokens *int64 `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
+	}
+	if err := json.Unmarshal(envelope.Usage, &usage); err != nil {
+		return true
+	}
+	counts := []*int64{usage.PromptTokens, usage.CompletionTokens, usage.PromptCacheHitTokens}
+	if usage.PromptTokensDetails != nil {
+		counts = append(counts, usage.PromptTokensDetails.CachedTokens)
+	}
+	for _, count := range counts {
+		if count != nil && (*count < 0 || *count > 0) {
+			return true
+		}
+	}
+	return false
 }
 
 func transportFailure(ctx context.Context, err error) *ProviderFailure {

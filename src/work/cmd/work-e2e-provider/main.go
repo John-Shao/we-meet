@@ -39,7 +39,8 @@ const usageText = `usage:
       -fault success|timeout|receipt-loss -org ORG -actor SUBJECT \
       -model MODEL -region REGION [-endpoint URL] [-timeout 10m]
 
-Staging only. Fixture mode uses a loopback fake provider and fake secret.
+Staging only. Fixture mode uses a loopback HTTPS fake provider and fake secret.
+It requires WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS=1 on both runner and egress.
 Real mode requires WORK_E2E_ALLOW_REAL=1 and WORK_E2E_SECRET_FILE.
 Receipt loss requires an external staging harness that crashes egress after output
 staging and before receipt attach.
@@ -109,6 +110,7 @@ type evidence struct {
 
 type usageAmounts struct {
 	rows   int
+	runs   int64
 	input  int64
 	output int64
 	cached int64
@@ -148,6 +150,7 @@ type runSnapshot struct {
 	publishedArtifactCount        int
 	publishedArtifactVersionCount int
 	providerHits                  int64
+	providerCanceled              int64
 	temporalStatus                string
 	reconciled                    bool
 }
@@ -235,6 +238,9 @@ func parseOptions(args []string, env map[string]string) (options, error) {
 	if err := validateEnvironment(env); err != nil {
 		return options{}, err
 	}
+	if opts.mode == "fixture" && env["WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS"] != "1" {
+		return options{}, codeError("fixture_tls_opt_in_required")
+	}
 	if opts.mode == "real" {
 		if env["WORK_E2E_ALLOW_REAL"] != "1" {
 			return options{}, codeError("real_mode_not_allowed")
@@ -314,7 +320,7 @@ func validEndpoint(value string, mode string) bool {
 	if mode == "real" {
 		return parsed.Scheme == "https"
 	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+	if parsed.Scheme != "https" {
 		return false
 	}
 	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
@@ -714,11 +720,11 @@ func checkEvidenceReadAccess(ctx context.Context, pool *pgxpool.Pool, orgID stri
 func readUsageBaseline(ctx context.Context, pool *pgxpool.Pool, opts options) (usageAmounts, error) {
 	var totals usageAmounts
 	err := workdb.WithWorkerOrgContext(ctx, pool, opts.org, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(input_tokens),0),
-			COALESCE(sum(output_tokens),0), COALESCE(sum(cached_input_tokens),0)
+		return tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(run_count),0),
+			COALESCE(sum(input_tokens),0), COALESCE(sum(output_tokens),0), COALESCE(sum(cached_input_tokens),0)
 			FROM work.usage_daily WHERE org_id=$1 AND subject_id=$2 AND provider=$3 AND model=$4`,
 			opts.org, opts.actor, opts.provider, opts.model).Scan(
-			&totals.rows, &totals.input, &totals.output, &totals.cached)
+			&totals.rows, &totals.runs, &totals.input, &totals.output, &totals.cached)
 	})
 	if err != nil {
 		return usageAmounts{}, codeError("evidence_query_failed")
@@ -770,6 +776,8 @@ func readSnapshot(ctx context.Context, pool *pgxpool.Pool, store content.Store, 
 			        WHERE f.org_id=$1),
 			       (SELECT count(*) FROM work.usage_daily
 			        WHERE org_id=$1 AND subject_id=$5 AND provider=$3 AND model=$4),
+			       (SELECT COALESCE(sum(run_count),0) FROM work.usage_daily
+			        WHERE org_id=$1 AND subject_id=$5 AND provider=$3 AND model=$4),
 			       (SELECT COALESCE(sum(input_tokens),0) FROM work.usage_daily
 			        WHERE org_id=$1 AND subject_id=$5 AND provider=$3 AND model=$4),
 			       (SELECT COALESCE(sum(output_tokens),0) FROM work.usage_daily
@@ -797,7 +805,8 @@ func readSnapshot(ctx context.Context, pool *pgxpool.Pool, store content.Store, 
 			&snapshot.receiptSlotID, &snapshot.receiptRef, &snapshot.receiptHash, &snapshot.recoveryCount,
 			&snapshot.usageFactCount, &snapshot.usageSource, &snapshot.usageBindingValid, &snapshot.usageCounted,
 			&snapshot.factInput, &snapshot.factOutput, &snapshot.factCached,
-			&snapshot.usageDaily.rows, &snapshot.usageDaily.input, &snapshot.usageDaily.output, &snapshot.usageDaily.cached,
+			&snapshot.usageDaily.rows, &snapshot.usageDaily.runs,
+			&snapshot.usageDaily.input, &snapshot.usageDaily.output, &snapshot.usageDaily.cached,
 			&snapshot.artifactCount, &snapshot.artifactVersionCount,
 			&snapshot.publishedArtifactCount, &snapshot.publishedArtifactVersionCount,
 		)
@@ -871,6 +880,7 @@ func waitForEvidence(
 		snapshot.reconciled = reconciled
 		if fixture != nil {
 			snapshot.providerHits = fixture.Hits()
+			snapshot.providerCanceled = fixture.Canceled()
 		}
 		if snapshot.modelOperationCount > 1 || snapshot.dispatchGateCount > 1 || snapshot.recoveryCount > 1 {
 			return runSnapshot{}, codeError("evidence_cardinality_invalid")
@@ -893,7 +903,7 @@ func waitForEvidence(
 		case "success":
 			candidate = snapshot.runState == "succeeded" && status == "Completed"
 		case "timeout":
-			candidate = timeoutObserved(snapshot)
+			candidate = timeoutObserved(snapshot) && (opts.mode != "fixture" || snapshot.providerCanceled == 1)
 		case "receipt-loss":
 			candidate = reconciled && snapshot.runState == "succeeded" && status == "Completed"
 		}
@@ -946,6 +956,7 @@ func timeoutObserved(snapshot runSnapshot) bool {
 
 func usageUnchanged(snapshot runSnapshot) bool {
 	return snapshot.usageDaily.rows == snapshot.baselineUsageDaily.rows &&
+		snapshot.usageDaily.runs == snapshot.baselineUsageDaily.runs &&
 		snapshot.usageDaily.input == snapshot.baselineUsageDaily.input &&
 		snapshot.usageDaily.output == snapshot.baselineUsageDaily.output &&
 		snapshot.usageDaily.cached == snapshot.baselineUsageDaily.cached
@@ -961,7 +972,8 @@ func usageFactMatchesDaily(snapshot runSnapshot) bool {
 			!snapshot.factCached.Valid && usageUnchanged(snapshot)
 	case "provider", "gateway_estimate":
 		if !snapshot.usageCounted || !snapshot.factInput.Valid || !snapshot.factOutput.Valid || !snapshot.factCached.Valid ||
-			snapshot.usageDaily.rows > snapshot.baselineUsageDaily.rows+1 {
+			snapshot.usageDaily.rows > snapshot.baselineUsageDaily.rows+1 ||
+			snapshot.usageDaily.runs != snapshot.baselineUsageDaily.runs+1 {
 			return false
 		}
 		input := snapshot.usageDaily.input - snapshot.baselineUsageDaily.input
@@ -983,6 +995,9 @@ func evidenceViolation(mode, fault string, snapshot runSnapshot) string {
 		return "provider_hit_count_invalid"
 	}
 	if fault == "timeout" {
+		if mode == "fixture" && snapshot.providerCanceled != 1 {
+			return "timeout_evidence_invalid"
+		}
 		if !timeoutObserved(snapshot) || snapshot.receiptReferenceCount != 0 || !usageUnchanged(snapshot) {
 			return "timeout_evidence_invalid"
 		}

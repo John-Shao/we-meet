@@ -179,6 +179,10 @@ func TestExecuteProviderFailureIsUnknown(t *testing.T) {
 		{name: "401", handler: statusHandler(401, `{"error":{"message":"revoked"}}`), wantCause: "auth_blocked"},
 		{name: "403", handler: statusHandler(403, `{"error":{"message":"forbidden"}}`), wantCause: "auth_blocked"},
 		{name: "400_with_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens":5,"completion_tokens":1}}`), wantCause: "status_with_usage"},
+		{name: "400_with_top_level_cache_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_cache_hit_tokens":1}}`), wantCause: "status_with_usage"},
+		{name: "400_with_nested_cache_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens_details":{"cached_tokens":1}}}`), wantCause: "status_with_usage"},
+		{name: "400_with_malformed_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":"unknown"}`), wantCause: "status_with_usage"},
+		{name: "400_with_negative_usage", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens":-1}}`), wantCause: "status_with_usage"},
 		{name: "truncated", handler: truncated, wantCause: "truncated_response"},
 		{
 			name:    "timeout",

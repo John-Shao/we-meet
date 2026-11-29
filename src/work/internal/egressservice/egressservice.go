@@ -74,13 +74,18 @@ package egressservice
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/we-meet/work/internal/authz"
 	"github.com/we-meet/work/internal/capability"
@@ -101,6 +106,8 @@ const (
 
 	// InvokePath is the signed thin-wire route.
 	InvokePath = "/runtime/v1/model/invoke"
+
+	allowInsecureLoopbackTLSEnv = "WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS"
 )
 
 // Wire header names of the work-egress contract. The org/execution/generation
@@ -199,12 +206,37 @@ type ProviderFactory func(endpoint, secret string) (egress.Provider, error)
 // HTTPProviderFactory builds the reference openai-compatible provider. The
 // captured secret is never logged, stored or returned in an error.
 func HTTPProviderFactory(endpoint, secret string) (egress.Provider, error) {
+	transport, err := fixtureProviderTransport(endpoint)
+	if err != nil {
+		return nil, err
+	}
 	return egress.NewHTTPProvider(egress.HTTPProviderConfig{
-		Endpoint: endpoint,
+		Endpoint:  endpoint,
+		Transport: transport,
 		Credential: func(context.Context, string) (string, error) {
 			return secret, nil
 		},
 	})
+}
+
+func fixtureProviderTransport(endpoint string) (http.RoundTripper, error) {
+	if os.Getenv(allowInsecureLoopbackTLSEnv) != "1" {
+		return nil, nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" {
+		return nil, errors.New("egressservice: insecure loopback TLS requires an https endpoint")
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	ip := net.ParseIP(parsed.Hostname())
+	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return nil, errors.New("egressservice: insecure loopback TLS is forbidden for non-loopback endpoints")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	// Only the explicit fixture opt-in plus a loopback URL can reach this branch.
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec
+	return transport, nil
 }
 
 // Config holds the listener settings. The certificate and key are files on the
