@@ -536,6 +536,13 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 - 默认只报不删、异常不退非零；门禁场景设 `WORK_CONTENT_RECONCILE_FAIL_ON_DRIFT=1` 时 drift 退 2，数据库/读数/配置错误仍退 1。`WORK_CONTENT_RECONCILE_GRACE_MINUTES` 默认 15 分钟，仅用于 `shred_stuck` 宽限。
 - 该工具不替代真实 bucket 验证、对象级留存/擦除、轮换或 C17 SLO；当前没有自动 timer，生产执行仍需按窗口授权。
 
+#### 8.2.2 模型用量与回执只读对账
+
+- 包装件 `run-usage-reconcile.sh` 与 `usage-reconcile.sql` 成对交付；要求 `WORK_DATABASE_URL` 和非空 `WORK_USAGE_RECONCILE_ORGS`。数据库登录需对 operation、dispatch_delivery、operation_usage_fact、quota_reservation 有只读权限；当前 `work_worker` 没有 usage fact 的 SELECT，不能用 worker 登录冒充审计通过。
+- 每组织报告 `succeeded_model_without_usage_fact`、`unknown_model_ops`、`consumed_without_receipt`、对应 stale 数量、`terminal_held_reservations`、`usage_facts/counted_usage_facts`，并列出缺口操作 ID/run/UTC 时间；不输出 prompt、回执正文、密钥或数据库 URL。
+- 默认只报不修；`WORK_USAGE_RECONCILE_FAIL_ON_DRIFT=1` 时 drift 退 2，数据库/读数/配置错误退 1。`WORK_USAGE_RECONCILE_STALE_HOURS` 默认 168。该工具不替代 `work-reconcile` 的领域写入口，也不自动回填历史 fact、释放 reservation 或重发模型请求。
+- 2026-11-29 生产只读基线：tip62 上有 6 个 0009 应用前“已计量但缺 dedup fact”的成功模型操作、37 个 unknown model operation、22 个 consumed/no-receipt 闸门（后两类均 >7 天且近 24h 无新增），终态 held/unknown reservation=0。新脚本安装后会如实报告这些历史债务，不会把旧缺口静默算成 0。
+
 ### 8.3 组织退出与留存期
 
 1. 停用 **[生产写]**：`work.apply_execution_entitlement`（仅 work_operator，只有 SQL 入口，无 HTTP/CLI）；恢复是四步 ack（conflict→同 rev ack→rev+1 pending_ack→ack restored），不是"把标志改回来"；禁止裸 UPDATE work.org。详见旧 runbook §5.22。
