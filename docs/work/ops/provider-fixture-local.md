@@ -81,6 +81,9 @@ Startup performs these steps:
    Temporal task-queue poller. A listening port alone is never considered ready.
 6. Seed a new organization and owner for each leg, then invoke
    `work-e2e-provider -mode fixture` for `success` and `timeout`.
+7. Compare egress metrics before and after each leg: every leg adds exactly one
+   `work_provider_requests_total`; only `success` adds exactly one
+   `work_model_ttft_seconds_count`. The timeout leg must add zero TTFT samples.
 
 The script prints only fixed status lines and a small summary of the runner's
 validated JSON evidence. Child stdout/stderr, Compose output, database URLs,

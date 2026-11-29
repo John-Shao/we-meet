@@ -872,12 +872,67 @@ def parse_evidence(
     return value
 
 
+def metric_total(output: bytes, name: str) -> int:
+    if len(output) > 1 << 20:
+        raise FixtureError("egress_metrics_invalid")
+    try:
+        text = output.decode("utf-8", errors="strict")
+    except UnicodeError:
+        raise FixtureError("egress_metrics_invalid") from None
+    pattern = re.compile(rf"^{re.escape(name)}\{{[^}}]*\}} ([0-9]+)$", re.MULTILINE)
+    return sum(int(match.group(1)) for match in pattern.finditer(text))
+
+
+def read_egress_metric_totals(
+    project: str,
+    env_file: Path,
+    env: dict[str, str],
+) -> dict[str, int]:
+    output = run_command(
+        compose_command(
+            project,
+            env_file,
+            "exec",
+            "-T",
+            "egress",
+            "curl",
+            "--fail",
+            "--silent",
+            "--max-time",
+            "5",
+            "http://127.0.0.1:19095/metrics",
+        ),
+        env=env,
+        timeout=30,
+        capture=True,
+        failure_code="egress_metrics_unavailable",
+    )
+    return {
+        "work_provider_requests_total": metric_total(
+            output, "work_provider_requests_total"
+        ),
+        "work_model_ttft_seconds_count": metric_total(
+            output, "work_model_ttft_seconds_count"
+        ),
+    }
+
+
+def verify_metric_delta(
+    before: dict[str, int],
+    after: dict[str, int],
+    name: str,
+    expected: int,
+) -> None:
+    if after.get(name, 0) - before.get(name, 0) != expected:
+        raise FixtureError("egress_metrics_mismatch")
+
+
 def run_fixture_leg(
     project: str,
     env_file: Path,
     env: dict[str, str],
     fault: str,
-) -> None:
+) -> dict[str, object]:
     provider = "deepseek" if fault == "success" else "aliyun"
     region = "global" if fault == "success" else "cn-beijing"
     org, actor = seed_organization(project, env_file, env, fault)
@@ -923,6 +978,7 @@ def run_fixture_leg(
         f"artifact_version_count={evidence['artifact_version_count']}",
         flush=True,
     )
+    return evidence
 
 
 @dataclass
@@ -1017,8 +1073,19 @@ def orchestrate(
     grant_usage_fact_read(resources.project, env_file, env)
     print("Waiting for the authenticated Temporal worker poller...", flush=True)
     wait_for_worker(resources.project, env_file, env)
+    before = read_egress_metric_totals(resources.project, env_file, env)
     run_fixture_leg(resources.project, env_file, env, "success")
+    after = read_egress_metric_totals(resources.project, env_file, env)
+    verify_metric_delta(before, after, "work_provider_requests_total", 1)
+    verify_metric_delta(before, after, "work_model_ttft_seconds_count", 1)
+    print("fixture success metrics: PASS; request_delta=1; ttft_delta=1", flush=True)
+
+    before = after
     run_fixture_leg(resources.project, env_file, env, "timeout")
+    after = read_egress_metric_totals(resources.project, env_file, env)
+    verify_metric_delta(before, after, "work_provider_requests_total", 1)
+    verify_metric_delta(before, after, "work_model_ttft_seconds_count", 0)
+    print("fixture timeout metrics: PASS; request_delta=1; ttft_delta=0", flush=True)
 
 
 def run_local_fixture(docker_context: str) -> None:
@@ -1128,6 +1195,24 @@ class OrchestratorUnitTests(unittest.TestCase):
             compose_command(
                 "work-provider-fixture-../escape", Path("fixture.env"), "down"
             )
+
+    def test_metric_totals_and_deltas_are_exact(self) -> None:
+        output = b"""# TYPE work_provider_requests_total counter
+work_provider_requests_total{http_status="200",org_id="org_a"} 1
+work_provider_requests_total{http_status="504",org_id="org_b"} 2
+# TYPE work_model_ttft_seconds histogram
+work_model_ttft_seconds_count{org_id="org_a",provider="deepseek"} 1
+"""
+        self.assertEqual(metric_total(output, "work_provider_requests_total"), 3)
+        self.assertEqual(metric_total(output, "work_model_ttft_seconds_count"), 1)
+        self.assertEqual(metric_total(output, "missing_metric"), 0)
+        before = {"work_provider_requests_total": 3, "work_model_ttft_seconds_count": 1}
+        after = {"work_provider_requests_total": 4, "work_model_ttft_seconds_count": 1}
+        verify_metric_delta(before, after, "work_provider_requests_total", 1)
+        verify_metric_delta(before, after, "work_model_ttft_seconds_count", 0)
+        with self.assertRaises(FixtureError) as caught:
+            verify_metric_delta(before, after, "work_model_ttft_seconds_count", 1)
+        self.assertEqual(caught.exception.code, "egress_metrics_mismatch")
 
     def test_evidence_parser_accepts_only_the_runner_schema(self) -> None:
         evidence = {
