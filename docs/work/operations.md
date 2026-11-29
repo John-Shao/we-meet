@@ -466,6 +466,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-29 C17 本地契约补强**：新增真实 HTTP `/metrics` scrape 测试，钉住 route/method/status_class/org_id 与 route/method/org_id 有界标签、未认证 `org_id="unknown"`、healthz 5xx 不进入可用性分子/分母，以及原始 URL/query 不泄漏；新增跨文件契约测试，核对 Prometheus recording rules、401 合成探针与 Alertmanager 默认 `demo-discard`/demo-only webhook。本机 Docker Desktop 的 `host.docker.internal` 与 host network 均无法稳定暴露 opt-in 测试端口，因此未把容器端到端实验纳入提交；生产观测窗与 12 项 SLO 状态不变。
 
+> **2026-11-29 C17 Docker 链路复测**：确认 `host.docker.internal:host-gateway` 可访问 Windows 主机回环服务；Prometheus scrape 目标保留该地址，并用 relabel 固定 `instance="127.0.0.1:19092"`，避免演示 webhook 因容器别名拒绝本应有效的 firing/resolved 回执。新增默认跳过、显式运行的 `python deploy/observability/test/prometheus-e2e.py`，已在本机取得 target up、demo alert firing 与 resolved 证据；该脚本只起一次性容器和临时 loopback 进程，不连接数据库或生产。生产观测窗与 12 项 SLO 状态不变。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

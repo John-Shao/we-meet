@@ -41,6 +41,18 @@ class ObservabilityConfigTests(unittest.TestCase):
         for name in config["rule_files"]:
             self.assertTrue((ROOT / "prometheus" / name).resolve().is_file(), name)
 
+    def test_opt_in_prometheus_e2e_uses_host_gateway_and_stable_demo_labels(self):
+        script = ROOT / "test" / "prometheus-e2e.py"
+        text = script.read_text()
+        self.assertIn("prom/prometheus:v2.54.1", text)
+        self.assertIn("prom/alertmanager:v0.28.1", text)
+        self.assertIn("host.docker.internal:host-gateway", text)
+        self.assertIn("replacement: 127.0.0.1:19092", text)
+        self.assertIn('wait_webhook(webhook_file, "firing")', text)
+        self.assertIn('wait_webhook(webhook_file, "resolved")', text)
+        self.assertIn("C17_PROMETHEUS_ALERTMANAGER_E2E_OK=1", text)
+        self.assertNotIn("WORK_DATABASE_URL", text)
+
     def test_alertmanager_only_routes_to_the_local_demo_webhook(self):
         config = yaml.safe_load((ROOT / "alertmanager/alertmanager.yml").read_text())
         self.assertEqual(config["route"]["receiver"], "demo-discard")
@@ -113,6 +125,7 @@ class ObservabilityConfigTests(unittest.TestCase):
             "grafana/provisioning/datasources/work.yaml", "grafana/provisioning/dashboards/work.yaml",
             "grafana-dashboards/work-overview.json", "demo-metrics.py", "demo-webhook.py",
             "install.sh", "verify.sh", "exercise-demo.sh", "rollback.sh", "versions.env",
+            "test/prometheus-e2e.py",
             "c17-observation-probe.sh", "apply-observation-window.sh",
             "rollback-observation-window.sh", "verify-observation-window.sh",
             "systemd/work-c17-observation-probe.service", "systemd/work-c17-observation-probe.timer",
