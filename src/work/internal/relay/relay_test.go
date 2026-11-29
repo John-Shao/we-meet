@@ -15,6 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	dto "github.com/prometheus/client_model/go"
+	"github.com/prometheus/common/expfmt"
+	"github.com/prometheus/common/model"
 	"go.temporal.io/api/serviceerror"
 
 	"github.com/we-meet/work/internal/content"
@@ -105,14 +108,57 @@ func TestRelayRecordsOutboxLagAfterSuccessfulAck(t *testing.T) {
 	response := httptest.NewRecorder()
 	service.MetricsHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := response.Body.String()
-	for _, want := range []string{
-		`work_outbox_lag_seconds_count{org_id="org_relay",queue="start_workflow"} 1`,
-		`work_outbox_lag_seconds_bucket{le="300",org_id="org_relay",queue="start_workflow"} 1`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("metrics missing %s:\n%s", want, body)
+	parser := expfmt.NewTextParser(model.LegacyValidation)
+	families, err := parser.TextToMetricFamilies(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	metric := histogramSample(t, families["work_outbox_lag_seconds"], map[string]string{
+		"org_id": relayOrg, "queue": "start_workflow",
+	})
+	if metric.GetHistogram().GetSampleCount() != 1 {
+		t.Fatalf("sample count = %d, want 1", metric.GetHistogram().GetSampleCount())
+	}
+	found300 := false
+	for _, bucket := range metric.GetHistogram().GetBucket() {
+		if bucket.GetUpperBound() == 300 {
+			found300 = true
+			if bucket.GetCumulativeCount() != 1 {
+				t.Fatalf("300s bucket = %d, want 1", bucket.GetCumulativeCount())
+			}
 		}
 	}
+	if !found300 {
+		t.Fatal("metrics missing 300s bucket")
+	}
+}
+
+func histogramSample(t *testing.T, family *dto.MetricFamily, labels map[string]string) *dto.Metric {
+	t.Helper()
+	if family == nil {
+		t.Fatal("metrics missing work_outbox_lag_seconds")
+	}
+	for _, metric := range family.GetMetric() {
+		got := map[string]string{}
+		for _, label := range metric.GetLabel() {
+			got[label.GetName()] = label.GetValue()
+		}
+		if len(got) != len(labels) {
+			continue
+		}
+		match := true
+		for name, value := range labels {
+			if got[name] != value {
+				match = false
+				break
+			}
+		}
+		if match {
+			return metric
+		}
+	}
+	t.Fatalf("metrics missing labels %v", labels)
+	return nil
 }
 
 func TestRelayCancelsActiveRunAndSkipsTerminalRun(t *testing.T) {
