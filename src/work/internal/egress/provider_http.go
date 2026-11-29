@@ -255,8 +255,11 @@ func errorBodyHasTokens(body []byte) bool {
 	if !ok {
 		return true
 	}
-	for key := range envelope {
-		if key != "usage" && suspiciousUsageKey(key) {
+	for key, raw := range envelope {
+		if key == "usage" {
+			continue
+		}
+		if suspiciousUsageKey(key) || containsSuspiciousJSON(raw) {
 			return true
 		}
 	}
@@ -311,6 +314,66 @@ func suspiciousUsageKey(key string) bool {
 	return strings.Contains(normalized, "usage") || strings.Contains(normalized, "token") ||
 		strings.Contains(normalized, "cost") || strings.Contains(normalized, "billing") ||
 		strings.Contains(normalized, "charge")
+}
+
+func containsSuspiciousJSON(body []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	suspicious, err := scanJSONValue(decoder)
+	if err != nil || suspicious {
+		return true
+	}
+	var trailing any
+	return decoder.Decode(&trailing) != io.EOF
+}
+
+func scanJSONValue(decoder *json.Decoder) (bool, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return false, err
+	}
+	delimiter, ok := token.(json.Delim)
+	if !ok {
+		return false, nil
+	}
+	switch delimiter {
+	case '{':
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return false, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return false, errors.New("object key is not a string")
+			}
+			if _, duplicate := seen[key]; duplicate {
+				return false, errors.New("duplicate object key")
+			}
+			seen[key] = struct{}{}
+			if suspiciousUsageKey(key) {
+				return true, nil
+			}
+			suspicious, err := scanJSONValue(decoder)
+			if err != nil || suspicious {
+				return suspicious, err
+			}
+		}
+		_, err = decoder.Token()
+		return false, err
+	case '[':
+		for decoder.More() {
+			suspicious, err := scanJSONValue(decoder)
+			if err != nil || suspicious {
+				return suspicious, err
+			}
+		}
+		_, err = decoder.Token()
+		return false, err
+	default:
+		return false, errors.New("unexpected JSON delimiter")
+	}
 }
 
 func uniqueJSONObject(body []byte) (map[string]json.RawMessage, bool) {
