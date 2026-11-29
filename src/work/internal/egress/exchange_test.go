@@ -196,6 +196,9 @@ func TestExecuteProviderFailureIsUnknown(t *testing.T) {
 		{name: "400_with_nested_error_billing", handler: statusHandler(400, `{"error":{"billing":{"cost":0.1}}}`), wantCause: "status_with_usage"},
 		{name: "400_with_nested_duplicate_keys", handler: statusHandler(400, `{"error":{"meta":{"usage":1,"usage":2}}}`), wantCause: "status_with_usage"},
 		{name: "400_with_nested_array_usage", handler: statusHandler(400, `{"error":{"meta":[{"total_tokens":5}]}}`), wantCause: "status_with_usage"},
+		{name: "400_with_top_level_billed", handler: statusHandler(400, `{"error":{"message":"bad request"},"billed":{"amount":5,"currency":"USD"}}`), wantCause: "status_with_usage"},
+		{name: "400_with_nested_billed", handler: statusHandler(400, `{"error":{"message":"bad request","billed":{"amount":5,"currency":"USD"}}}`), wantCause: "status_with_usage"},
+		{name: "400_with_unknown_top_level_metadata", handler: statusHandler(400, `{"error":{"message":"bad request"},"provider_meta":{"attempt":1}}`), wantCause: "status_with_usage"},
 		{name: "truncated", handler: truncated, wantCause: "truncated_response"},
 		{
 			name:    "timeout",

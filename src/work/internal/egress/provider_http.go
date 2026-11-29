@@ -259,7 +259,7 @@ func errorBodyHasTokens(body []byte) bool {
 		if key == "usage" {
 			continue
 		}
-		if suspiciousUsageKey(key) || containsSuspiciousJSON(raw) {
+		if key != "error" || containsUnknownRejectionJSON(raw) {
 			return true
 		}
 	}
@@ -309,18 +309,22 @@ func errorBodyHasTokens(body []byte) bool {
 	return json.Unmarshal(rawCached, &cached) != nil || cached != 0
 }
 
-func suspiciousUsageKey(key string) bool {
-	normalized := strings.ToLower(key)
-	return strings.Contains(normalized, "usage") || strings.Contains(normalized, "token") ||
-		strings.Contains(normalized, "cost") || strings.Contains(normalized, "billing") ||
-		strings.Contains(normalized, "charge")
+func unknownRejectionMetadataKey(key string) bool {
+	switch strings.ToLower(key) {
+	case "code", "message", "type", "param", "request_id", "requestid", "status", "detail", "details",
+		"title", "instance", "errors", "error", "field", "reason", "trace_id", "traceid", "timestamp",
+		"path", "method", "provider", "model", "recommendation", "link":
+		return false
+	default:
+		return true
+	}
 }
 
-func containsSuspiciousJSON(body []byte) bool {
+func containsUnknownRejectionJSON(body []byte) bool {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
-	suspicious, err := scanJSONValue(decoder)
-	if err != nil || suspicious {
+	unknown, err := scanJSONValue(decoder)
+	if err != nil || unknown {
 		return true
 	}
 	var trailing any
@@ -352,7 +356,7 @@ func scanJSONValue(decoder *json.Decoder) (bool, error) {
 				return false, errors.New("duplicate object key")
 			}
 			seen[key] = struct{}{}
-			if suspiciousUsageKey(key) {
+			if unknownRejectionMetadataKey(key) {
 				return true, nil
 			}
 			suspicious, err := scanJSONValue(decoder)
