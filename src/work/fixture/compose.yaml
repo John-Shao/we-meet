@@ -1,0 +1,393 @@
+x-work-env: &work-env
+  WORK_DATABASE_URL: ${WORK_DATABASE_URL}
+  WORK_CONTENT_MASTER_KEY: ${WORK_CONTENT_MASTER_KEY}
+  WORK_CONTENT_DIR: /var/lib/work/content
+  WORK_RUNTIME_VERSION: ${WORK_RUNTIME_VERSION}
+  WORK_TEMPORAL_ADDRESS: temporal-server:7233
+  WORK_TEMPORAL_NAMESPACE: default
+  WORK_TEMPORAL_TASK_QUEUE: fixture-run
+  WORK_TEMPORAL_WORKFLOW_TYPE: RunWorkflowAdvance
+  WORK_TEMPORAL_CERT: /fixture/pki/temporal-client.crt
+  WORK_TEMPORAL_KEY: /fixture/pki/temporal-client.key
+  WORK_TEMPORAL_CA: /fixture/ca/ca.crt
+  WORK_TEMPORAL_SERVER_NAME: temporal-server
+
+x-app: &app
+  image: ${FIXTURE_IMAGE}
+  pull_policy: never
+  user: "10001:10001"
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+
+services:
+  postgres:
+    image: postgres:16@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+    environment:
+      POSTGRES_USER: fixture_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    volumes:
+      - ${FIXTURE_ROOT}/initdb:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - fixture
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d postgres -tAc 'SELECT 1')" = 1
+      interval: 2s
+      timeout: 10s
+      retries: 60
+      start_period: 20s
+
+  temporal:
+    image: temporalio/auto-setup:1.25.0@sha256:6bc8b3f04a235d693f73a9d765f0d9e836f9c31274943f24b4311df104ad32ad
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: temporal_fixture
+      POSTGRES_PWD: ${POSTGRES_TEMPORAL_PASSWORD}
+      POSTGRES_TLS_ENABLED: "false"
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      SKIP_DB_CREATE: "true"
+      ENABLE_ES: "false"
+      DEFAULT_NAMESPACE: default
+      SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: "true"
+      BIND_ON_IP: 0.0.0.0
+      TEMPORAL_BROADCAST_ADDRESS: 127.0.0.1
+      TEMPORAL_ADDRESS: temporal-server:7233
+      TEMPORAL_TLS_FRONTEND_CERT: /fixture/pki/temporal-server.crt
+      TEMPORAL_TLS_FRONTEND_KEY: /fixture/pki/temporal-server.key
+      TEMPORAL_TLS_SERVER_CERT: /fixture/pki/temporal-server.crt
+      TEMPORAL_TLS_SERVER_KEY: /fixture/pki/temporal-server.key
+      TEMPORAL_TLS_SERVER_CA_CERT: /fixture/ca/ca.crt
+      TEMPORAL_TLS_CLIENT1_CA_CERT: /fixture/ca/ca.crt
+      TEMPORAL_TLS_REQUIRE_CLIENT_AUTH: "true"
+      TEMPORAL_TLS_FRONTEND_SERVER_NAME: temporal-server
+      TEMPORAL_TLS_INTERNODE_SERVER_NAME: temporal-server
+      TEMPORAL_TLS_CA: /fixture/ca/ca.crt
+      TEMPORAL_TLS_CERT: /fixture/pki/temporal-client.crt
+      TEMPORAL_TLS_KEY: /fixture/pki/temporal-client.key
+      TEMPORAL_TLS_SERVER_NAME: temporal-server
+    volumes:
+      - ${FIXTURE_ROOT}/pki/temporal:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    networks:
+      fixture:
+        aliases:
+          - temporal-server
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          temporal workflow list --address temporal-server:7233
+          --namespace default --tls --tls-ca-path /fixture/ca/ca.crt
+          --tls-cert-path /fixture/pki/temporal-client.crt
+          --tls-key-path /fixture/pki/temporal-client.key
+          --tls-server-name temporal-server --output json >/dev/null
+      interval: 3s
+      timeout: 15s
+      retries: 100
+      start_period: 30s
+
+  runner:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: fixture/Dockerfile
+    networks:
+      - fixture
+    environment:
+      <<: *work-env
+      WORK_E2E_BIN_DIR: /usr/local/bin
+      WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS: "1"
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/runner:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["sleep", "infinity"]
+
+  migrate:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      postgres:
+        condition: service_healthy
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      WORK_DATABASE_URL: ${WORK_MIGRATOR_DATABASE_URL}
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        set -eu;
+        /usr/local/bin/work-migrate apply -legacy-migrator-disabled;
+        /usr/local/bin/work-migrate status -require-up-to-date
+
+  authz:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      WORK_AUTHZ_LISTEN_ADDR: 127.0.0.1:8443
+      WORK_AUTHZ_WORKLOADS: /fixture/pki/workloads.json
+      WORK_AUTHZ_CERT: /fixture/pki/authz.crt
+      WORK_AUTHZ_KEY: /fixture/pki/authz.key
+      WORK_AUTHZ_CA: /fixture/ca/ca.crt
+    volumes:
+      - ${FIXTURE_ROOT}/pki/authz:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/runtime:/fixture/runtime:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-authz"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(curl --silent --show-error --max-time 5
+          --cacert /fixture/ca/ca.crt --cert /fixture/runtime/parent.crt
+          --key /fixture/runtime/parent.key -X POST -H 'Content-Type: application/json'
+          --data '{}' -o /dev/null -w '%{http_code}'
+          https://127.0.0.1:8443/internal/v1/commands/claim_runtime_execution)" = 409
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  content-proxy:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      WORK_CONTENT_PROXY_LISTEN_ADDR: 127.0.0.1:8444
+      WORK_CONTENT_PROXY_CERT: /fixture/pki/content-proxy.crt
+      WORK_CONTENT_PROXY_KEY: /fixture/pki/content-proxy.key
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/content:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-content-proxy"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(curl --silent --show-error --max-time 5
+          --cacert /fixture/ca/ca.crt -o /dev/null -w '%{http_code}'
+          https://127.0.0.1:8444/internal/v1/content/00000000-0000-4000-8000-000000000000)" = 401
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  egress:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      authz:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      WORK_AUTHZ_URL: https://127.0.0.1:8443
+      WORK_AUTHZ_CERT: /fixture/pki/egress-client.crt
+      WORK_AUTHZ_KEY: /fixture/pki/egress-client.key
+      WORK_AUTHZ_CA: /fixture/ca/ca.crt
+      WORK_EGRESS_LISTEN_ADDR: 127.0.0.1:8445
+      WORK_EGRESS_CERT: /fixture/pki/egress.crt
+      WORK_EGRESS_KEY: /fixture/pki/egress.key
+      WORK_EGRESS_METRICS_ADDR: 127.0.0.1:19095
+      WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS: "1"
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/egress:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-egress"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(curl --silent --show-error --max-time 5
+          --cacert /fixture/ca/ca.crt -X POST -H 'Content-Type: application/json'
+          --data '{}' -o /dev/null -w '%{http_code}'
+          https://127.0.0.1:8445/runtime/v1/model/invoke)" = 401
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  runtime:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      authz:
+        condition: service_healthy
+      content-proxy:
+        condition: service_healthy
+      egress:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      NODE_EXTRA_CA_CERTS: /fixture/ca/ca.crt
+      WORK_RUNTIME_LISTEN_ADDR: 127.0.0.1:8446
+      WORK_RUNTIME_TLS_CERT: /fixture/pki/runtime.crt
+      WORK_RUNTIME_TLS_KEY: /fixture/pki/runtime.key
+      WORK_RUNTIME_CLIENT_CA: /fixture/ca/ca.crt
+      WORK_HOLDER_ID: fixture-parent-1
+      WORK_AUTHZ_URL: https://127.0.0.1:8443
+      WORK_AUTHZ_CERT: /fixture/pki/parent.crt
+      WORK_AUTHZ_KEY: /fixture/pki/parent.key
+      WORK_AUTHZ_CA: /fixture/ca/ca.crt
+      WORK_AUTHZ_SERVER_NAME: 127.0.0.1
+      WORK_CONTENT_PROXY_URL: https://127.0.0.1:8444
+      WORK_EGRESS_URL: https://127.0.0.1:8445
+      WORK_RUN_TIMEOUT_MS: "30000"
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/runtime:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["node", "bin/work-runtime-server.mjs"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(curl --silent --show-error --max-time 5
+          --cacert /fixture/ca/ca.crt --cert /fixture/pki/parent.crt
+          --key /fixture/pki/parent.key -X POST
+          -H 'Content-Type: application/json' --data '{}' -o /dev/null
+          -w '%{http_code}' https://127.0.0.1:8446/internal/v1/advanceRuntime)" = 422
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  relay:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+      temporal:
+        condition: service_healthy
+    environment:
+      <<: *work-env
+      WORK_RELAY_METRICS_ADDR: 127.0.0.1:19091
+      WORK_RELAY_POLL_INTERVAL: 250ms
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/relay:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-relay"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --fail --silent --max-time 5 http://127.0.0.1:19091/metrics >/dev/null
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  worker:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+      runtime:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      <<: *work-env
+      WORK_TEMPORAL_WORKFLOW_TYPE: RunWorkflow
+      WORK_WORKFLOW_ADVANCE: "1"
+      WORK_WORKER_ID: fixture-worker-1
+      WORK_ADVANCE_URL: https://127.0.0.1:8446
+      WORK_ADVANCE_CERT: /fixture/pki/worker-client.crt
+      WORK_ADVANCE_KEY: /fixture/pki/worker-client.key
+      WORK_ADVANCE_CA: /fixture/ca/ca.crt
+      WORK_ADVANCE_SERVER_NAME: 127.0.0.1
+      WORK_ADVANCE_TIMEOUT_SECONDS: "60"
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/worker:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-worker"]
+
+  work-api:
+    <<: *app
+    network_mode: service:runner
+    depends_on:
+      egress:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      runner:
+        condition: service_started
+    environment:
+      <<: *work-env
+      WORK_CSRF_SECRET: ${WORK_CSRF_SECRET}
+      WORK_HOST_BASE_URL: https://127.0.0.1:9443
+      WORK_HOST_CLIENT_CERT: /fixture/pki/parent.crt
+      WORK_HOST_CLIENT_KEY: /fixture/pki/parent.key
+      WORK_HOST_CA: /fixture/ca/ca.crt
+      WORK_LISTEN_ADDR: 127.0.0.1:8080
+      WORK_METRICS_ADDR: 127.0.0.1:19090
+      WORK_EGRESS_URL: https://127.0.0.1:8445
+      WORK_EGRESS_CA: /fixture/ca/ca.crt
+      WORK_EGRESS_SERVER_NAME: 127.0.0.1
+    volumes:
+      - content-data:/var/lib/work/content
+      - ${FIXTURE_ROOT}/pki/api:/fixture/pki:ro
+      - ${FIXTURE_ROOT}/pki/ca:/fixture/ca:ro
+    command: ["/usr/local/bin/work-api"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --fail --silent --max-time 5 http://127.0.0.1:8080/healthz >/dev/null
+          && test "$$(curl --silent --show-error --max-time 5 -o /dev/null
+          -w '%{http_code}' http://127.0.0.1:8080/work/v1/bootstrap)" = 401
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+networks:
+  fixture:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres-data:
+  content-data:
