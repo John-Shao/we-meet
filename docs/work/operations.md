@@ -464,6 +464,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-24 C17 只读观测窗开启**：主签裁定＝30 天窗＋Prometheus retention 30d＋定时无认证 GET 探针。窗口为 `2026-11-24T15:36:10Z` 至 `2026-12-24T15:36:10Z`；`work-c17-observation-probe.timer` 每 60 秒请求 `/work/v1/bootstrap` 并要求 401，`verify-observation-window.sh` rc=0，retention=30d、timer active、bootstrap 序列已出现。`work-api` 启动时间仍为 `2026-11-24 21:21:48 CST`，观测窗未重启 API。**口径限制**：这是 `org_id="unknown"` 的合成控制面可用性样本，不代表 demo/真实组织流量；提交 P95、SSE、TTFT、DB/Node/RUM 仍 `not_measured`，30 天结束前不得把任何 SLO 标 met/missed。
 
+> **2026-11-29 C17 本地契约补强**：新增真实 HTTP `/metrics` scrape 测试，钉住 route/method/status_class/org_id 与 route/method/org_id 有界标签、未认证 `org_id="unknown"`、healthz 5xx 不进入可用性分子/分母，以及原始 URL/query 不泄漏；新增跨文件契约测试，核对 Prometheus recording rules、401 合成探针与 Alertmanager 默认 `demo-discard`/demo-only webhook。本机 Docker Desktop 的 `host.docker.internal` 与 host network 均无法稳定暴露 opt-in 测试端口，因此未把容器端到端实验纳入提交；生产观测窗与 12 项 SLO 状态不变。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

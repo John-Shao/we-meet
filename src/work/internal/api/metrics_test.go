@@ -221,6 +221,53 @@ func TestMetricsHandlerDoesNotExposeRawURL(t *testing.T) {
 	}
 }
 
+func TestAPIMetricsHTTPScrapeCarriesBoundedSyntheticLabels(t *testing.T) {
+	metrics := newAPIMetrics()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	mux.HandleFunc("GET /work/v1/bootstrap", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	apiServer := httptest.NewServer(metrics.middleware(mux))
+	defer apiServer.Close()
+	for _, path := range []string{"/healthz", "/work/v1/bootstrap?raw-secret=private"} {
+		response, err := http.Get(apiServer.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}
+	metricsServer := httptest.NewServer(metrics.handler())
+	defer metricsServer.Close()
+	response, err := http.Get(metricsServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	for _, required := range []string{
+		`work_api_requests_total{method="GET",org_id="unknown",route="/healthz",status_class="5xx"} 1`,
+		`work_api_requests_total{method="GET",org_id="unknown",route="/work/v1/bootstrap",status_class="4xx"} 1`,
+		`work_api_request_duration_seconds_count{method="GET",org_id="unknown",route="/healthz"} 1`,
+	} {
+		if !strings.Contains(text, required) {
+			t.Fatalf("metrics scrape missing %q:\n%s", required, text)
+		}
+	}
+	for _, forbidden := range []string{"raw-secret", "private", "query", "url"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("metrics scrape exposed %q", forbidden)
+		}
+	}
+}
+
 func metricFamily(t *testing.T, families []*dto.MetricFamily, name string) *dto.MetricFamily {
 	t.Helper()
 	for _, family := range families {
