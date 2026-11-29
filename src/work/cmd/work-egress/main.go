@@ -17,10 +17,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/we-meet/work/internal/authz"
 	"github.com/we-meet/work/internal/capability"
@@ -77,6 +82,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	metrics := egressservice.NewProviderMetrics()
 	server, err := egressservice.New(egressservice.Config{
 		ListenAddr: envOrDefault("WORK_EGRESS_LISTEN_ADDR", egressservice.DefaultListenAddr),
 		CertFile:   requiredEnv("WORK_EGRESS_CERT"),
@@ -94,12 +100,63 @@ func run(ctx context.Context) error {
 		Outputs:    &egress.OutputRecovery{Pool: pool, Content: store},
 		Executions: &egressservice.PGBindings{Pool: pool},
 		Content:    store,
-		Factory:    egressservice.HTTPProviderFactory,
+		Factory:    egressservice.HTTPProviderFactoryWithObserver(metrics.Observe),
 	})
 	if err != nil {
 		return err
 	}
-	return server.ListenAndServe(ctx)
+	metricsAddr := strings.TrimSpace(os.Getenv("WORK_EGRESS_METRICS_ADDR"))
+	if metricsAddr == "" {
+		return server.ListenAndServe(ctx)
+	}
+	if !loopbackListenAddr(metricsAddr) {
+		return fmt.Errorf("WORK_EGRESS_METRICS_ADDR must be a loopback address")
+	}
+	metricsServer := &http.Server{
+		Addr:              metricsAddr,
+		Handler:           metrics.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
+	serveErr := make(chan error, 1)
+	metricsErr := make(chan error, 1)
+	go func() { serveErr <- server.ListenAndServe(ctx) }()
+	go func() { metricsErr <- metricsServer.ListenAndServe() }()
+	select {
+	case err := <-serveErr:
+		shutdownMetrics(metricsServer)
+		return err
+	case err := <-metricsErr:
+		if errors.Is(err, http.ErrServerClosed) {
+			return <-serveErr
+		}
+		return err
+	case <-ctx.Done():
+		err := <-serveErr
+		shutdownMetrics(metricsServer)
+		return err
+	}
+}
+
+func loopbackListenAddr(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(host) {
+	case "127.0.0.1", "::1":
+		return true
+	default:
+		return false
+	}
+}
+
+func shutdownMetrics(server *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		_ = server.Close()
+	}
 }
 
 func requiredEnv(name string) string {

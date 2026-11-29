@@ -468,6 +468,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-29 C17 Docker 链路复测**：确认 `host.docker.internal:host-gateway` 可访问 Windows 主机回环服务；Prometheus scrape 目标保留该地址，并用 relabel 固定 `instance="127.0.0.1:19092"`，避免演示 webhook 因容器别名拒绝本应有效的 firing/resolved 回执。新增默认跳过、显式运行的 `python deploy/observability/test/prometheus-e2e.py`，已在本机取得 target up、demo alert firing 与 resolved 证据；该脚本只起一次性容器和临时 loopback 进程，不连接数据库或生产。生产观测窗与 12 项 SLO 状态不变。
 
+> **2026-11-29 provider 指标仓库侧补齐**：`work-egress` 在真实上游 HTTP transport 返回后记录 `work_provider_requests_total`，标签仅为 `org_id/provider/model/status_class/http_status`；凭据解析失败或尚未发出 HTTP 的调用不计入，网络无响应记为 `http_status="none"`、`status_class="unknown"`。新增可选 `WORK_EGRESS_METRICS_ADDR`，只允许 `127.0.0.1`/`::1`，模板示例为 `127.0.0.1:19095`；本批未改生产 env/unit、未增加 scrape target、未重启服务。`telemetry-producers.test.mjs` 的未生产列表因此减一项，但 TTFT 仍无生产者：当前 provider 是单次非流式响应，不能把响应头或整包到达时间冒充首 token 时间。真实 paging、30 天窗与 12 项 SLO 结论不变。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

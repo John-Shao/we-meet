@@ -206,17 +206,24 @@ type ProviderFactory func(endpoint, secret string) (egress.Provider, error)
 // HTTPProviderFactory builds the reference openai-compatible provider. The
 // captured secret is never logged, stored or returned in an error.
 func HTTPProviderFactory(endpoint, secret string) (egress.Provider, error) {
-	transport, err := fixtureProviderTransport(endpoint)
-	if err != nil {
-		return nil, err
+	return HTTPProviderFactoryWithObserver(nil)(endpoint, secret)
+}
+
+func HTTPProviderFactoryWithObserver(observer egress.ProviderObserver) ProviderFactory {
+	return func(endpoint, secret string) (egress.Provider, error) {
+		transport, err := fixtureProviderTransport(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		return egress.NewHTTPProvider(egress.HTTPProviderConfig{
+			Endpoint:  endpoint,
+			Transport: transport,
+			Credential: func(context.Context, string) (string, error) {
+				return secret, nil
+			},
+			Observer: observer,
+		})
 	}
-	return egress.NewHTTPProvider(egress.HTTPProviderConfig{
-		Endpoint:  endpoint,
-		Transport: transport,
-		Credential: func(context.Context, string) (string, error) {
-			return secret, nil
-		},
-	})
 }
 
 func fixtureProviderTransport(endpoint string) (http.RoundTripper, error) {

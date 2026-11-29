@@ -4,8 +4,9 @@
 // queries exists anywhere. This checks that: every work_* identifier used by the alert rules is
 // either emitted by code under src/ or listed below as knowingly unproduced.
 //
-// As of 2026-11-24 the API emits request count/duration and SSE delivery/resync series.
-// The remaining names stay written out so removing one is an edit someone has to make on purpose.
+// The API emits request count/duration and SSE delivery/resync series; egress emits
+// provider request counts. The remaining names stay written out so removing one is
+// an edit someone has to make on purpose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -28,7 +29,6 @@ const UNPRODUCED = [
   'work_quota_unsettled_reservations',
   'work_runs_total',
   'work_task_events_total',
-  'work_provider_requests_total',
   'work_workflow_start_total',
   'work_outbox_backlog_events',
   'work_unknown_operations',

@@ -23,6 +23,10 @@ type Provider interface {
 	Complete(ctx context.Context, request ProviderRequest) (ProviderResponse, error)
 }
 
+// ProviderObserver records one upstream HTTP attempt after the transport returns.
+// It receives only bounded routing labels; a zero status means no HTTP response.
+type ProviderObserver func(orgID, provider, model string, statusCode int)
+
 // ProviderRequest is the already-authorized call handed to the adapter. None of
 // its message bytes, endpoint or credential enters the canonical model_request
 // document, a log line or an error message.

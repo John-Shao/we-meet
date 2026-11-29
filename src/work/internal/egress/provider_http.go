@@ -40,6 +40,10 @@ type HTTPProviderConfig struct {
 	// canonical.MaxBodyBytes; a larger body is an unknown outcome, never a
 	// truncated answer.
 	MaxResponseBytes int64
+
+	// Observer records each upstream HTTP attempt without receiving message
+	// bytes, credentials, response bodies or errors.
+	Observer ProviderObserver
 }
 
 // HTTPProvider is a single-shot openai-compatible transport. It issues exactly
@@ -50,6 +54,7 @@ type HTTPProvider struct {
 	client      *http.Client
 	credential  func(ctx context.Context, orgID string) (string, error)
 	maxResponse int64
+	observer    ProviderObserver
 }
 
 // NewHTTPProvider validates the endpoint and builds the client whose
@@ -86,6 +91,7 @@ func NewHTTPProvider(config HTTPProviderConfig) (*HTTPProvider, error) {
 		client:      client,
 		credential:  config.Credential,
 		maxResponse: maxResponse,
+		observer:    config.Observer,
 	}, nil
 }
 
@@ -176,6 +182,13 @@ func (p *HTTPProvider) Complete(ctx context.Context, request ProviderRequest) (P
 	}
 
 	response, err := p.client.Do(httpRequest)
+	if p.observer != nil {
+		status := 0
+		if response != nil {
+			status = response.StatusCode
+		}
+		p.observer(request.OrgID, request.Provider, request.Model, status)
+	}
 	if err != nil {
 		return ProviderResponse{}, transportFailure(ctx, err)
 	}

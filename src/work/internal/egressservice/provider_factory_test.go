@@ -41,6 +41,31 @@ func TestFixtureProviderTransportAcceptsOnlyLoopbackHTTPS(t *testing.T) {
 	}
 }
 
+func TestHTTPProviderFactoryObservesActualHTTPStatus(t *testing.T) {
+	t.Setenv(allowInsecureLoopbackTLSEnv, "1")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	metrics := NewProviderMetrics()
+	provider, err := HTTPProviderFactoryWithObserver(metrics.Observe)(server.URL+"/v1/chat/completions", "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = provider.Complete(context.Background(), egress.ProviderRequest{
+		OrgID: "org_factory", Provider: "aliyun", Model: "fixture",
+	})
+	if err == nil {
+		t.Fatal("429 accepted as success")
+	}
+	response := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	want := `work_provider_requests_total{http_status="429",model="fixture",org_id="org_factory",provider="aliyun",status_class="4xx"} 1`
+	if !strings.Contains(response.Body.String(), want) {
+		t.Fatalf("metrics missing %s:\n%s", want, response.Body.String())
+	}
+}
+
 func TestHTTPProviderFactoryUsesExplicitLoopbackFixtureTLS(t *testing.T) {
 	t.Setenv(allowInsecureLoopbackTLSEnv, "1")
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
