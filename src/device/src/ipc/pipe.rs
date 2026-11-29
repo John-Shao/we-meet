@@ -343,10 +343,7 @@ mod tests {
         let server =
             PipeServer::create(&name, unsafe { GetCurrentProcessId() }).expect("create pipe");
         let started = std::time::Instant::now();
-        assert!(matches!(
-            server.try_accept().expect("non-blocking accept"),
-            None
-        ));
+        assert!(server.try_accept().expect("non-blocking accept").is_none());
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 
