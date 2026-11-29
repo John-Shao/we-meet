@@ -240,7 +240,11 @@ test('gateway timeout leaves time for abort before the supervisor deadline', () 
   );
   assert.equal(
     gatewayTimeoutForDeadline({ deadlineUnixMs: now - 1 }, () => now),
-    1_000,
+    0,
+  );
+  assert.equal(
+    gatewayTimeoutForDeadline({ deadlineUnixMs: now + 1 }, () => now),
+    1,
   );
   assert.equal(
     gatewayTimeoutForDeadline({ deadlineUnixMs: now + 20 * 60_000 }, () => now),

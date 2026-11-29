@@ -707,7 +707,7 @@ export function gatewayTimeoutForDeadline(payload, now = Date.now) {
     return undefined;
   }
   return Math.max(
-    1_000,
+    0,
     Math.min(MAX_GATEWAY_TIMEOUT_MS, payload.deadlineUnixMs - now()),
   );
 }

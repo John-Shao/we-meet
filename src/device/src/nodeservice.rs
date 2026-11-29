@@ -362,6 +362,7 @@ impl WorkspaceExecutor {
             Err(ProxyError::Io) | Err(ProxyError::BadResponse) => {
                 nodemsg::model_unknown("model_io_unknown")
             }
+            Err(ProxyError::ResponseTooLarge) => nodemsg::model_blocked("response_too_large", true),
         }
     }
 

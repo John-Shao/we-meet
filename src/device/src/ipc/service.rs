@@ -45,9 +45,13 @@ pub fn serve_shell_pipe(
         if deliveries.is_closed() {
             return Err(PipeError::Broker);
         }
-        let conn = match server.accept() {
-            Ok(conn) => conn,
-            // A client that fails OS auth is disconnected by `accept`; keep serving the rest.
+        let conn = match server.try_accept() {
+            Ok(Some(conn)) => conn,
+            Ok(None) => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
+            }
+            // A client that fails OS auth is disconnected by `try_accept`; keep serving the rest.
             Err(_) => continue,
         };
         let outcome = serve_connection(&conn, &deliveries);
@@ -378,19 +382,12 @@ mod tests {
             );
         }
 
-        /// Stop the pump, then join the server. The loop checks for a closed pump before each
-        /// accept, so it may already have exited (the pipe is gone) or still be blocked in accept;
-        /// a short connect attempt unblocks the second case and is tolerated failing in the first.
+        /// Stop the pump, then join the server. No client is needed to wake the accept loop:
+        /// `try_accept` lets the server observe the closed delivery channel itself.
         fn shutdown(mut self) -> Result<(), PipeError> {
             self.link_tx = None;
             let bridge = self.bridge.take().unwrap();
             assert_eq!(self.rt.block_on(bridge).unwrap(), BridgeOutcome::LinkGone);
-            if let Some(client) = Client::try_connect(&self.name, Duration::from_millis(300)) {
-                if let Some(hello) = client.try_read() {
-                    let _ = client.try_write(&client_hello(&hello["nonce"], "shell"));
-                    let _ = client.try_write(&delivery(TICKET, "row-teardown"));
-                }
-            }
             let server = self.server.take().unwrap();
             server.join().expect("server thread panicked")
         }

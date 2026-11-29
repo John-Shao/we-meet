@@ -119,13 +119,13 @@ while read -r bin; do
 done < "$RELEASE/BINARIES"
 (( pack_bin_count >= 12 )) || { echo "aborting: $RELEASE/BINARIES declares $pack_bin_count binaries, expected at least 12" >&2; exit 1; }
 echo "package declares $pack_bin_count binaries"
-# If the package carries checksums (make-release.sh writes SHA256SUMS over the finished
-# payload), verify them before anything is installed: a corrupted or tampered copy must
-# fail here in preflight, not halfway through step 5. A missing file means an old package
-# and is tolerated, the same policy as RELEASE_COMMIT below.
-if [[ -f "$RELEASE/SHA256SUMS" ]]; then
-  (cd "$RELEASE" && sha256sum -c SHA256SUMS) || { echo "ERROR: SHA256SUMS verification failed" >&2; exit 1; }
+# Checksums and provenance are mandatory rollout inputs. An older package without
+# them is not safely installable merely because its binaries happen to start.
+if [[ ! -f "$RELEASE/SHA256SUMS" ]]; then
+  echo "ERROR: $RELEASE/SHA256SUMS is missing; refusing an unverifiable package" >&2
+  exit 1
 fi
+(cd "$RELEASE" && sha256sum -c SHA256SUMS) || { echo "ERROR: SHA256SUMS verification failed" >&2; exit 1; }
 
 run() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -379,9 +379,15 @@ if [[ "${current:-0}" -gt "$chain_tail" ]]; then
   exit 1
 fi
 if [[ -f "$RELEASE/RELEASE_COMMIT" ]]; then
-  echo "release built from commit $(cat "$RELEASE/RELEASE_COMMIT")"
+  release_commit="$(tr -d '[:space:]' < "$RELEASE/RELEASE_COMMIT")"
+  if [[ ! "$release_commit" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ERROR: $RELEASE/RELEASE_COMMIT is not a full commit id" >&2
+    exit 1
+  fi
+  echo "release built from commit $release_commit"
 else
-  echo "WARN: $RELEASE/RELEASE_COMMIT is missing; these binaries have no recorded source commit" >&2
+  echo "ERROR: $RELEASE/RELEASE_COMMIT is missing; these binaries have no recorded source commit" >&2
+  exit 1
 fi
 # 出处要在这一步就被看见，而不是等人事后 `git show` 发现对不上：make-release 把打包时工作树的
 # 脏路径数写进 RELEASE_DIRTY（统计范围＝包真正拷走的那些路径），这里原样打印。缺这个文件＝旧包，
@@ -393,10 +399,12 @@ if [[ -f "$RELEASE/RELEASE_DIRTY" ]]; then
   elif [[ "$release_dirty" =~ ^[0-9]+$ ]]; then
     echo "release tree clean against its recorded commit; packaged files reproducible"
   else
-    echo "WARN: $RELEASE/RELEASE_DIRTY is not a number ('$release_dirty'); provenance of the packaged files is unknown" >&2
+    echo "ERROR: $RELEASE/RELEASE_DIRTY is not a number ('$release_dirty'); provenance is unknown" >&2
+    exit 1
   fi
 else
-  echo "WARN: $RELEASE/RELEASE_DIRTY is missing; cannot tell whether packaged files match $(cat "$RELEASE/RELEASE_COMMIT" 2>/dev/null || echo 'the recorded commit')" >&2
+  echo "ERROR: $RELEASE/RELEASE_DIRTY is missing; cannot establish package provenance" >&2
+  exit 1
 fi
 # 0027 builds a UNIQUE index over (org_id, metadata->>'request_id') for the
 # governance_gap_skipped receipts, in the transaction that reads what is already there.
@@ -499,12 +507,12 @@ fi
 
 echo "== 3. stop writers =="
 for unit in work-directory-sync.timer work-directory-sync-full.timer work-directory-sync.service work-worker work-relay work-export; do
-  run systemctl stop "$unit" 2>/dev/null || true
+  run systemctl stop "$unit"
 done
 # 0017/0027 reshape tables the API reads and writes, so it must not serve during the
 # migration window. Stopped here after the writers and restarted right after step 4,
 # bounding the outage to the migration itself instead of the whole rollout.
-run systemctl stop work-api || true
+run systemctl stop work-api
 
 echo "== 4. migrate =="
 install_binary work-migrate

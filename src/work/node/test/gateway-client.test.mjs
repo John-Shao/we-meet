@@ -228,6 +228,22 @@ test('gateway client treats timeout as unknown', async () => {
   }
 });
 
+test('gateway timeout also covers a stalled response body', async () => {
+  const server = await startServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{');
+  });
+  try {
+    const started = Date.now();
+    const result = await client(server, { timeoutMs: 50 }).call(PAYLOAD);
+    assert.equal(result.outcome, 'unknown');
+    assert.equal(result.reason, 'timeout');
+    assert.ok(Date.now() - started < 1_000, 'body timeout must not wait for the outer supervisor');
+  } finally {
+    await server.close();
+  }
+});
+
 test('gateway client treats a network failure as unknown with one attempt', async () => {
   let calls = 0;
   const failingFetch = async () => {

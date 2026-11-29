@@ -26,9 +26,12 @@ test('the package declares its own provenance, and the rollout says it out loud'
   assert.doesNotMatch(maker, /reproducible from that/, 'the operator-facing string must stay parseable');
   assert.doesNotMatch(rollout, /reproducible from that/, 'the operator-facing string must stay parseable');
   assert.match(rollout, /\$RELEASE\/RELEASE_DIRTY/, 'rollout must read the file rather than assume clean');
-  assert.match(rollout, /is missing; cannot tell whether packaged files match/,
-    'a package without the record must be treated as unattributable, not as zero');
+  assert.match(rollout, /is missing; cannot establish package provenance/,
+    'a package without the record must be refused, not treated as zero');
   assert.match(rollout, /is not a number/, 'a corrupt record must not be read as clean');
+  assert.match(rollout, /SHA256SUMS is missing; refusing an unverifiable package/,
+    'a package without checksums must be refused');
+  assert.match(rollout, /RELEASE_COMMIT is missing/, 'a package without a source commit must be refused');
 });
 
 test('the dirty check covers every directory the package actually copies from', () => {

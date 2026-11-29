@@ -14,6 +14,7 @@ import (
 type chatStreamChunk struct {
 	ID      string `json:"id"`
 	Choices []struct {
+		Index int `json:"index"`
 		Delta struct {
 			Content string `json:"content"`
 		} `json:"delta"`
@@ -67,6 +68,9 @@ func (p *HTTPProvider) decodeChatStream(ctx context.Context, body io.Reader, req
 		terminal := false
 		if len(chunk.Choices) == 1 {
 			choice := chunk.Choices[0]
+			if choice.Index != 0 {
+				return &ProviderFailure{StatusCode: statusCode, Code: "invalid_response"}
+			}
 			if finishReason != "" {
 				return &ProviderFailure{StatusCode: statusCode, Code: "invalid_response"}
 			}

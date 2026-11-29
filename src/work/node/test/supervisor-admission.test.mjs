@@ -35,6 +35,36 @@ test('a second concurrent start for the same Run is rejected without a second sp
   assert.equal(isAlive(controller.records[0].pid), false);
 });
 
+test('a settled Run cannot be replayed, even with a different fence', { timeout: 10000 }, async () => {
+  const controller = recordingSpawn({ behavior: 'ok' });
+  const supervisor = makeSupervisor(controller.spawn);
+  const request = { runId: 'run-once', fence: '7', holderId: 'h', payload: { fence: '7' } };
+  const first = await supervisor.start(request);
+  assert.equal(first.status, 'completed');
+
+  const replay = await supervisor.start(request);
+  assert.equal(replay.status, 'rejected');
+  assert.equal(replay.diagnostics.reason, 'run_completed');
+  const stale = await supervisor.start({ ...request, fence: '6', payload: { fence: '6' } });
+  assert.equal(stale.status, 'rejected');
+  assert.equal(stale.diagnostics.reason, 'stale_fence');
+  assert.equal(controller.records.length, 1);
+  await supervisor.shutdown();
+});
+
+test('a payload fence mismatch is refused before spawn', async () => {
+  const controller = recordingSpawn({ behavior: 'ok' });
+  const supervisor = makeSupervisor(controller.spawn);
+  const result = await supervisor.start({
+    runId: 'run-fence-mismatch', fence: '7', holderId: 'h', payload: { fence: '8' },
+  });
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.diagnostics.reason, 'invalid_request');
+  assert.equal(result.diagnostics.code, 'fence_mismatch');
+  assert.equal(controller.records.length, 0);
+  await supervisor.shutdown();
+});
+
 test('the per-Pod concurrency bound rejects a third Run and spawns nothing', { timeout: 10000 }, async () => {
   const controller = recordingSpawn({ behavior: 'hang' });
   const supervisor = makeSupervisor(controller.spawn, { maxConcurrent: 2 });

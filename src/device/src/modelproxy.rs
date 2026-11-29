@@ -20,6 +20,11 @@ use serde_json::Value;
 
 use crate::listener::{self, IdentityError, ListenerRecord, ListenerRequirement, LoopbackAddr};
 
+/// Hard cap for the complete HTTP response held in Broker memory. The public
+/// answer itself is bounded to 256 KiB; the larger cap leaves room for JSON
+/// envelopes and provider metadata without permitting an unbounded stream.
+pub const MAX_MODEL_RESPONSE_BYTES: usize = 1024 * 1024;
+
 /// A proxy refusal. Each maps to a closed model_blocked/model_unknown reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyError {
@@ -31,6 +36,8 @@ pub enum ProxyError {
     RedirectOrStatus,
     /// The response could not be read / parsed.
     BadResponse,
+    /// The complete HTTP response exceeded the fixed Broker memory bound.
+    ResponseTooLarge,
     /// An I/O error mid-call: the effect is unknown, never silently retried (§5.2 step 5).
     Io,
     LeaseExpired,
@@ -126,7 +133,14 @@ pub fn invoke(
             stream.write_all(&body).await.map_err(|_| ProxyError::Io)?;
             stream.flush().await.map_err(|_| ProxyError::Io)?;
             let mut response = Vec::new();
-            stream.read_to_end(&mut response).await.map_err(|_| ProxyError::Io)?;
+            stream
+                .take((MAX_MODEL_RESPONSE_BYTES + 1) as u64)
+                .read_to_end(&mut response)
+                .await
+                .map_err(|_| ProxyError::Io)?;
+            if response.len() > MAX_MODEL_RESPONSE_BYTES {
+                return Err(ProxyError::ResponseTooLarge);
+            }
             parse_reply(&response)
         };
         tokio::select! {
@@ -418,6 +432,23 @@ mod tests {
         });
         let result = invoke(&endpoint, &json!({ "v": 1 }), &lease, None).unwrap();
         assert_eq!(result.assistant_message["content"], "renewed");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn oversized_model_response_is_refused_without_unbounded_buffering() {
+        let (listener, endpoint) = pinned_listener();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request(&mut stream);
+            let header = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(header);
+            let _ = stream.write_all(&vec![b'x'; MAX_MODEL_RESPONSE_BYTES + 1]);
+        });
+        assert_eq!(
+            invoke(&endpoint, &json!({ "v": 1 }), &deadline(), None).unwrap_err(),
+            ProxyError::ResponseTooLarge
+        );
         server.join().unwrap();
     }
 

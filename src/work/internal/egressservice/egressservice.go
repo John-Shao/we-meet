@@ -86,6 +86,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/we-meet/work/internal/authz"
 	"github.com/we-meet/work/internal/capability"
@@ -232,6 +233,11 @@ func HTTPProviderFactoryWithObservers(observer egress.ProviderObserver, ttftObse
 	}
 }
 
+var (
+	fixtureTransportOnce   sync.Once
+	sharedFixtureTransport *http.Transport
+)
+
 func fixtureProviderTransport(endpoint string) (http.RoundTripper, error) {
 	if os.Getenv(allowInsecureLoopbackTLSEnv) != "1" {
 		return nil, nil
@@ -245,11 +251,13 @@ func fixtureProviderTransport(endpoint string) (http.RoundTripper, error) {
 	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return nil, errors.New("egressservice: insecure loopback TLS is forbidden for non-loopback endpoints")
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	// Only the explicit fixture opt-in plus a loopback URL can reach this branch.
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec
-	return transport, nil
+	fixtureTransportOnce.Do(func() {
+		sharedFixtureTransport = http.DefaultTransport.(*http.Transport).Clone()
+		sharedFixtureTransport.Proxy = nil
+		// Only the explicit fixture opt-in plus a loopback URL can reach this branch.
+		sharedFixtureTransport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec
+	})
+	return sharedFixtureTransport, nil
 }
 
 // Config holds the listener settings. The certificate and key are files on the

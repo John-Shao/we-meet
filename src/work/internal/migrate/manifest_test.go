@@ -111,6 +111,7 @@ var publishedIncrements = []string{
 	"0096_execution_profile_list",
 	"0097_active_execution_profile",
 	"0098_resume_checkpoint_progress",
+	"0099_task_delete_content_references",
 }
 
 func TestEmbeddedManifestLoads(t *testing.T) {

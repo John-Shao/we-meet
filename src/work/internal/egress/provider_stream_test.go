@@ -182,6 +182,24 @@ data: [DONE]
 			wantCode: "invalid_response",
 		},
 		{
+			name: "nonzero_choice_index",
+			stream: `data: {"id":"x","choices":[{"index":1,"delta":{"content":"other"},"finish_reason":null}]}
+
+data: [DONE]
+
+`,
+			wantCode: "invalid_response",
+		},
+		{
+			name: "multiple_choices",
+			stream: `data: {"id":"x","choices":[{"index":0,"delta":{"content":"a"},"finish_reason":null},{"index":1,"delta":{"content":"b"},"finish_reason":null}]}
+
+data: [DONE]
+
+`,
+			wantCode: "invalid_response",
+		},
+		{
 			name: "conflicting_ids",
 			stream: `data: {"id":"x","choices":[{"delta":{"content":"a"},"finish_reason":null}]}
 

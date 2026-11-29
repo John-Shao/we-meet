@@ -46,6 +46,9 @@ function invalidStartRequest(request) {
   if (!hasOnlyKeys(request, START_KEYS)) return 'unexpected_field';
   if (!isNonEmptyString(request.runId)) return 'run_id';
   if (!isFence(request.fence)) return 'fence';
+  if (typeof request.payload === 'object' && request.payload !== null &&
+      !Array.isArray(request.payload) && Object.hasOwn(request.payload, 'fence') &&
+      String(request.payload.fence) !== String(request.fence)) return 'fence_mismatch';
   if (!isNonEmptyString(request.holderId)) return 'holder_id';
   if (!Object.hasOwn(request, 'payload')) return 'payload';
   if (request.capabilities !== undefined &&
@@ -140,6 +143,7 @@ export class Supervisor {
   #spawn;
   #now;
   #active = new Map();
+  #settled = new Map();
   #draining = false;
   #drainPromise = null;
   #shutdownPromise = null;
@@ -195,6 +199,11 @@ export class Supervisor {
     if (invalid !== null) return this.#rejected('invalid_request', invalid);
     if (this.#draining) return this.#rejected('draining');
     if (this.#active.has(request.runId)) return this.#rejected('run_active');
+    if (this.#settled.has(request.runId)) {
+      return this.#rejected(String(this.#settled.get(request.runId)) === String(request.fence)
+        ? 'run_completed'
+        : 'stale_fence');
+    }
     if (this.#active.size >= this.#maxConcurrent) return this.#rejected('capacity');
 
     let payloadBytes;
@@ -208,6 +217,7 @@ export class Supervisor {
 
     const entry = {
       runId: request.runId,
+      fence: request.fence,
       payloadBytes,
       capabilityBytes,
       nonce: randomBytes(24).toString('hex'),
@@ -253,6 +263,7 @@ export class Supervisor {
       });
     } catch (error) {
       this.#active.delete(entry.runId);
+      this.#settled.set(entry.runId, entry.fence);
       entry.settled = true;
       entry.resolve({
         status: 'crashed',
@@ -667,6 +678,7 @@ export class Supervisor {
     }
 
     if (this.#active.get(entry.runId) === entry) this.#active.delete(entry.runId);
+    this.#settled.set(entry.runId, entry.fence);
     this.#notifyIdle();
 
     // Only a run that settled on the child's own result may carry that

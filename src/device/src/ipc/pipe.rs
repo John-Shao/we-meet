@@ -11,10 +11,13 @@
 //! batch.
 
 use std::ffi::c_void;
+use std::thread;
+use std::time::Duration;
 
 use windows::core::{HRESULT, PCWSTR};
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_CONNECTED, GENERIC_ALL, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, ERROR_PIPE_CONNECTED, ERROR_PIPE_LISTENING, GENERIC_ALL, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
 use windows::Win32::Security::{
     AddAccessAllowedAce, EqualSid, GetLengthSid, GetTokenInformation, InitializeAcl,
@@ -26,7 +29,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
-    PIPE_READMODE_MESSAGE, PIPE_TYPE_MESSAGE, PIPE_WAIT,
+    SetNamedPipeHandleState, NAMED_PIPE_MODE, PIPE_READMODE_MESSAGE, PIPE_TYPE_MESSAGE,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
@@ -146,6 +149,9 @@ unsafe fn build_security(sid: &[u8]) -> Result<SecurityBuffers, PipeError> {
     Ok(SecurityBuffers { _acl: acl, sd })
 }
 
+const PIPE_NONBLOCKING: NAMED_PIPE_MODE = NAMED_PIPE_MODE(1);
+const PIPE_BLOCKING: NAMED_PIPE_MODE = NAMED_PIPE_MODE(0);
+
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -176,7 +182,7 @@ impl PipeServer {
             let handle = CreateNamedPipeW(
                 PCWSTR(name_w.as_ptr()),
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
+                PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NONBLOCKING,
                 1,
                 (frame::MAX_FRAME_BYTES + frame::LENGTH_PREFIX) as u32,
                 (frame::MAX_FRAME_BYTES + frame::LENGTH_PREFIX) as u32,
@@ -198,12 +204,29 @@ impl PipeServer {
     /// Block until a client connects, then verify its PID/SID/login-session.
     /// On any mismatch the client is disconnected and an error returned.
     pub fn accept(&self) -> Result<PipeConnection, PipeError> {
+        loop {
+            if let Some(connection) = self.try_accept()? {
+                return Ok(connection);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Non-blocking accept used by the shell service so shutdown can observe a
+    /// closed delivery channel even when no client is attached.
+    pub fn try_accept(&self) -> Result<Option<PipeConnection>, PipeError> {
         unsafe {
+            let mode = PIPE_NONBLOCKING;
+            SetNamedPipeHandleState(self.handle, Some(&mode), None, None)
+                .map_err(|_| PipeError::Connect)?;
             // A client that connected before ConnectNamedPipe was called yields
             // ERROR_PIPE_CONNECTED, which is a successful connection, not a fault.
             match ConnectNamedPipe(self.handle, None) {
                 Ok(()) => {}
                 Err(e) if e.code() == HRESULT::from_win32(ERROR_PIPE_CONNECTED.0) => {}
+                Err(e) if e.code() == HRESULT::from_win32(ERROR_PIPE_LISTENING.0) => {
+                    return Ok(None)
+                }
                 Err(_) => return Err(PipeError::Connect),
             }
             let mut pid: u32 = 0;
@@ -227,10 +250,13 @@ impl PipeServer {
                 let _ = DisconnectNamedPipe(self.handle);
                 return Err(PipeError::SessionMismatch);
             }
-            Ok(PipeConnection {
+            let mode = PIPE_BLOCKING;
+            SetNamedPipeHandleState(self.handle, Some(&mode), None, None)
+                .map_err(|_| PipeError::Connect)?;
+            Ok(Some(PipeConnection {
                 handle: self.handle,
                 client_pid: pid,
-            })
+            }))
         }
     }
 }
@@ -309,6 +335,19 @@ mod tests {
 
     fn unique_name() -> String {
         format!("\\\\.\\pipe\\work-device-test-{}", uuid::Uuid::new_v4())
+    }
+
+    #[test]
+    fn try_accept_without_a_client_is_immediately_non_blocking() {
+        let name = unique_name();
+        let server =
+            PipeServer::create(&name, unsafe { GetCurrentProcessId() }).expect("create pipe");
+        let started = std::time::Instant::now();
+        assert!(matches!(
+            server.try_accept().expect("non-blocking accept"),
+            None
+        ));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]

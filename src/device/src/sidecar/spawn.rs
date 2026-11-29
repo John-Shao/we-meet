@@ -46,10 +46,17 @@ pub fn node_permission_flags(staging_dir: &str, bundle_path: &str) -> Vec<String
 pub fn clean_env(base: &[(String, String)], staging_dir: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = base
         .iter()
-        .filter(|(key, _)| !STRIPPED_ENV.contains(&key.as_str()))
+        .filter(|(key, _)| {
+            !STRIPPED_ENV
+                .iter()
+                .any(|blocked| blocked.eq_ignore_ascii_case(key))
+        })
         .map(|(key, value)| {
-            if REDIRECTED_ENV.contains(&key.as_str()) {
-                (key.clone(), staging_dir.to_string())
+            if let Some(redirect) = REDIRECTED_ENV
+                .iter()
+                .find(|redirect| redirect.eq_ignore_ascii_case(key))
+            {
+                ((*redirect).to_string(), staging_dir.to_string())
             } else {
                 (key.clone(), value.clone())
             }
@@ -57,8 +64,11 @@ pub fn clean_env(base: &[(String, String)], staging_dir: &str) -> Vec<(String, S
         .collect();
     // Ensure every required profile var is present even if the parent environment lacked it.
     for key in REDIRECTED_ENV {
-        if !out.iter().any(|(k, _)| k == key) {
-            out.push((key.to_string(), staging_dir.to_string()));
+        if !out
+            .iter()
+            .any(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
+        {
+            out.push(((*key).to_string(), staging_dir.to_string()));
         }
     }
     out
@@ -485,9 +495,14 @@ mod tests {
     fn clean_env_strips_injection_vectors_and_redirects_profile_to_staging() {
         let base = vec![
             ("NODE_OPTIONS".to_string(), "--require evil".to_string()),
+            (
+                "node_options".to_string(),
+                "--require mixed-case-evil".to_string(),
+            ),
             ("NODE_PATH".to_string(), "/evil/modules".to_string()),
+            ("node_path".to_string(), "/mixed-case/evil".to_string()),
             ("HOME".to_string(), "/user/home".to_string()),
-            ("USERPROFILE".to_string(), "C:\\Users\\x".to_string()),
+            ("userprofile".to_string(), "C:\\Users\\x".to_string()),
             ("PATH".to_string(), "/usr/bin".to_string()),
             ("SYSTEMROOT".to_string(), "C:\\Windows".to_string()),
         ];
@@ -501,6 +516,12 @@ mod tests {
         // Injection vectors are removed outright.
         assert!(value("NODE_OPTIONS").is_none());
         assert!(value("NODE_PATH").is_none());
+        assert!(!cleaned
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("NODE_OPTIONS")));
+        assert!(!cleaned
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("NODE_PATH")));
         // Profile vars stay PRESENT (CreateProcess requires them) but point at the private staging
         // dir, never the user's real profile — including APPDATA/LOCALAPPDATA absent from the base.
         assert_eq!(value("HOME"), Some("C:\\staging"));

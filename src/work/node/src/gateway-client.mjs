@@ -328,79 +328,89 @@ export function createGatewayClient({
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let response;
     try {
-      response = await fetchImpl(`${base}/runtime/v1/model/invoke`, {
-        method: 'POST',
-        headers: headersFor(snapshot),
-        body,
-        redirect: 'manual',
-        signal: controller.signal,
-      });
+      let response;
+      try {
+        response = await fetchImpl(`${base}/runtime/v1/model/invoke`, {
+          method: 'POST',
+          headers: headersFor(snapshot),
+          body,
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+      } catch (error) {
+        const reason = error?.name === 'AbortError' ? 'timeout' : 'network_error';
+        // Safe diagnostic only: the transport error class, never a body or token.
+        console.error(`work gateway fetch failed reason=${reason} cause=${error?.cause?.code ?? error?.name ?? 'unknown'}`);
+        return Object.freeze({ outcome: 'unknown', reason, usage: unavailableUsage() });
+      }
+
+      if (response.type === 'opaqueredirect' ||
+          (response.status >= 300 && response.status < 400)) {
+        return Object.freeze({ outcome: 'unknown', reason: 'redirect_refused', usage: unavailableUsage() });
+      }
+
+      if (response.status >= 200 && response.status < 300) {
+        let buffer;
+        try {
+          buffer = await readBoundedBody(response, maxResponseBytes);
+        } catch {
+          return Object.freeze({
+            outcome: 'unknown',
+            reason: controller.signal.aborted ? 'timeout' : 'response_unreadable',
+            usage: unavailableUsage(),
+          });
+        }
+        if (buffer === null) {
+          return Object.freeze({ outcome: 'unknown', reason: 'response_too_large', usage: unavailableUsage() });
+        }
+        const success = readSuccessBody(buffer);
+        if (success !== null) {
+          return Object.freeze({ outcome: 'success', ...success });
+        }
+        const rejection = readRejectionBody(buffer);
+        if (rejection !== null) {
+          return Object.freeze({ outcome: 'not_executed', ...rejection });
+        }
+        // The request may have reached the provider; a 2xx without a usable
+        // receipt or an explicit rejection is unknown, never a failure and never
+        // an invented success.
+        return Object.freeze({ outcome: 'unknown', reason: 'response_invalid', usage: unavailableUsage() });
+      }
+
+      if (response.status === 429) {
+        return Object.freeze({ outcome: 'unknown', reason: 'rate_limited', usage: unavailableUsage() });
+      }
+      if (response.status === 408) {
+        return Object.freeze({ outcome: 'unknown', reason: 'timeout', usage: unavailableUsage() });
+      }
+      if (response.status >= 500 && response.status < 600) {
+        return Object.freeze({ outcome: 'unknown', reason: 'server_error', usage: unavailableUsage() });
+      }
+      if (response.status >= 400 && response.status < 500) {
+        let code = null;
+        try {
+          const buffer = await readBoundedBody(response, 4 * 1024);
+          if (buffer !== null) code = readCode(parseJSON(buffer));
+        } catch {
+          // A missing rejection code still leaves the status as provable.
+        }
+        return Object.freeze({
+          outcome: 'rejected',
+          status: response.status,
+          code: code ?? 'gateway_rejected',
+          usage: unavailableUsage(),
+        });
+      }
+
+      return Object.freeze({ outcome: 'unknown', reason: 'unexpected_status', usage: unavailableUsage() });
     } catch (error) {
-      const reason = error?.name === 'AbortError' ? 'timeout' : 'network_error';
-      // Safe diagnostic only: the transport error class, never a body or token.
-      console.error(`work gateway fetch failed reason=${reason} cause=${error?.cause?.code ?? error?.name ?? 'unknown'}`);
+      const reason = controller.signal.aborted ? 'timeout' : 'network_error';
+      console.error(`work gateway request failed reason=${reason} cause=${error?.cause?.code ?? error?.name ?? 'unknown'}`);
       return Object.freeze({ outcome: 'unknown', reason, usage: unavailableUsage() });
     } finally {
       clearTimeout(timer);
     }
-
-    if (response.type === 'opaqueredirect' ||
-        (response.status >= 300 && response.status < 400)) {
-      return Object.freeze({ outcome: 'unknown', reason: 'redirect_refused', usage: unavailableUsage() });
-    }
-
-    if (response.status >= 200 && response.status < 300) {
-      let buffer;
-      try {
-        buffer = await readBoundedBody(response, maxResponseBytes);
-      } catch {
-        return Object.freeze({ outcome: 'unknown', reason: 'response_unreadable', usage: unavailableUsage() });
-      }
-      if (buffer === null) {
-        return Object.freeze({ outcome: 'unknown', reason: 'response_too_large', usage: unavailableUsage() });
-      }
-      const success = readSuccessBody(buffer);
-      if (success !== null) {
-        return Object.freeze({ outcome: 'success', ...success });
-      }
-      const rejection = readRejectionBody(buffer);
-      if (rejection !== null) {
-        return Object.freeze({ outcome: 'not_executed', ...rejection });
-      }
-      // The request may have reached the provider; a 2xx without a usable
-      // receipt or an explicit rejection is unknown, never a failure and never
-      // an invented success.
-      return Object.freeze({ outcome: 'unknown', reason: 'response_invalid', usage: unavailableUsage() });
-    }
-
-    if (response.status === 429) {
-      return Object.freeze({ outcome: 'unknown', reason: 'rate_limited', usage: unavailableUsage() });
-    }
-    if (response.status === 408) {
-      return Object.freeze({ outcome: 'unknown', reason: 'timeout', usage: unavailableUsage() });
-    }
-    if (response.status >= 500 && response.status < 600) {
-      return Object.freeze({ outcome: 'unknown', reason: 'server_error', usage: unavailableUsage() });
-    }
-    if (response.status >= 400 && response.status < 500) {
-      let code = null;
-      try {
-        const buffer = await readBoundedBody(response, 4 * 1024);
-        if (buffer !== null) code = readCode(parseJSON(buffer));
-      } catch {
-        // A missing rejection code still leaves the status as provable.
-      }
-      return Object.freeze({
-        outcome: 'rejected',
-        status: response.status,
-        code: code ?? 'gateway_rejected',
-        usage: unavailableUsage(),
-      });
-    }
-
-    return Object.freeze({ outcome: 'unknown', reason: 'unexpected_status', usage: unavailableUsage() });
   }
 
   return Object.freeze({ call, updateCapability });

@@ -557,8 +557,8 @@ function harness(t, overrides = {}) {
             base_version_no: "4",
             base_hash: `sha256:${"a".repeat(64)}`,
             format: "text/markdown",
-            content_hash: `sha256:${"b".repeat(64)}`,
-            byte_count: "17",
+            content_hash: `sha256:${createHash("sha256").update("# local draft\n", "utf8").digest("hex")}`,
+            byte_count: String(Buffer.byteLength("# local draft\n", "utf8")),
             base_byte_count: "4",
             publish_state: "pending_confirm",
             created_at: "1",
@@ -692,6 +692,11 @@ function harness(t, overrides = {}) {
       pipe: {
         async call(method, fields = {}) {
           events.push(`pipe:${method}`);
+          if (overrides.pipeResponse) {
+            const value = overrides.pipeResponse(method, fields);
+            if (value instanceof Error) throw value;
+            if (value !== undefined) return value;
+          }
           const response = pipeResponses[method];
           if (response instanceof Error) throw response;
           if (typeof response === "function") return response(method, fields);
@@ -2663,6 +2668,31 @@ test("local artifact drafts are discoverable and reopen without renderer body by
   );
   assert.equal(published.versionId, drafts[0].versionId);
   assert.ok(h.events.includes("pipe:listLocalArtifactDrafts"));
+});
+
+test("local artifact draft reopen refuses content that does not match the listed hash", async (t) => {
+  const h = harness(t, {
+    pipeResponse(method) {
+      if (method !== "openLocalContent") return undefined;
+      return {
+        data: {
+          status: "available",
+          format: "text/markdown",
+          text: "# different draft\n",
+          content_hash: `sha256:${"c".repeat(64)}`,
+          byte_count: "18",
+        },
+      };
+    },
+  });
+  await h.driver.start();
+  const taskId = "22222222-2222-4222-8222-222222222222";
+  const artifactId = "11111111-1111-4111-8111-111111111111";
+  const drafts = await h.driver.listLocalArtifactDrafts(taskId, artifactId);
+  await assert.rejects(
+    h.driver.openLocalArtifactDraft(taskId, artifactId, drafts[0].versionId),
+    BrokerPipeError,
+  );
 });
 
 test("submitLocalTask previews, confirms natively, signs and submits the exact local intent", async (t) => {

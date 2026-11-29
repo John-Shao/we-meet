@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/we-meet/work/internal/testpg"
@@ -102,6 +103,51 @@ func seedTaskArtifact(t *testing.T, dbName, taskID, artifactID, contentRef strin
 	}
 }
 
+func TestDeleteTaskShredsModelReferencesAndTombstonesTheirBindings(t *testing.T) {
+	_, dbName := newBootstrapDB(t, true, true)
+	seedTaskGraph(t, dbName)
+	bindInput(t, dbName, opsInputB, taskB)
+	ctx := context.Background()
+	conn, err := testpg.Open(ctx, testpg.AdminURLFor(dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	script := `
+		SELECT set_config('app.org_id', 'org_a', false);
+		INSERT INTO work.content_reference
+		  (ref_id, org_id, task_id, kind, logical_slot, object_version,
+		   content_ref, content_hash, bytes, writer_kind)
+		VALUES
+		  ('61111111-1111-4111-8111-111111111111', 'org_a', '` + taskB + `', 'answer',
+		   'task/` + taskB + `/answer', 'v1', 'content://model-answer',
+		   'sha256:` + strings.Repeat("1", 64) + `', 12, 'egress'),
+		  ('61111111-1111-4111-8111-222222222222', 'org_a', '` + taskB + `', 'rejection_evidence',
+		   'task/` + taskB + `/rejection', 'v1', 'content://model-rejection',
+		   'sha256:` + strings.Repeat("2", 64) + `', 13, 'egress');
+	`
+	if err := testpg.ExecRaw(ctx, conn, script); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := opsDelete(dbName, opsActor, opsActor, taskB, "OPS-2005", opsReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs != 3 {
+		t.Fatalf("references delivered = %d, want input, answer and rejection evidence", refs)
+	}
+	rows, payload := shredHandoff(t, dbName, taskB)
+	if rows != 1 || !strings.Contains(payload, "content://model-answer") ||
+		!strings.Contains(payload, "content://model-rejection") {
+		t.Fatalf("model references missing from hand-off: %d rows %s", rows, payload)
+	}
+	if got := opsScalar(t, dbName,
+		`SELECT count(*)::text FROM work.content_reference
+		 WHERE task_id = $1::uuid AND tombstoned_at IS NOT NULL`, taskB); got != "2" {
+		t.Fatalf("tombstoned model references = %s, want 2", got)
+	}
+}
+
 func TestDeleteTaskHoldsBackAReferenceAnotherTaskStillShares(t *testing.T) {
 	_, dbName := newBootstrapDB(t, true, true)
 	seedTaskGraph(t, dbName)
@@ -186,5 +232,45 @@ func TestDeleteTaskHoldsBackAReferenceAnotherTaskArtifactStillPublishes(t *testi
 		`["`+sharedVersionRef+`"]` {
 		t.Fatalf("last holder hand-off = %s, want the shared reference delivered exactly once",
 			secondPayload)
+	}
+}
+
+func TestDeleteTaskHoldsBackAReferenceAnotherTaskContentReferenceStillUses(t *testing.T) {
+	_, dbName := newBootstrapDB(t, true, true)
+	seedTaskGraph(t, dbName)
+	bindInput(t, dbName, opsInputB, taskB)
+	seedQuiescentTaskE(t, dbName, sharedDocRef)
+	pointInputBAt(t, dbName, sharedDocRef)
+	ctx := context.Background()
+	conn, err := testpg.Open(ctx, testpg.AdminURLFor(dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	script := `
+		SELECT set_config('app.org_id', 'org_a', false);
+		INSERT INTO work.content_reference
+		  (ref_id, org_id, task_id, kind, logical_slot, object_version,
+		   content_ref, content_hash, bytes, writer_kind)
+		VALUES ('61111111-1111-4111-8111-333333333333', 'org_a', '` + sharedTaskE + `', 'answer',
+		        'task/` + sharedTaskE + `/shared-answer', 'v1', '` + sharedDocRef + `',
+		        'sha256:` + strings.Repeat("3", 64) + `', 30, 'egress');
+	`
+	if err := testpg.ExecRaw(ctx, conn, script); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := opsDelete(dbName, opsActor, opsActor, taskB, "OPS-2006", opsReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs != 0 {
+		t.Fatalf("first holder delivered %d references, want 0", refs)
+	}
+	secondRefs, err := opsDelete(dbName, opsActor, opsActor, sharedTaskE, "OPS-2007", opsReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secondRefs != 1 {
+		t.Fatalf("last holder delivered %d references, want the shared object once", secondRefs)
 	}
 }

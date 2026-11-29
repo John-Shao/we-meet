@@ -2673,6 +2673,13 @@ export class WorkDeviceDriver {
     if (!draft) return { status: "not_on_this_device" };
     const content = await this.openLocalContent("artifact_edit", versionId);
     if (content.status !== "available") return { status: "not_on_this_device" };
+    if (
+      content.contentHash !== draft.contentHash ||
+      content.format !== draft.format ||
+      content.byteCount !== draft.byteCount
+    ) {
+      throw new BrokerPipeError("shape");
+    }
     this.editClipboardSources.set(draft.requestId, {
       derived: draft.clipboardDerived,
       sources: [...draft.clipboardSourceVersionIds],

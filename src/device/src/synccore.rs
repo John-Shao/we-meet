@@ -350,6 +350,8 @@ struct SyncCore {
     // ---- batch 3: the five-step finish + reconcile state (device-design §3.4/§6.3) ----
     // The active Run binding captured at start (the finish proposal names these).
     active_run: Option<ActiveRun>,
+    cancel_acks: HashMap<(String, u64), Value>,
+    cancel_revisions: HashMap<String, u64>,
     // The serve_run loop-end reply (kept, not dropped): its resolution is the finish candidate signal.
     run_end_rx: Option<tokio::sync::oneshot::Receiver<Result<(), String>>>,
     // Sealed deliverable versions the Broker wrote per Run (RecordDeliverable; DD:137 own facts).
@@ -515,6 +517,8 @@ impl SyncCore {
             io_deadline: None,
             last_receipt_seq,
             active_run: None,
+            cancel_acks: HashMap::new(),
+            cancel_revisions: HashMap::new(),
             run_end_rx: None,
             deliverables,
             undelivered: HashMap::new(),
@@ -811,22 +815,55 @@ impl SyncCore {
             eprintln!("work-device: cancel signature refused");
             return;
         }
-        // DD:101: a verified cancel stops the local sidecar (Job kill-on-close), then the stop fact
-        // is read from the resulting lifecycle state. `stopped` confirms only the local process
-        // stop, never claims no external effect.
-        self.retire_run_lease();
-        let state = self
+        let cancel_key = (cancel_body.run_id.clone(), cancel_body.cancel_revision);
+        if let Some(ack) = self.cancel_acks.get(&cancel_key) {
+            self.uplink(cancel::CANCEL_ACK_FRAME_TYPE, ack.clone());
+            return;
+        }
+        if self
+            .cancel_revisions
+            .get(&cancel_body.run_id)
+            .is_some_and(|revision| *revision >= cancel_body.cancel_revision)
+        {
+            eprintln!("work-device: stale cancel revision refused");
+            return;
+        }
+        // A cancel is scoped to its Run. A replayed cancel for an older Run must never
+        // retire the lease or kill the sidecar of the Run currently active on this device.
+        let target_is_active = self
+            .active_run
+            .as_ref()
+            .is_some_and(|run| run.run_id == cancel_body.run_id);
+        let target_has_sidecar = self
             .sidecar
             .as_ref()
-            .map(|s| s.state())
-            .unwrap_or(SidecarState::Exited);
-        let local = cancel::LocalStop::from_sidecar_state(state);
+            .is_some_and(|sidecar| sidecar.run_id() == cancel_body.run_id);
+        let local = if target_has_sidecar {
+            self.retire_run_lease();
+            let state = self
+                .sidecar
+                .as_ref()
+                .map(|sidecar| sidecar.state())
+                .unwrap_or(SidecarState::Exited);
+            cancel::LocalStop::from_sidecar_state(state)
+        } else {
+            // No local process belongs to the canceled Run. This is a confirmed local
+            // stop even when a different Run remains active.
+            cancel::LocalStop::Confirmed
+        };
+        if target_is_active {
+            self.active_run = None;
+        }
         let mut ack = cancel::CancelAckBody::for_stop(&cancel_body, self.last_receipt_seq, local);
         if let Err(err) = ack.sign(self.key.as_ref()) {
             eprintln!("work-device: cancel_ack sign failed: {err:?}");
             return;
         }
-        self.uplink(cancel::CANCEL_ACK_FRAME_TYPE, ack.to_value());
+        self.cancel_revisions
+            .insert(cancel_body.run_id.clone(), cancel_body.cancel_revision);
+        let value = ack.to_value();
+        self.cancel_acks.insert(cancel_key, value.clone());
+        self.uplink(cancel::CANCEL_ACK_FRAME_TYPE, value);
     }
 
     /// DD:113 — verify the offer; a resume offer must validate against local journal facts before
@@ -2261,6 +2298,38 @@ mod tests {
 
         drop(event_tx);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cancel_for_another_run_never_stops_the_active_run() {
+        with_running_core(|core, server, _permit| {
+            let server_jwk = server.public_jwk();
+            let mut sidecar = Sidecar::new("run-b", 2, "nonce-b", "digest");
+            sidecar.mark_running().unwrap();
+            core.sidecar = Some(sidecar);
+            core.active_run = Some(ActiveRun {
+                run_id: "run-b".into(),
+                binding_revision: 2,
+                fence: 2,
+                lease_id: "lease-b".into(),
+            });
+
+            core.consume_cancel(&server_jwk, signed_cancel(server, "run-a", 3).body);
+            assert_eq!(
+                core.sidecar.as_ref().unwrap().state(),
+                SidecarState::Running
+            );
+            assert!(core.lease_deadline.is_some());
+            assert_eq!(core.active_run.as_ref().unwrap().run_id, "run-b");
+
+            core.consume_cancel(&server_jwk, signed_cancel(server, "run-b", 4).body);
+            assert_eq!(core.sidecar.as_ref().unwrap().state(), SidecarState::Exited);
+            assert!(core.active_run.is_none());
+            assert_eq!(core.cancel_acks.len(), 2);
+            let replay = signed_cancel(server, "run-b", 4).body;
+            core.consume_cancel(&server_jwk, replay);
+            assert_eq!(core.cancel_acks.len(), 2);
+        });
     }
 
     #[test]

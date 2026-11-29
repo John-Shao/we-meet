@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/we-meet/work/internal/canonical"
@@ -108,23 +109,30 @@ func NewHTTPProvider(config HTTPProviderConfig) (*HTTPProvider, error) {
 	}, nil
 }
 
+var (
+	providerTransportOnce   sync.Once
+	sharedProviderTransport *http.Transport
+)
+
 // defaultProviderTransport is deliberately independent of http.DefaultTransport
 // environment configuration: an egress process must not inherit HTTP_PROXY and
 // forward provider traffic through an arbitrary platform proxy (§6.3).
 func defaultProviderTransport() *http.Transport {
-	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: (&net.Dialer{
-			Timeout:   5 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          16,
-		IdleConnTimeout:       60 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: time.Second,
-	}
-	return transport
+	providerTransportOnce.Do(func() {
+		sharedProviderTransport = &http.Transport{
+			Proxy: nil,
+			DialContext: (&net.Dialer{
+				Timeout:   5 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          16,
+			IdleConnTimeout:       60 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: time.Second,
+		}
+	})
+	return sharedProviderTransport
 }
 
 func secureEndpoint(endpoint *url.URL) bool {

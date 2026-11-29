@@ -1088,6 +1088,17 @@
       "catalog_checksum": "sha256:17c23d485df0664062d1391fe95a2ac53e4918ea1c835e6ee1ba574089e70ce3",
       "transactional": true,
       "executable": true
+    },
+    {
+      "version": 99,
+      "name": "0099_task_delete_content_references",
+      "kind": "increment",
+      "file": "increments/0099_task_delete_content_references.sql",
+      "checksum": "sha256:59005bddd859c35d53956148bffb884b8a382969d219d99d7db4630c20471ddc",
+      "catalog": "catalogs/0099_task_delete_content_references.json",
+      "catalog_checksum": "sha256:17c23d485df0664062d1391fe95a2ac53e4918ea1c835e6ee1ba574089e70ce3",
+      "transactional": true,
+      "executable": true
     }
   ]
 }
