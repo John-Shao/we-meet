@@ -191,6 +191,7 @@ func TestExecuteProviderFailureIsUnknown(t *testing.T) {
 		{name: "400_with_unknown_usage_details", handler: statusHandler(400, `{"error":{"message":"x"},"usage":{"prompt_tokens_details":{"audio_tokens":5}}}`), wantCause: "status_with_usage"},
 		{name: "400_with_top_level_tokens", handler: statusHandler(400, `{"error":{"message":"x"},"total_tokens":5}`), wantCause: "status_with_usage"},
 		{name: "400_with_case_variant_usage", handler: statusHandler(400, `{"error":{"message":"x"},"Usage":{"total_tokens":5}}`), wantCause: "status_with_usage"},
+		{name: "400_with_top_level_cost", handler: statusHandler(400, `{"error":{"message":"x"},"cost":5}`), wantCause: "status_with_usage"},
 		{name: "truncated", handler: truncated, wantCause: "truncated_response"},
 		{
 			name:    "timeout",

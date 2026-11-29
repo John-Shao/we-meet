@@ -256,7 +256,7 @@ func errorBodyHasTokens(body []byte) bool {
 		return true
 	}
 	for key := range envelope {
-		if key != "usage" && (strings.EqualFold(key, "usage") || strings.Contains(strings.ToLower(key), "token")) {
+		if key != "usage" && suspiciousUsageKey(key) {
 			return true
 		}
 	}
@@ -304,6 +304,13 @@ func errorBodyHasTokens(body []byte) bool {
 	}
 	var cached int64
 	return json.Unmarshal(rawCached, &cached) != nil || cached != 0
+}
+
+func suspiciousUsageKey(key string) bool {
+	normalized := strings.ToLower(key)
+	return strings.Contains(normalized, "usage") || strings.Contains(normalized, "token") ||
+		strings.Contains(normalized, "cost") || strings.Contains(normalized, "billing") ||
+		strings.Contains(normalized, "charge")
 }
 
 func uniqueJSONObject(body []byte) (map[string]json.RawMessage, bool) {
