@@ -228,11 +228,15 @@ function clients(content, gateway) {
   };
 }
 
-test('gateway timeout follows the remaining fragment deadline', () => {
+test('gateway timeout leaves time for abort before the supervisor deadline', () => {
   const now = 1_000_000;
   assert.equal(
+    gatewayTimeoutForDeadline({ deadlineUnixMs: now + 15_000 }, () => now),
+    15_000,
+  );
+  assert.equal(
     gatewayTimeoutForDeadline({ deadlineUnixMs: now + 60_000 }, () => now),
-    60_000,
+    20_000,
   );
   assert.equal(
     gatewayTimeoutForDeadline({ deadlineUnixMs: now - 1 }, () => now),
@@ -240,7 +244,7 @@ test('gateway timeout follows the remaining fragment deadline', () => {
   );
   assert.equal(
     gatewayTimeoutForDeadline({ deadlineUnixMs: now + 20 * 60_000 }, () => now),
-    10 * 60_000,
+    20_000,
   );
   assert.equal(gatewayTimeoutForDeadline({}, () => now), undefined);
   assert.equal(

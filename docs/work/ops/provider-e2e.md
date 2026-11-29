@@ -47,7 +47,7 @@ export WORK_EGRESS_ALLOW_INSECURE_LOOPBACK_TLS=1
 
 ## Fixture runs
 
-Fixture mode creates a restrictive temporary fake secret and a loopback HTTPS OpenAI-compatible server. It makes no real provider call. Success and receipt-loss return deterministic usage with matching cached-token evidence; timeout waits for request-context cancellation and the runner requires exactly one observed cancellation before accepting timeout evidence.
+Fixture mode creates a restrictive temporary fake secret and a loopback HTTPS OpenAI-compatible server. It makes no real provider call. Success and receipt-loss return deterministic usage with matching cached-token evidence; timeout returns 504 after a short fixture deadline and records exactly one simulated cancellation. This does not claim that a client disconnected: egress intentionally keeps provider calls alive after a child vanishes so a late receipt can still attach.
 
 ```sh
 go run ./cmd/work-e2e-provider \

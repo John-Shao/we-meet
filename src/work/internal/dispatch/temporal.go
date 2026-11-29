@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -143,7 +144,7 @@ func (t *Temporal) DescribeWorkflowStatus(ctx context.Context, workflowID string
 	}
 	description, err := t.client.DescribeWorkflowExecution(ctx, workflowID, "")
 	if err != nil {
-		if status.Code(err) == codes.NotFound {
+		if workflowNotFound(err) {
 			return "NotFound", nil
 		}
 		return "", err
@@ -157,3 +158,11 @@ func (t *Temporal) DescribeWorkflowStatus(ctx context.Context, workflowID string
 func (t *Temporal) Client() client.Client { return t.client }
 
 func (t *Temporal) Close() { t.client.Close() }
+
+func workflowNotFound(err error) bool {
+	if status.Code(err) == codes.NotFound {
+		return true
+	}
+	var notFound *serviceerror.NotFound
+	return errors.As(err, &notFound)
+}

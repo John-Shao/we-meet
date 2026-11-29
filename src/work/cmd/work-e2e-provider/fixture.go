@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const fixtureCompletionPath = "/v1/chat/completions"
@@ -60,9 +61,17 @@ func newFixtureProvider(fault, endpoint, model string) (*fixtureProvider, error)
 		fixture.hits.Add(1)
 		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
 		if fault == "timeout" {
-			<-r.Context().Done()
-			fixture.canceled.Add(1)
-			return
+			timer := time.NewTimer(100 * time.Millisecond)
+			defer timer.Stop()
+			select {
+			case <-r.Context().Done():
+				fixture.canceled.Add(1)
+				return
+			case <-timer.C:
+				fixture.canceled.Add(1)
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{

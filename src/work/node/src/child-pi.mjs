@@ -694,13 +694,13 @@ function parseBootstrap(buffer) {
   return { content, egress };
 }
 
-const MAX_GATEWAY_TIMEOUT_MS = 10 * 60_000;
+const MAX_GATEWAY_TIMEOUT_MS = 20_000;
 
 /**
- * The gateway call is one model turn, not a control-plane RPC. A fixed 30s
- * timeout aborts larger tasks well inside the Run's 180s budget and turns a
- * slow provider into an unknown outcome. Cap it by the fragment deadline and
- * only fall back to the client default when the deadline is absent.
+ * The gateway call is one model turn, not a control-plane RPC. A 20s ceiling
+ * leaves time for the abort to reach egress before the supervisor's 30s run
+ * timeout kills the child. Cap it by the fragment deadline and only fall back
+ * to the client default when the deadline is absent.
  */
 export function gatewayTimeoutForDeadline(payload, now = Date.now) {
   if (!Number.isSafeInteger(payload?.deadlineUnixMs) || payload.deadlineUnixMs <= 0) {

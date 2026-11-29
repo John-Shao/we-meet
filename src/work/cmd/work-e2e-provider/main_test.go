@@ -291,6 +291,18 @@ func TestFixtureTimeoutCancelsAndRecordsOneHit(t *testing.T) {
 	require.Equal(t, int64(1), fixture.Hits())
 }
 
+func TestFixtureTimeoutReturnsGatewayTimeoutWithoutClientCancellation(t *testing.T) {
+	fixture, err := newFixtureProvider("timeout", "", "fixture-model")
+	require.NoError(t, err)
+	defer fixture.Close()
+	response, err := fixture.server.Client().Post(fixture.Endpoint(), "application/json", strings.NewReader(`{}`))
+	require.NoError(t, err)
+	defer response.Body.Close()
+	require.Equal(t, http.StatusGatewayTimeout, response.StatusCode)
+	require.Equal(t, int64(1), fixture.Hits())
+	require.Equal(t, int64(1), fixture.Canceled())
+}
+
 func TestFixtureReceiptLossUsesSuccessProvider(t *testing.T) {
 	fixture, err := newFixtureProvider("receipt-loss", "", "fixture-model")
 	require.NoError(t, err)
