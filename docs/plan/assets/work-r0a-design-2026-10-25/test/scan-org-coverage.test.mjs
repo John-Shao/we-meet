@@ -13,6 +13,20 @@ const start = source.indexOf('verify_scan_org_coverage() {');
 const end = source.indexOf('\npsql_ro() {', start);
 assert.ok(start >= 0 && end > start, 'the shipped verifier must define the org coverage guard');
 const guard = source.slice(start, end);
+const ECS = join(HERE, '..', '..', '..', '..', '..', 'src', 'work', 'deploy', 'ecs');
+
+test('scan env templates never bake a demo or production organization id', () => {
+  for (const [file, key] of [
+    ['work-reconcile-scan.env.example', 'WORK_RECONCILE_ORGS'],
+    ['work-retention-scan.env.example', 'WORK_RETENTION_ORGS'],
+    ['work-runstream-scan.env.example', 'WORK_RUNSTREAM_ORGS'],
+  ]) {
+    const template = readFileSync(join(ECS, file), 'utf8')
+    assert.match(template, new RegExp(`^${key}=$`, 'm'), `${file} must leave the org list explicitly empty`)
+    assert.doesNotMatch(template, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  }
+})
+
 const bash = spawnSync('bash', ['-c', 'command -v sort && command -v uniq'], { encoding: 'utf8' });
 assert.equal(bash.status, 0, `bash coverage runtime unavailable: ${bash.stderr || bash.error}`);
 

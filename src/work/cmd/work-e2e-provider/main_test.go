@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -259,6 +260,26 @@ func TestFixtureSuccessReturnsOpenAIUsage(t *testing.T) {
 	require.Equal(t, 4, body.Usage.CompletionTokens)
 	require.Equal(t, 3, body.Usage.PromptCacheHitTokens)
 	require.Equal(t, 3, body.Usage.PromptTokensDetails.CachedTokens)
+	require.Equal(t, int64(1), fixture.Hits())
+}
+
+func TestFixtureStreamingReturnsSSE(t *testing.T) {
+	fixture, err := newFixtureProvider("success", "", "fixture-model")
+	require.NoError(t, err)
+	defer fixture.Close()
+
+	response, err := fixture.server.Client().Post(fixture.Endpoint(), "application/json", strings.NewReader(`{"model":"fixture-model","messages":[],"stream":true,"stream_options":{"include_usage":true}}`))
+	require.NoError(t, err)
+	defer response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	text := string(body)
+	require.Contains(t, text, `"content":"Fixture provider "`)
+	require.Contains(t, text, `"content":"E2E answer."`)
+	require.Contains(t, text, `"prompt_cache_hit_tokens":3`)
+	require.Contains(t, text, "data: [DONE]")
 	require.Equal(t, int64(1), fixture.Hits())
 }
 

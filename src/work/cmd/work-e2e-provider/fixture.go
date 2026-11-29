@@ -59,7 +59,13 @@ func newFixtureProvider(fault, endpoint, model string) (*fixtureProvider, error)
 			return
 		}
 		fixture.hits.Add(1)
-		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		var chatRequest struct {
+			Stream bool `json:"stream"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&chatRequest); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if fault == "timeout" {
 			timer := time.NewTimer(100 * time.Millisecond)
 			defer timer.Stop()
@@ -72,6 +78,10 @@ func newFixtureProvider(fault, endpoint, model string) (*fixtureProvider, error)
 				w.WriteHeader(http.StatusGatewayTimeout)
 				return
 			}
+		}
+		if chatRequest.Stream {
+			writeFixtureStream(w, model)
+			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -102,6 +112,38 @@ func newFixtureProvider(fault, endpoint, model string) (*fixtureProvider, error)
 		fixture.endpoint = endpoint
 	}
 	return fixture, nil
+}
+
+func writeFixtureStream(w http.ResponseWriter, model string) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	chunks := []map[string]any{
+		{"id": "chatcmpl-work-e2e-fixture", "model": model, "choices": []any{map[string]any{
+			"index": 0, "delta": map[string]any{"role": "assistant", "reasoning_content": "fixture reasoning"}, "finish_reason": nil,
+		}}},
+		{"id": "chatcmpl-work-e2e-fixture", "model": model, "choices": []any{map[string]any{
+			"index": 0, "delta": map[string]any{"content": "Fixture provider "}, "finish_reason": nil,
+		}}},
+		{"id": "chatcmpl-work-e2e-fixture", "model": model, "choices": []any{map[string]any{
+			"index": 0, "delta": map[string]any{"content": "E2E answer."}, "finish_reason": "stop",
+		}}},
+		{"id": "chatcmpl-work-e2e-fixture", "model": model, "choices": []any{}, "usage": map[string]any{
+			"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16,
+			"prompt_cache_hit_tokens": 3,
+			"prompt_tokens_details":   map[string]any{"cached_tokens": 3},
+		}},
+	}
+	for _, chunk := range chunks {
+		_, _ = io.WriteString(w, "data: ")
+		_ = json.NewEncoder(w).Encode(chunk)
+		_, _ = io.WriteString(w, "\n")
+		flusher.Flush()
+	}
+	_, _ = io.WriteString(w, "data: [DONE]\n\n")
 }
 
 func parseFixtureEndpoint(endpoint string) (*url.URL, error) {

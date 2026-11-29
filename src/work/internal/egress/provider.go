@@ -2,6 +2,7 @@ package egress
 
 import (
 	"context"
+	"time"
 
 	"github.com/we-meet/work/internal/canonical"
 	"github.com/we-meet/work/internal/runtime"
@@ -26,6 +27,11 @@ type Provider interface {
 // ProviderObserver records one upstream HTTP attempt after the transport returns.
 // It receives only bounded routing labels; a zero status means no HTTP response.
 type ProviderObserver func(orgID, provider, model string, statusCode int)
+
+// ProviderTTFTObserver records the first accepted public-answer delta of an
+// OpenAI-compatible SSE response. JSON fallbacks and non-content events do not
+// produce a sample.
+type ProviderTTFTObserver func(orgID, provider, model string, ttft time.Duration)
 
 // ProviderRequest is the already-authorized call handed to the adapter. None of
 // its message bytes, endpoint or credential enters the canonical model_request

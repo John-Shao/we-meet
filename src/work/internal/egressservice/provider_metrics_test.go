@@ -5,7 +5,70 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	dto "github.com/prometheus/client_model/go"
 )
+
+func TestProviderMetricsExposeTTFTWithoutRequestContent(t *testing.T) {
+	metrics := NewProviderMetrics()
+	metrics.ObserveTTFT("org_metrics", "aliyun", "qwen3.8-flash", 1500*time.Millisecond)
+	metrics.ObserveTTFT("", "", "", -time.Second)
+
+	families, err := metrics.registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var family *dto.MetricFamily
+	for _, candidate := range families {
+		if candidate.GetName() == "work_model_ttft_seconds" {
+			family = candidate
+			break
+		}
+	}
+	if family == nil {
+		t.Fatal("metrics missing work_model_ttft_seconds")
+	}
+	for _, want := range []struct {
+		labels map[string]string
+		count  uint64
+		sum    float64
+	}{
+		{map[string]string{"org_id": "org_metrics", "provider": "aliyun", "model": "qwen3.8-flash"}, 1, 1.5},
+		{map[string]string{"org_id": "unknown", "provider": "unknown", "model": "unknown"}, 1, 0},
+	} {
+		metric := providerMetricWithLabels(t, family, want.labels)
+		if metric.GetHistogram().GetSampleCount() != want.count || metric.GetHistogram().GetSampleSum() != want.sum {
+			t.Errorf("%v count=%d sum=%v, want %d/%v", want.labels,
+				metric.GetHistogram().GetSampleCount(), metric.GetHistogram().GetSampleSum(), want.count, want.sum)
+		}
+	}
+}
+
+func providerMetricWithLabels(t *testing.T, family *dto.MetricFamily, labels map[string]string) *dto.Metric {
+	t.Helper()
+	for _, metric := range family.GetMetric() {
+		got := map[string]string{}
+		for _, label := range metric.GetLabel() {
+			got[label.GetName()] = label.GetValue()
+		}
+		if len(got) != len(labels) {
+			continue
+		}
+		match := true
+		for name, value := range labels {
+			if got[name] != value {
+				match = false
+				break
+			}
+		}
+		if match {
+			return metric
+		}
+	}
+	t.Fatalf("metrics missing labels %v", labels)
+	return nil
+}
 
 func TestProviderMetricsExposeStatusClassesWithoutRequestContent(t *testing.T) {
 	metrics := NewProviderMetrics()

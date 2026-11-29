@@ -289,6 +289,9 @@ function consumerPreflightFixture(t) {
   const cancelEnv = join(root, 'work-cancel.env')
   const workerEnv = join(root, 'work-worker.env')
   const governanceEnv = join(root, 'work-governance-events.env')
+  const reconcileEnv = join(root, 'work-reconcile-scan.env')
+  const retentionEnv = join(root, 'work-retention-scan.env')
+  const runstreamEnv = join(root, 'work-runstream-scan.env')
   const cert = join(root, 'client.crt')
   const key = join(root, 'client.key')
   const ca = join(root, 'ca.crt')
@@ -316,14 +319,17 @@ esac
     .replaceAll('/etc/work/work-cancel.env', bashPath(cancelEnv))
     .replaceAll('/etc/work/work-worker.env', bashPath(workerEnv))
     .replaceAll('/etc/work/work-governance-events.env', bashPath(governanceEnv))
+    .replaceAll('/etc/work/work-reconcile-scan.env', bashPath(reconcileEnv))
+    .replaceAll('/etc/work/work-retention-scan.env', bashPath(retentionEnv))
+    .replaceAll('/etc/work/work-runstream-scan.env', bashPath(runstreamEnv))
   const env = {
     ...process.env,
     PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
     FAKE_ORGS: 'org-a\norg-b',
   }
-  const run = (call) => spawnSync('bash', ['-c', `set -euo pipefail\nRELEASE=${shellQuote(bashPath(release))}\n${functions}\n${call}`], {
+  const run = (call, overrides = {}) => spawnSync('bash', ['-c', `set -euo pipefail\nRELEASE=${shellQuote(bashPath(release))}\n${functions}\n${call}`], {
     cwd: ROOT,
-    env,
+    env: { ...env, ...overrides },
     encoding: 'utf8',
     timeout: 30_000,
   })
@@ -338,12 +344,19 @@ esac
   ].join('\n') + '\n'
   writeFileSync(cancelEnv, 'WORK_CANCEL_ORGS=org-a org-b\n')
   writeFileSync(governanceEnv, governance)
+  writeFileSync(reconcileEnv, 'WORK_RECONCILE_ORGS=org-a org-b\n')
+  writeFileSync(retentionEnv, 'WORK_RETENTION_ORGS=org-a org-b\n')
+  writeFileSync(runstreamEnv, 'WORK_RUNSTREAM_ORGS=org-a org-b\n')
   return {
     setCancelEnv: (value) => writeFileSync(cancelEnv, value),
     setGovernanceEnv: (value) => writeFileSync(governanceEnv, value),
+    setReconcileEnv: (value) => writeFileSync(reconcileEnv, value),
+    setRetentionEnv: (value) => writeFileSync(retentionEnv, value),
+    setRunstreamEnv: (value) => writeFileSync(runstreamEnv, value),
     governanceEnv: governance,
     runCancel: () => run('verify_cancel_org_coverage'),
     runGovernance: () => run('verify_governance_consumer'),
+    runScans: (overrides = {}) => run('verify_scan_org_inventories', overrides),
   }
 }
 
@@ -358,6 +371,43 @@ test('cancel consumer preflight accepts exact orgs and rejects duplicate org ids
   assert.equal(duplicate.status, 1)
   assert.match(duplicate.stderr, /duplicate configured ids:/)
   assert.match(duplicate.stderr, /WORK_CANCEL_ORGS must exactly cover every work\.org id/)
+})
+
+test('scan inventory preflight accepts exact orgs and rejects every partial inventory', (t) => {
+  const f = consumerPreflightFixture(t)
+  const pass = f.runScans()
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /WORK_RECONCILE_ORGS coverage: 2 organization\(s\), exact match/)
+  assert.match(pass.stdout, /WORK_RETENTION_ORGS coverage: 2 organization\(s\), exact match/)
+  assert.match(pass.stdout, /WORK_RUNSTREAM_ORGS coverage: 2 organization\(s\), exact match/)
+
+  f.setReconcileEnv('WORK_RECONCILE_ORGS=demo first-org\n')
+  f.setRetentionEnv('WORK_RETENTION_ORGS=demo first-org\n')
+  f.setRunstreamEnv('WORK_RUNSTREAM_ORGS=demo first-org\n')
+  const firstOrg = f.runScans({ FAKE_ORGS: 'demo\nfirst-org' })
+  assert.equal(firstOrg.status, 0, firstOrg.stderr)
+
+  for (const [setter, key] of [
+    ['setReconcileEnv', 'WORK_RECONCILE_ORGS'],
+    ['setRetentionEnv', 'WORK_RETENTION_ORGS'],
+    ['setRunstreamEnv', 'WORK_RUNSTREAM_ORGS'],
+  ]) {
+    f[setter](`${key}=demo\n`)
+    const partial = f.runScans({ FAKE_ORGS: 'demo\nfirst-org' })
+    assert.equal(partial.status, 1, partial.stderr)
+    assert.match(partial.stderr, new RegExp(`${key} must exactly cover every work\\.org id`))
+    f[setter](`${key}=demo first-org\n`)
+  }
+})
+
+test('full rollout checks every scan inventory before the first write', () => {
+  const rollout = readFileSync(ROLLOUT, 'utf8')
+  const call = rollout.indexOf('    verify_scan_org_inventories\n')
+  const firstWrite = rollout.indexOf('echo "== 2. database dump =="')
+  assert.ok(call >= 0, 'full rollout must invoke scan inventory preflight')
+  assert.ok(firstWrite > call, 'scan inventory preflight must precede database dump and all writes')
+  const fullRolloutGate = rollout.indexOf('if [[ "$MIGRATIONS_ONLY" -eq 0 ]]; then')
+  assert.ok(fullRolloutGate >= 0 && fullRolloutGate < call, 'scan preflight must be inside the full-rollout gate')
 })
 
 test('governance consumer preflight accepts exact config and rejects duplicate org ids', (t) => {

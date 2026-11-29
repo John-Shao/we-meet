@@ -44,17 +44,28 @@ type HTTPProviderConfig struct {
 	// Observer records each upstream HTTP attempt without receiving message
 	// bytes, credentials, response bodies or errors.
 	Observer ProviderObserver
+
+	// TTFTObserver records the first public-answer delta from an SSE response.
+	// It never receives content, credentials or provider metadata.
+	TTFTObserver ProviderTTFTObserver
+
+	// StreamOptionsIncludeUsage enables the OpenAI-compatible stream_options
+	// extension. Deployments set this only for provider profiles known to support
+	// it; unsupported endpoints must not receive an unknown request field.
+	StreamOptionsIncludeUsage bool
 }
 
 // HTTPProvider is a single-shot openai-compatible transport. It issues exactly
 // one HTTP request per Complete call and never retries, follows a redirect,
 // switches provider or re-reads a stream.
 type HTTPProvider struct {
-	endpoint    string
-	client      *http.Client
-	credential  func(ctx context.Context, orgID string) (string, error)
-	maxResponse int64
-	observer    ProviderObserver
+	endpoint           string
+	client             *http.Client
+	credential         func(ctx context.Context, orgID string) (string, error)
+	maxResponse        int64
+	observer           ProviderObserver
+	ttftObserver       ProviderTTFTObserver
+	streamIncludeUsage bool
 }
 
 // NewHTTPProvider validates the endpoint and builds the client whose
@@ -87,11 +98,13 @@ func NewHTTPProvider(config HTTPProviderConfig) (*HTTPProvider, error) {
 		return nil, errors.New("egress: provider credential resolver is required")
 	}
 	return &HTTPProvider{
-		endpoint:    endpoint.String(),
-		client:      client,
-		credential:  config.Credential,
-		maxResponse: maxResponse,
-		observer:    config.Observer,
+		endpoint:           endpoint.String(),
+		client:             client,
+		credential:         config.Credential,
+		maxResponse:        maxResponse,
+		observer:           config.Observer,
+		ttftObserver:       config.TTFTObserver,
+		streamIncludeUsage: config.StreamOptionsIncludeUsage,
 	}, nil
 }
 
@@ -131,15 +144,30 @@ func secureEndpoint(endpoint *url.URL) bool {
 }
 
 type chatRequest struct {
-	Model       string        `json:"model"`
-	Messages    []chatMessage `json:"messages"`
-	MaxTokens   int64         `json:"max_tokens"`
-	Temperature float64       `json:"temperature"`
+	Model         string         `json:"model"`
+	Messages      []chatMessage  `json:"messages"`
+	MaxTokens     int64          `json:"max_tokens"`
+	Temperature   float64        `json:"temperature"`
+	Stream        bool           `json:"stream"`
+	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+}
+
+type streamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+}
+
+type chatUsage struct {
+	PromptTokens         *int64 `json:"prompt_tokens"`
+	CompletionTokens     *int64 `json:"completion_tokens"`
+	PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
+	PromptTokensDetails  *struct {
+		CachedTokens *int64 `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
 }
 
 type chatResponse struct {
@@ -151,19 +179,12 @@ type chatResponse struct {
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *struct {
-		PromptTokens         *int64 `json:"prompt_tokens"`
-		CompletionTokens     *int64 `json:"completion_tokens"`
-		PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
-		PromptTokensDetails  *struct {
-			CachedTokens *int64 `json:"cached_tokens"`
-		} `json:"prompt_tokens_details"`
-	} `json:"usage"`
+	Usage *chatUsage `json:"usage"`
 }
 
 // Complete makes the one permitted upstream request.
 func (p *HTTPProvider) Complete(ctx context.Context, request ProviderRequest) (ProviderResponse, error) {
-	payload, err := encodeChatRequest(request)
+	payload, err := encodeChatRequest(request, p.streamIncludeUsage)
 	if err != nil {
 		return ProviderResponse{}, &ProviderFailure{Code: "request_encode_failed"}
 	}
@@ -172,7 +193,7 @@ func (p *HTTPProvider) Complete(ctx context.Context, request ProviderRequest) (P
 		return ProviderResponse{}, &ProviderFailure{Code: "request_build_failed"}
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set("Accept", "application/json")
+	httpRequest.Header.Set("Accept", "text/event-stream, application/json")
 	credential, err := p.credential(ctx, request.OrgID)
 	if err != nil {
 		return ProviderResponse{}, &ProviderFailure{Code: "credential_unavailable"}
@@ -181,6 +202,7 @@ func (p *HTTPProvider) Complete(ctx context.Context, request ProviderRequest) (P
 		httpRequest.Header.Set("Authorization", "Bearer "+credential)
 	}
 
+	started := time.Now()
 	response, err := p.client.Do(httpRequest)
 	if p.observer != nil {
 		status := 0
@@ -193,6 +215,9 @@ func (p *HTTPProvider) Complete(ctx context.Context, request ProviderRequest) (P
 		return ProviderResponse{}, transportFailure(ctx, err)
 	}
 	defer response.Body.Close()
+	if response.StatusCode >= 200 && response.StatusCode <= 299 && isEventStreamResponse(response.Header.Get("Content-Type")) {
+		return p.decodeChatStream(ctx, response.Body, request, started, response.StatusCode)
+	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, p.maxResponse+1))
 	if err != nil {
 		// A body cut short by the network is not a provider verdict.
@@ -442,7 +467,7 @@ func transportFailure(ctx context.Context, err error) *ProviderFailure {
 	return &ProviderFailure{Code: "network_error"}
 }
 
-func encodeChatRequest(request ProviderRequest) ([]byte, error) {
+func encodeChatRequest(request ProviderRequest, includeStreamUsage bool) ([]byte, error) {
 	messages := make([]chatMessage, 0, len(request.Messages.PriorAnswers)+2)
 	if len(request.Messages.SystemTemplate) > 0 {
 		messages = append(messages, chatMessage{Role: "system", Content: string(request.Messages.SystemTemplate)})
@@ -451,11 +476,17 @@ func encodeChatRequest(request ProviderRequest) ([]byte, error) {
 		messages = append(messages, chatMessage{Role: "assistant", Content: string(answer)})
 	}
 	messages = append(messages, chatMessage{Role: "user", Content: string(request.Messages.Input)})
+	var options *streamOptions
+	if includeStreamUsage {
+		options = &streamOptions{IncludeUsage: true}
+	}
 	return json.Marshal(chatRequest{
-		Model:       request.Model,
-		Messages:    messages,
-		MaxTokens:   request.Parameters.MaxOutputTokens,
-		Temperature: float64(request.Parameters.TemperatureMilli) / 1000,
+		Model:         request.Model,
+		Messages:      messages,
+		MaxTokens:     request.Parameters.MaxOutputTokens,
+		Temperature:   float64(request.Parameters.TemperatureMilli) / 1000,
+		Stream:        true,
+		StreamOptions: options,
 	})
 }
 
@@ -471,14 +502,7 @@ func decodeChatResponse(body []byte) (ProviderResponse, error) {
 		return ProviderResponse{}, &ProviderFailure{Code: "invalid_response"}
 	}
 	if parsed.Choices[0].FinishReason != "stop" {
-		code := "partial_answer"
-		switch parsed.Choices[0].FinishReason {
-		case "length":
-			code = "partial_answer_length"
-		case "content_filter":
-			code = "partial_answer_content_filter"
-		}
-		return ProviderResponse{}, &ProviderFailure{Code: code}
+		return ProviderResponse{}, partialAnswerFailure(parsed.Choices[0].FinishReason)
 	}
 	answer := []byte(parsed.Choices[0].Message.Content)
 	if len(answer) == 0 {
@@ -487,20 +511,13 @@ func decodeChatResponse(body []byte) (ProviderResponse, error) {
 	return ProviderResponse{
 		Answer:            answer,
 		ProviderRequestID: parsed.ID,
-		Usage:             chatUsage(parsed.Usage),
+		Usage:             normalizeChatUsage(parsed.Usage),
 	}, nil
 }
 
 // chatUsage maps OpenAI-compatible usage and DeepSeek's top-level cache-hit count.
 // Missing or conflicting cache evidence yields unavailable rather than a guessed zero.
-func chatUsage(usage *struct {
-	PromptTokens         *int64 `json:"prompt_tokens"`
-	CompletionTokens     *int64 `json:"completion_tokens"`
-	PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
-	PromptTokensDetails  *struct {
-		CachedTokens *int64 `json:"cached_tokens"`
-	} `json:"prompt_tokens_details"`
-}) runtime.Usage {
+func normalizeChatUsage(usage *chatUsage) runtime.Usage {
 	if usage == nil || usage.PromptTokens == nil || usage.CompletionTokens == nil {
 		return runtime.Usage{Source: runtime.UsageUnavailable}
 	}

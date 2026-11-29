@@ -278,6 +278,33 @@ verify_cancel_org_coverage() {
   echo "work-cancel org coverage: $(printf '%s\n' "$database" | sed '/^$/d' | wc -l) organization(s), exact match"
 }
 
+verify_scan_org_inventory() {
+  local env_file="$1" key="$2" database="$3" configured
+  if [[ ! -r "$env_file" ]]; then
+    echo "aborting: $env_file is required before a full rollout; copy the packaged template," >&2
+    echo "  set $key to the complete work.org id list, and chown root:work-control/chmod 640." >&2
+    exit 1
+  fi
+  configured="$(read_env_exact "$env_file" "$key")"
+  verify_org_coverage "$key" "$configured" "$database"
+  echo "$key coverage: $(printf '%s\n' "$database" | sed '/^$/d' | wc -l) organization(s), exact match"
+}
+
+verify_scan_org_inventories() {
+  local database
+  if [[ ! -r /etc/work/work-worker.env ]]; then
+    echo "aborting: scan services reuse /etc/work/work-worker.env, but it is missing or unreadable." >&2
+    exit 1
+  fi
+  if ! database="$(runuser -u postgres -- psql -d work -X -At -v ON_ERROR_STOP=1 -c 'select id from work.org')"; then
+    echo "aborting: could not read work.org for scan coverage; a partial org list is not safe." >&2
+    exit 1
+  fi
+  verify_scan_org_inventory /etc/work/work-reconcile-scan.env WORK_RECONCILE_ORGS "$database"
+  verify_scan_org_inventory /etc/work/work-retention-scan.env WORK_RETENTION_ORGS "$database"
+  verify_scan_org_inventory /etc/work/work-runstream-scan.env WORK_RUNSTREAM_ORGS "$database"
+}
+
 verify_governance_consumer() {
   local env_file="/etc/work/work-governance-events.env"
   local database role
@@ -412,8 +439,9 @@ if [[ -f "$RELEASE/work-chain-check.service" ]] && [[ ! -r /root/work-secrets.en
 fi
 if [[ "$MIGRATIONS_ONLY" -eq 0 ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "WARN: a real full rollout would require work-cancel and work-governance-events env/org/mTLS preflight"
+    echo "WARN: a real full rollout would require exact scan inventories plus work-cancel and work-governance-events env/org/mTLS preflight"
   else
+    verify_scan_org_inventories
     verify_cancel_org_coverage
     verify_governance_consumer
   fi

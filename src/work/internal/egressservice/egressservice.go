@@ -210,6 +210,10 @@ func HTTPProviderFactory(endpoint, secret string) (egress.Provider, error) {
 }
 
 func HTTPProviderFactoryWithObserver(observer egress.ProviderObserver) ProviderFactory {
+	return HTTPProviderFactoryWithObservers(observer, nil)
+}
+
+func HTTPProviderFactoryWithObservers(observer egress.ProviderObserver, ttftObserver egress.ProviderTTFTObserver) ProviderFactory {
 	return func(endpoint, secret string) (egress.Provider, error) {
 		transport, err := fixtureProviderTransport(endpoint)
 		if err != nil {
@@ -221,7 +225,9 @@ func HTTPProviderFactoryWithObserver(observer egress.ProviderObserver) ProviderF
 			Credential: func(context.Context, string) (string, error) {
 				return secret, nil
 			},
-			Observer: observer,
+			Observer:                  observer,
+			TTFTObserver:              ttftObserver,
+			StreamOptionsIncludeUsage: true,
 		})
 	}
 }

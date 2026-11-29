@@ -100,7 +100,7 @@ func run(ctx context.Context) error {
 		Outputs:    &egress.OutputRecovery{Pool: pool, Content: store},
 		Executions: &egressservice.PGBindings{Pool: pool},
 		Content:    store,
-		Factory:    egressservice.HTTPProviderFactoryWithObserver(metrics.Observe),
+		Factory:    egressservice.HTTPProviderFactoryWithObservers(metrics.Observe, metrics.ObserveTTFT),
 	})
 	if err != nil {
 		return err

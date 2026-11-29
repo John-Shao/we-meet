@@ -66,6 +66,41 @@ func TestHTTPProviderFactoryObservesActualHTTPStatus(t *testing.T) {
 	}
 }
 
+func TestHTTPProviderFactoryObservesStreamingTTFT(t *testing.T) {
+	t.Setenv(allowInsecureLoopbackTLSEnv, "1")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"fixture\",\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer server.Close()
+	metrics := NewProviderMetrics()
+	provider, err := HTTPProviderFactoryWithObservers(metrics.Observe, metrics.ObserveTTFT)(server.URL+"/v1/chat/completions", "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := provider.Complete(context.Background(), egress.ProviderRequest{
+		OrgID: "org_factory", Provider: "aliyun", Model: "fixture",
+	})
+	if err != nil || string(response.Answer) != "answer" {
+		t.Fatalf("response=%+v err=%v", response, err)
+	}
+	families, err := metrics.registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range families {
+		if family.GetName() != "work_model_ttft_seconds" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			if metric.GetHistogram().GetSampleCount() == 1 {
+				return
+			}
+		}
+	}
+	t.Fatal("streaming TTFT sample missing")
+}
+
 func TestHTTPProviderFactoryUsesExplicitLoopbackFixtureTLS(t *testing.T) {
 	t.Setenv(allowInsecureLoopbackTLSEnv, "1")
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
