@@ -19,7 +19,7 @@ use crate::grant::{GrantRegistry, RootConfirmation};
 use crate::ipc::nodemsg;
 use crate::journalop::{
     ActionPrepareFacts, ActionRowOwned, CheckpointFacts, JournalHandle, JournalOp, JournalReply,
-    ReceiptFacts,
+    PendingAction, ReceiptFacts,
 };
 use crate::listener::{ListenerIdentity, ListenerRequirement};
 use crate::modelproxy::{self, ProxyError};
@@ -32,15 +32,22 @@ pub struct RunContext {
     pub run_id: String,
     pub org_id: String,
     pub subject_id: String,
+    pub device_id: String,
     pub session_id: String,
+    pub auth_epoch: u64,
     pub fence: u64,
     pub generation: u64,
     pub profile_id: String,
     pub journal: JournalHandle,
     /// The execute lease acquired at run_start (the action_prepare names it).
     pub lease_id: String,
-    /// The seq=0 checkpoint baseline the offer carried (the first action_prepare prepares against it).
+    /// The recorded checkpoint this Run starts from; zero for a first start.
+    pub baseline_checkpoint_seq: i64,
+    /// The hash of baseline_checkpoint_seq (the input hash for a first start).
     pub baseline_checkpoint_hash: String,
+    pub resume_transcript: Vec<Value>,
+    pub resume_turn: u64,
+    pub resume_call: u64,
     /// The offer's grant_set (grant_id → grant_revision); the action_prepare names the grant's revision.
     pub grant_set: Vec<crate::frame::offer::GrantRef>,
     pub prepared_actions: SharedPreparedActions,
@@ -111,6 +118,9 @@ struct EntryRef {
 pub struct WorkspaceExecutor {
     pub grants: GrantRegistry,
     pub endpoints: EndpointBinding,
+    /// Old grant → same-root successor. Tool arguments generated before a rebind still name
+    /// the old grant; the Broker rewrites only that identifier before preparing the new attempt.
+    pub grant_successors: HashMap<String, String>,
     /// entry_ref → verified path/identity (populated by list, consumed by read).
     entries: HashMap<String, EntryRef>,
     /// body_ref → sealed body bytes (the Broker-sealed input/artifact bodies Node only references).
@@ -133,6 +143,7 @@ impl Default for WorkspaceExecutor {
         Self {
             grants: GrantRegistry::new(),
             endpoints: EndpointBinding::new(),
+            grant_successors: HashMap::new(),
             entries: HashMap::new(),
             bodies: HashMap::new(),
             staged_input_refs: Vec::new(),
@@ -219,7 +230,7 @@ impl WorkspaceExecutor {
     }
 
     pub fn same_root_identity(
-        &self,
+        &mut self,
         old_grant_id: &str,
         new_grant_id: &str,
     ) -> Result<String, ExecError> {
@@ -228,11 +239,41 @@ impl WorkspaceExecutor {
         if old.root_identity_hash != new.root_identity_hash {
             return Err(ExecError::WorkspaceChanged);
         }
+        self.grant_successors
+            .insert(old_grant_id.to_string(), new_grant_id.to_string());
         Ok(old
             .root_identity_hash
             .strip_prefix("sha256:")
             .unwrap_or(&old.root_identity_hash)
             .to_string())
+    }
+
+    fn current_grant_id(&self, grant_id: &str) -> String {
+        self.grant_successors
+            .get(grant_id)
+            .cloned()
+            .unwrap_or_else(|| grant_id.to_string())
+    }
+
+    fn current_tool_args(&self, tool_name: &str, args: &Value) -> Value {
+        if !matches!(
+            tool_name,
+            tools::WORKSPACE_LIST
+                | tools::WORKSPACE_READ
+                | tools::WORKSPACE_SEARCH
+                | tools::ARTIFACT_WRITE
+        ) {
+            return args.clone();
+        }
+        let mut current = args.clone();
+        let Some(grant_id) = current.get("grant_id").and_then(Value::as_str) else {
+            return current;
+        };
+        let successor = self.current_grant_id(grant_id);
+        if successor != grant_id {
+            current["grant_id"] = Value::String(successor);
+        }
+        current
     }
 
     /// Probe a local model endpoint and produce the confirmation request, holding the identity.
@@ -355,28 +396,19 @@ impl WorkspaceExecutor {
         if !self.grants.contains(&grant_id) {
             return nodemsg::tool_blocked(tool_call_id, "grant_missing", true, true);
         }
-        // 3. Permit gate: a write needs a dispatched command permit; register its jti (DD:123).
+        // 3. Every tool action needs a dispatched command permit; writes are not a special case.
         let is_write = tool_name == tools::ARTIFACT_WRITE;
-        if is_write {
-            let cmd = match cmd {
-                Some(c) => c,
-                None => {
-                    return nodemsg::tool_blocked(tool_call_id, "pending_approval", true, false)
-                }
-            };
-            match self.register_permit(ctx, cmd, args) {
-                PermitGate::Proceed => {}
-                PermitGate::Consumed => {
-                    return nodemsg::tool_blocked(tool_call_id, "already_consumed", true, true);
-                }
-                PermitGate::Failed => {
-                    return nodemsg::tool_blocked(
-                        tool_call_id,
-                        "permit_register_failed",
-                        true,
-                        true,
-                    );
-                }
+        let cmd = match cmd {
+            Some(c) => c,
+            None => return nodemsg::tool_blocked(tool_call_id, "pending_approval", true, false),
+        };
+        match self.register_permit(ctx, cmd, args) {
+            PermitGate::Proceed => {}
+            PermitGate::Consumed => {
+                return nodemsg::tool_blocked(tool_call_id, "already_consumed", true, true);
+            }
+            PermitGate::Failed => {
+                return nodemsg::tool_blocked(tool_call_id, "permit_register_failed", true, true);
             }
         }
         // Journal registration can block past the lease deadline.
@@ -415,14 +447,6 @@ impl WorkspaceExecutor {
                             .unwrap_or(0);
                         // is_write already required a dispatched command at the permit gate; bind
                         // it again here (the permit-gate binding went out of scope).
-                        let Some(cmd) = cmd else {
-                            return nodemsg::tool_blocked(
-                                tool_call_id,
-                                "pending_approval",
-                                true,
-                                false,
-                            );
-                        };
                         let facts = crate::journalop::DeliverableFacts {
                             run_id: ctx.run_id.clone(),
                             operation_id: cmd.operation_id.clone(),
@@ -873,6 +897,69 @@ fn command_matches_request(
         && tool_request_hash(args).as_deref() == Some(cmd.request_hash.as_str())
 }
 
+fn pending_action_for_step(
+    ctx: &RunContext,
+    step_key: &str,
+) -> Result<Option<PendingAction>, String> {
+    match ctx.journal.request(JournalOp::PendingActionForStep {
+        org_id: ctx.org_id.clone(),
+        subject_id: ctx.subject_id.clone(),
+        run_id: ctx.run_id.clone(),
+        step_key: step_key.to_string(),
+    }) {
+        Some(JournalReply::PendingAction(Ok(action))) => Ok(action),
+        Some(JournalReply::PendingAction(Err(err))) => Err(format!("{err:?}")),
+        _ => Err("journal unavailable".to_string()),
+    }
+}
+
+fn workspace_rebound(
+    ctx: &RunContext,
+    step_key: &str,
+    request_hash: &str,
+) -> Result<Option<(String, String, crate::frame::action::SupersedeAssertion)>, String> {
+    let Some(old) = pending_action_for_step(ctx, step_key)? else {
+        return Ok(None);
+    };
+    if old.session_id == ctx.session_id {
+        return Ok(None);
+    }
+    let suffix = old
+        .logical_key
+        .rsplit_once('#')
+        .and_then(|(_, value)| value.parse::<u64>().ok())
+        .ok_or_else(|| "invalid pending logical key".to_string())?;
+    let expires_at = crate::frame::rfc3339::format_utc_seconds(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| "clock unavailable".to_string())?
+            .as_secs()
+            + 240,
+    )
+    .ok_or_else(|| "clock unavailable".to_string())?;
+    let logical_key = format!("{step_key}#{}", suffix + 1);
+    Ok(Some((
+        old.operation_id.clone(),
+        logical_key.clone(),
+        crate::frame::action::SupersedeAssertion {
+            v: 2,
+            run_id: ctx.run_id.clone(),
+            old_operation_id: old.operation_id,
+            new_operation_id: uuid::Uuid::new_v4().to_string(),
+            old_request_hash: old.request_hash,
+            new_request_hash: request_hash.to_string(),
+            reason: "workspace_rebound".to_string(),
+            changed_fields: vec!["grant".to_string(), "entry_ref".to_string()],
+            device_id: ctx.device_id.clone(),
+            session_id: ctx.session_id.clone(),
+            auth_plane: "bearer".to_string(),
+            auth_epoch: ctx.auth_epoch,
+            nonce: uuid::Uuid::new_v4().to_string(),
+            expires_at,
+        },
+    )))
+}
+
 enum PermitGate {
     Proceed,
     Consumed,
@@ -951,6 +1038,7 @@ pub enum NodeRequest {
     GrantRootIdentity {
         old_grant_id: String,
         new_grant_id: String,
+        auth_epoch: u64,
         reply: tokio::sync::oneshot::Sender<Result<(String, String), String>>,
     },
     ListWorkspaceGrants {
@@ -1119,6 +1207,7 @@ pub fn spawn_node_service() -> tokio::sync::mpsc::Sender<NodeRequest> {
                 NodeRequest::GrantRootIdentity {
                     old_grant_id,
                     new_grant_id,
+                    auth_epoch,
                     reply,
                 } => {
                     let r = match journal
@@ -1131,6 +1220,11 @@ pub fn spawn_node_service() -> tokio::sync::mpsc::Sender<NodeRequest> {
                             .map_err(|e| format!("{e:?}")),
                         None => Err("no_session".to_string()),
                     };
+                    if r.is_ok() {
+                        if let Some((handle, _, _, _, _)) = journal.as_ref() {
+                            let _ = handle.request(JournalOp::SetAuthEpoch { auth_epoch });
+                        }
+                    }
                     let _ = reply.send(r);
                 }
                 NodeRequest::ListWorkspaceGrants { reply } => {
@@ -1525,8 +1619,11 @@ fn serve_run(
     // (+ checkpoint) through the journal-op channel, so the sync core stays the sole journal owner.
     // The latest checkpoint hash is retained so a write action_prepare names the current baseline
     // (0054 compares checkpoint_seq/hash against the server's latest device_checkpoint).
-    let mut checkpoint_seq: i64 = 0;
+    let mut checkpoint_seq: i64 = ctx.baseline_checkpoint_seq;
     let mut latest_checkpoint_hash = ctx.baseline_checkpoint_hash.clone();
+    let mut transcript = ctx.resume_transcript.clone();
+    let mut turn = ctx.resume_turn;
+    let mut call = ctx.resume_call;
     loop {
         let raw = conn.read_frame().map_err(|e| format!("node read: {e:?}"))?;
         if !ctx.allows_io() {
@@ -1540,6 +1637,10 @@ fn serve_run(
         let reply = match ty {
             nodemsg::MODEL_REQUEST => {
                 let logical_key = body["logical_key"].as_str().unwrap_or("");
+                let turn_no = match logical_key.strip_prefix("model:") {
+                    Some(value) => value.parse::<u64>().unwrap_or(turn),
+                    None => turn,
+                };
                 let command = propose_and_await_model_command(
                     ctx,
                     bootstrap,
@@ -1550,6 +1651,9 @@ fn serve_run(
                     &latest_checkpoint_hash,
                     commands,
                 );
+                if command.is_none() && !ctx.allows_io() {
+                    return Err("node lease expired".into());
+                }
                 let reply = if let Some(cmd) = command.as_ref() {
                     match exec.register_permit(ctx, cmd, &body["request"]) {
                         PermitGate::Proceed => {
@@ -1564,13 +1668,32 @@ fn serve_run(
                                 &reply,
                                 &mut checkpoint_seq,
                                 &mut latest_checkpoint_hash,
+                                &mut transcript,
+                                turn_no,
+                                call,
                             ) {
                                 return Err("model_result persistence failed".into());
                             }
                             reply
                         }
                         PermitGate::Consumed => nodemsg::model_blocked("already_consumed", true),
-                        PermitGate::Failed => nodemsg::model_blocked("permit_unavailable", true),
+                        PermitGate::Failed => {
+                            let reply = nodemsg::model_blocked("permit_unavailable", true);
+                            produce_model_receipt(
+                                ctx,
+                                bootstrap,
+                                &body["request"],
+                                None,
+                                logical_key,
+                                &reply,
+                                &mut checkpoint_seq,
+                                &mut latest_checkpoint_hash,
+                                &mut transcript,
+                                turn_no,
+                                call,
+                            );
+                            reply
+                        }
                     }
                 } else {
                     let reply = nodemsg::model_blocked("permit_pending", true);
@@ -1583,31 +1706,36 @@ fn serve_run(
                         &reply,
                         &mut checkpoint_seq,
                         &mut latest_checkpoint_hash,
+                        &mut transcript,
+                        turn_no,
+                        call,
                     );
                     reply
                 };
+                turn = turn_no.saturating_add(1);
                 reply
             }
             nodemsg::TOOL_CALL => {
                 let tool_name = body["tool_name"].as_str().unwrap_or("");
                 let tool_call_id = body["tool_call_id"].as_str().unwrap_or("");
                 let logical_key = body["logical_key"].as_str().unwrap_or("");
-                let args = &body["args"];
-                // The live command map carries commands consumed before start AND mid-Run. A write
-                // tool_call's server logical_key is the sidecar step_key + "#0" (0054 forces the
-                // supersede suffix); reads need no command.
+                let args = exec.current_tool_args(tool_name, &body["args"]);
+                if let Some(rest) = logical_key.strip_prefix("tool:") {
+                    if let Some((_, index)) = rest.rsplit_once(':') {
+                        call = call.max(index.parse::<u64>().unwrap_or(call) + 1);
+                    }
+                }
+                // Every tool action, including list/read/search, is prepared and dispatched before
+                // execution. The server owns Operation identity and the contiguous receipt window.
                 let server_key = format!("{logical_key}#0");
                 let mut cmd = commands.lock().unwrap().get(&server_key).cloned();
-                if cmd.is_none() && tool_name == tools::ARTIFACT_WRITE {
-                    // A2 write spine (§6.3 C): propose the action, then await the server's command
-                    // downlink (consume_command feeds the live map). A timeout / pending approval
-                    // leaves cmd=None → execute_tool returns tool_blocked pending_approval.
+                if cmd.is_none() {
                     cmd = propose_and_await_command(
                         ctx,
                         bootstrap,
                         exec,
                         tool_name,
-                        args,
+                        &args,
                         logical_key,
                         &server_key,
                         checkpoint_seq,
@@ -1616,17 +1744,21 @@ fn serve_run(
                         COMMAND_WAIT,
                     );
                 }
-                let reply = exec.execute_tool(ctx, tool_name, args, tool_call_id, cmd.as_ref());
+                let reply = exec.execute_tool(ctx, tool_name, &args, tool_call_id, cmd.as_ref());
                 produce_tool_receipt(
                     ctx,
                     bootstrap,
                     cmd.as_ref(),
                     tool_name,
-                    args,
+                    tool_call_id,
+                    &args,
                     logical_key,
                     &reply,
                     &mut checkpoint_seq,
                     &mut latest_checkpoint_hash,
+                    &mut transcript,
+                    turn,
+                    call,
                 );
                 reply
             }
@@ -1703,14 +1835,33 @@ fn propose_and_await_command(
         tools::ARTIFACT_WRITE => "write-v1",
         tools::WORKSPACE_READ => "read-v1",
         tools::WORKSPACE_SEARCH => "search-v1",
-        _ => "list-v1",
+        tools::WORKSPACE_LIST => "list-v1",
+        _ => return None,
+    };
+    let rebound = match workspace_rebound(ctx, step_key, &args_hash) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("work-device: supersede lookup refused {step_key}: {err}");
+            return None;
+        }
+    };
+    let (supersedes_operation_id, logical_key, supersede_assertion) = match rebound {
+        Some((old_operation_id, logical_key, assertion)) => {
+            (Some(old_operation_id), logical_key, Some(assertion))
+        }
+        None => (None, server_key.to_string(), None),
     };
     let facts = ActionPrepareFacts {
         run_id: ctx.run_id.clone(),
         lease_id: ctx.lease_id.clone(),
         fence: ctx.fence,
         step_key: step_key.to_string(),
-        logical_key: server_key.to_string(),
+        logical_key: logical_key.clone(),
+        supersedes_operation_id,
+        supersede_reason: supersede_assertion
+            .as_ref()
+            .map(|_| "workspace_rebound".to_string()),
+        supersede_assertion,
         checkpoint_seq: checkpoint_seq.max(0) as u64,
         checkpoint_hash: latest_checkpoint_hash.to_string(),
         request_hash: args_hash.clone(),
@@ -1733,7 +1884,7 @@ fn propose_and_await_command(
         facts: Box::new(facts),
     };
     if !matches!(ctx.journal.request(op), Some(JournalReply::Proposed)) {
-        eprintln!("work-device: action_prepare proposal failed for {server_key}");
+        eprintln!("work-device: action_prepare proposal failed for {logical_key}");
         return None;
     }
     let deadline = std::time::Instant::now() + wait;
@@ -1744,10 +1895,10 @@ fn propose_and_await_command(
                 .prepared_actions
                 .lock()
                 .unwrap()
-                .get(server_key)
+                .get(&logical_key)
                 .cloned()
             {
-                if prepared.logical_key == server_key && prepared.request_hash == args_hash {
+                if prepared.logical_key == logical_key && prepared.request_hash == args_hash {
                     let _ = exec.register_prepared_action(ctx, &prepared);
                     approval_recorded = exec.record_prepared_approval(
                         ctx,
@@ -1758,7 +1909,7 @@ fn propose_and_await_command(
                 }
             }
         }
-        if let Some(cmd) = commands.lock().unwrap().get(server_key).cloned() {
+        if let Some(cmd) = commands.lock().unwrap().get(&logical_key).cloned() {
             return Some(cmd);
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1785,13 +1936,30 @@ fn propose_and_await_model_command(
         return None;
     }
     let request_hash = model_request_hash_for_bootstrap(request_doc, bootstrap);
-    let server_key = format!("{logical_key}#0");
+    let rebound = match workspace_rebound(ctx, logical_key, &request_hash) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("work-device: model supersede lookup refused {logical_key}: {err}");
+            return None;
+        }
+    };
+    let (supersedes_operation_id, server_key, supersede_assertion) = match rebound {
+        Some((old_operation_id, server_key, assertion)) => {
+            (Some(old_operation_id), server_key, Some(assertion))
+        }
+        None => (None, format!("{logical_key}#0"), None),
+    };
     let facts = ActionPrepareFacts {
         run_id: ctx.run_id.clone(),
         lease_id: ctx.lease_id.clone(),
         fence: ctx.fence,
         step_key: logical_key.to_string(),
         logical_key: server_key.clone(),
+        supersedes_operation_id,
+        supersede_reason: supersede_assertion
+            .as_ref()
+            .map(|_| "workspace_rebound".to_string()),
+        supersede_assertion,
         checkpoint_seq: checkpoint_seq.max(0) as u64,
         checkpoint_hash: latest_checkpoint_hash.to_string(),
         request_hash: request_hash.clone(),
@@ -1856,12 +2024,6 @@ fn propose_and_await_model_command(
 /// request hash never shares a domain with the R0a `model_request` or the pair/renew domains.
 const MODEL_REQUEST_KIND: &str = "work-device-local-model-request-v1";
 
-/// `sha256:hex` over the JCS-canonical document (the answer/result hash form, §5.2).
-fn canonical_hash(value: &Value) -> String {
-    let bytes = crate::frame::jcs::canonicalize(value).unwrap_or_default();
-    format!("sha256:{}", crate::sha256_hex(&bytes))
-}
-
 fn model_request_hash_for_bootstrap(
     doc: &Value,
     bootstrap: &crate::ipc::nodepipe::RunBootstrap,
@@ -1887,6 +2049,7 @@ fn model_request_hash(doc: &Value) -> String {
 /// covering it (DD:133 the checkpoint precedes prepare/finish). The sync core allocates the receipt
 /// seq, signs and uplinks; this loop only supplies the execution facts. A failed production is logged
 /// and skips the checkpoint (the receipt is the durable uplink fact; the checkpoint follows it).
+#[allow(clippy::too_many_arguments)]
 fn record_operation(
     ctx: &RunContext,
     bootstrap: &crate::ipc::nodepipe::RunBootstrap,
@@ -1894,6 +2057,9 @@ fn record_operation(
     logical_key: &str,
     checkpoint_seq: &mut i64,
     latest_checkpoint_hash: &mut String,
+    transcript: &[Value],
+    turn: u64,
+    call: u64,
 ) {
     let operation_id = facts.operation_id.clone();
     let state = facts.state.clone();
@@ -1916,6 +2082,9 @@ fn record_operation(
         "operation_id": operation_id,
         "logical_key": logical_key,
         "state": state,
+        "transcript": transcript,
+        "turn": turn,
+        "call": call,
     });
     let plaintext = crate::frame::jcs::canonicalize(&snapshot).unwrap_or_default();
     // The server's checkpoint_hash / action_prepare checkpoint_hash gates require BARE 64-hex
@@ -1960,6 +2129,7 @@ fn record_operation(
 /// the contiguous seq window the tool write receipt needs (`receipt_seq_out_of_window`). The gateway
 /// receipt seq window therefore carries ACTION receipts only; the model turn still advances the run
 /// checkpoint (DD:133 checkpoint precedes prepare) at the current gateway receipt watermark.
+#[allow(clippy::too_many_arguments)]
 fn record_model_turn(
     ctx: &RunContext,
     bootstrap: &crate::ipc::nodepipe::RunBootstrap,
@@ -1967,6 +2137,9 @@ fn record_model_turn(
     logical_key: &str,
     checkpoint_seq: &mut i64,
     latest_checkpoint_hash: &mut String,
+    transcript: &[Value],
+    turn: u64,
+    call: u64,
 ) {
     *checkpoint_seq += 1;
     let snapshot = json!({
@@ -1981,6 +2154,9 @@ fn record_model_turn(
         "usage": facts.usage,
         "usage_source": facts.usage_source,
         "error_code": facts.error_code,
+        "transcript": transcript,
+        "turn": turn.saturating_add(1),
+        "call": call,
     });
     let plaintext = crate::frame::jcs::canonicalize(&snapshot).unwrap_or_default();
     // The server checkpoint gate requires BARE 64-hex (0050:144/148), not the sha256: form.
@@ -2012,6 +2188,113 @@ fn record_model_turn(
     ) {
         eprintln!("work-device: model turn checkpoint production failed for {logical_key}");
     }
+}
+
+fn append_model_transcript(transcript: &mut Vec<Value>, reply: &Value) {
+    let body = &reply["body"];
+    let message = match reply["type"].as_str() {
+        Some(nodemsg::MODEL_RESPONSE) => {
+            let raw = body.get("assistant_message").unwrap_or(&Value::Null);
+            let mut content = match raw.get("content") {
+                Some(Value::String(text)) => vec![json!({ "type": "text", "text": text })],
+                Some(Value::Array(blocks)) => blocks.clone(),
+                _ => Vec::new(),
+            };
+            if let Some(calls) = raw.get("tool_calls").and_then(Value::as_array) {
+                for call in calls {
+                    let Some(id) = call.get("id").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let function = call.get("function").unwrap_or(&Value::Null);
+                    let Some(name) = function.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let arguments = match function.get("arguments") {
+                        Some(Value::String(text)) => {
+                            serde_json::from_str::<Value>(text).unwrap_or_else(|_| json!({}))
+                        }
+                        Some(value) => value.clone(),
+                        None => json!({}),
+                    };
+                    content.push(json!({
+                        "type": "toolCall", "id": id, "name": name, "arguments": arguments,
+                    }));
+                }
+            }
+            json!({
+                "role": "assistant", "content": content,
+                "stopReason": if content.iter().any(|block| block["type"] == "toolCall") {
+                    "toolUse"
+                } else {
+                    "stop"
+                },
+                "usage": body.get("usage").cloned().unwrap_or_else(|| json!({
+                    "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0,
+                    "totalTokens": 0, "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                })),
+                "timestamp": now_millis(),
+            })
+        }
+        Some(nodemsg::MODEL_UNKNOWN) => json!({
+            "role": "assistant",
+            "content": [{ "type": "text", "text": format!("unknown:{}", body["reason"].as_str().unwrap_or("unknown")) }],
+            "stopReason": "error",
+            "errorMessage": format!("unknown:{}", body["reason"].as_str().unwrap_or("unknown")),
+            "timestamp": now_millis(),
+        }),
+        Some(nodemsg::MODEL_BLOCKED) => {
+            let message = format!(
+                "blocked:{}",
+                body["reason"].as_str().unwrap_or("model_blocked")
+            );
+            json!({
+                "role": "assistant", "content": [{ "type": "text", "text": message }],
+                "stopReason": "error", "errorMessage": message, "timestamp": now_millis(),
+            })
+        }
+        _ => return,
+    };
+    transcript.push(message);
+}
+
+fn append_tool_transcript(
+    transcript: &mut Vec<Value>,
+    tool_name: &str,
+    tool_call_id: &str,
+    reply: &Value,
+) {
+    let body = &reply["body"];
+    let (content, details, is_error) = match reply["type"].as_str() {
+        Some(nodemsg::TOOL_RESULT) => (
+            body.get("content").cloned().unwrap_or_else(|| json!([])),
+            body.get("details").cloned().unwrap_or_else(|| json!({})),
+            body.get("is_error")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        ),
+        Some(nodemsg::TOOL_UNKNOWN) => (
+            json!([{ "type": "text", "text": format!("unknown:{}", body["reason"].as_str().unwrap_or("tool_unknown")) }]),
+            json!({ "reason": body["reason"].as_str().unwrap_or("tool_unknown") }),
+            true,
+        ),
+        Some(nodemsg::TOOL_BLOCKED) => (
+            json!([{ "type": "text", "text": format!("blocked:{}", body["reason"].as_str().unwrap_or("tool_blocked")) }]),
+            json!({ "reason": body["reason"].as_str().unwrap_or("tool_blocked") }),
+            true,
+        ),
+        _ => return,
+    };
+    transcript.push(json!({
+        "role": "toolResult", "toolCallId": tool_call_id, "toolName": tool_name,
+        "content": content, "details": details, "isError": is_error, "timestamp": now_millis(),
+    }));
+}
+
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis())
+        .unwrap_or_default()
 }
 
 fn model_usage(value: Option<&Value>, max_tokens: u64) -> crate::frame::model_result::ModelUsage {
@@ -2067,6 +2350,9 @@ fn produce_model_receipt(
     reply: &Value,
     checkpoint_seq: &mut i64,
     latest_checkpoint_hash: &mut String,
+    transcript: &mut Vec<Value>,
+    turn: u64,
+    call: u64,
 ) -> bool {
     let ty = reply["type"].as_str().unwrap_or("");
     let body = &reply["body"];
@@ -2209,6 +2495,12 @@ fn produce_model_receipt(
             }
         }
     }
+    if let Some(messages) = request_doc.get("messages").and_then(Value::as_array) {
+        if messages.len() > transcript.len() {
+            *transcript = messages.clone();
+        }
+    }
+    append_model_transcript(transcript, reply);
     record_model_turn(
         ctx,
         bootstrap,
@@ -2216,48 +2508,48 @@ fn produce_model_receipt(
         logical_key,
         checkpoint_seq,
         latest_checkpoint_hash,
+        transcript,
+        turn,
+        call,
     );
     true
 }
 
-/// Produce the tool-call receipt (§6.3 C). A write binds the dispatched command's operation_id +
-/// request_hash; a read uses the Run-unique logical_key + the canonical args hash. success→completed/
-/// succeeded; an isError result→completed/failed; a side-effect unknown (io_unknown/tool_unknown)→
-/// unknown (replay:'never', awaits resolution DD:104); pending_approval records NOTHING (the action
-/// awaits a future command, no execution decision yet). A command binding mismatch also records
-/// NOTHING: the call does not represent that operation. Other refusals→completed/rejected_not_executed.
+/// Produce the tool-call receipt (§6.3 C). Every executed tool binds the dispatched command's
+/// operation_id + request_hash. success→completed/succeeded; an isError result→completed/failed;
+/// a side-effect unknown (io_unknown/tool_unknown)→unknown (awaits resolution); pending_approval
+/// and pre-dispatch local refusals record NOTHING because no server Operation exists. A command
+/// binding mismatch also records NOTHING: the call does not represent that operation.
 #[allow(clippy::too_many_arguments)]
 fn produce_tool_receipt(
     ctx: &RunContext,
     bootstrap: &crate::ipc::nodepipe::RunBootstrap,
     cmd: Option<&DispatchedCommand>,
     tool_name: &str,
+    tool_call_id: &str,
     args: &Value,
     logical_key: &str,
     reply: &Value,
     checkpoint_seq: &mut i64,
     latest_checkpoint_hash: &mut String,
+    transcript: &mut Vec<Value>,
+    turn: u64,
+    call: u64,
 ) {
+    let Some(cmd) = cmd else {
+        return;
+    };
     // A tampered call is not an execution decision on the authorized operation. In particular,
     // never turn its tool_blocked into a rejected receipt that could poison the legitimate retry.
-    if let Some(cmd) = cmd {
-        if !command_matches_request(ctx, cmd, tool_name, args) {
-            return;
-        }
+    if !command_matches_request(ctx, cmd, tool_name, args) {
+        return;
     }
     let ty = reply["type"].as_str().unwrap_or("");
     let body = &reply["body"];
-    let operation_id = cmd
-        .map(|c| c.operation_id.clone())
-        .unwrap_or_else(|| logical_key.to_string());
-    let request_hash = cmd
-        .map(|c| c.request_hash.clone())
-        .unwrap_or_else(|| canonical_hash(args));
-    // A write echoes the command's uuid dispatch_attempt_id (the server receipt gate binds to it);
-    // a read has no dispatched operation, so it carries the Run-unique logical_key as a local marker.
-    let attempt = cmd
-        .map(|c| c.dispatch_attempt_id.clone())
-        .unwrap_or_else(|| logical_key.to_string());
+    let operation_id = cmd.operation_id.clone();
+    let request_hash = cmd.request_hash.clone();
+    // A write echoes the command's uuid dispatch_attempt_id (the server receipt gate binds to it).
+    let attempt = cmd.dispatch_attempt_id.clone();
     let local_ref = format!("{}:{}", ctx.run_id, operation_id);
     let base = |state: &str,
                 outcome: Option<String>,
@@ -2345,6 +2637,7 @@ fn produce_tool_receipt(
         }
         _ => return,
     };
+    append_tool_transcript(transcript, tool_name, tool_call_id, reply);
     record_operation(
         ctx,
         bootstrap,
@@ -2352,6 +2645,9 @@ fn produce_tool_receipt(
         logical_key,
         checkpoint_seq,
         latest_checkpoint_hash,
+        transcript,
+        turn,
+        call,
     );
 }
 
@@ -2458,13 +2754,19 @@ mod tests {
             run_id: "run".into(),
             org_id: "org".into(),
             subject_id: "sub".into(),
+            device_id: "dev".into(),
             session_id: "sess".into(),
+            auth_epoch: 4,
             fence: 2,
             generation: 1,
             profile_id: "profile-dev-fixture-v1".into(),
             journal: handle,
             lease_id: "lease".into(),
+            baseline_checkpoint_seq: 0,
             baseline_checkpoint_hash: String::new(),
+            resume_transcript: Vec::new(),
+            resume_turn: 0,
+            resume_call: 0,
             grant_set: vec![],
             prepared_actions: shared_prepared_actions(),
             io_deadline: Arc::new(Mutex::new(Some(
@@ -2631,7 +2933,19 @@ mod tests {
         let ctx = ctx(handle);
 
         let list_args = json!({ "grant_id": "g1", "relative_dir": "docs", "limit": "50" });
-        let list_reply = exec.execute_tool(&ctx, "workspace.list", &list_args, "tc-1", None);
+        let list_cmd = DispatchedCommand {
+            operation_id: "op-list".into(),
+            logical_key: "tool:0:0#0".into(),
+            tool_name: "list-v1".into(),
+            request_hash: tool_request_hash(&list_args).unwrap(),
+            permit_jti: "jti-list".into(),
+            fence: 2,
+            generation: 1,
+            dispatch_attempt_id: "attempt-list".into(),
+            permit_deadline: None,
+        };
+        let list_reply =
+            exec.execute_tool(&ctx, "workspace.list", &list_args, "tc-1", Some(&list_cmd));
         assert_eq!(list_reply["type"], "tool_result");
         let entries = list_reply["body"]["content"]["entries"].as_array().unwrap();
         let entry = entries.iter().find(|e| e["name"] == "a.txt").unwrap();
@@ -2643,7 +2957,19 @@ mod tests {
         let read_args = json!({
             "grant_id": "g1", "entry_ref": entry_ref, "expected_identity": "", "max_bytes": "262144"
         });
-        let read_reply = exec.execute_tool(&ctx, "workspace.read", &read_args, "tc-2", None);
+        let read_cmd = DispatchedCommand {
+            operation_id: "op-read".into(),
+            logical_key: "tool:0:1#0".into(),
+            tool_name: "read-v1".into(),
+            request_hash: tool_request_hash(&read_args).unwrap(),
+            permit_jti: "jti-read".into(),
+            fence: 2,
+            generation: 1,
+            dispatch_attempt_id: "attempt-read".into(),
+            permit_deadline: None,
+        };
+        let read_reply =
+            exec.execute_tool(&ctx, "workspace.read", &read_args, "tc-2", Some(&read_cmd));
         assert_eq!(read_reply["type"], "tool_result");
         assert_eq!(
             read_reply["body"]["content"]["content"][0]["text"],
@@ -2664,7 +2990,18 @@ mod tests {
         let (handle, server) = journal_server();
         let ctx = ctx(handle);
         let args = json!({ "grant_id": "g1", "relative_dir": "docs", "literal_query": "needle", "limit": "10" });
-        let reply = exec.execute_tool(&ctx, "workspace.search", &args, "tc-1", None);
+        let cmd = DispatchedCommand {
+            operation_id: "op-search".into(),
+            logical_key: "tool:0:0#0".into(),
+            tool_name: "search-v1".into(),
+            request_hash: tool_request_hash(&args).unwrap(),
+            permit_jti: "jti-search".into(),
+            fence: 2,
+            generation: 1,
+            dispatch_attempt_id: "attempt-search".into(),
+            permit_deadline: None,
+        };
+        let reply = exec.execute_tool(&ctx, "workspace.search", &args, "tc-1", Some(&cmd));
         assert_eq!(reply["type"], "tool_result");
         let hits = reply["body"]["content"]["hits"].as_array().unwrap();
         assert_eq!(hits.len(), 1);
@@ -2818,11 +3155,15 @@ mod tests {
                 &bootstrap,
                 Some(&tampered_cmd),
                 tool_name,
+                "tc",
                 &tampered_args,
                 "tool:0:0",
                 &reply,
                 &mut cp,
                 &mut latest,
+                &mut Vec::new(),
+                0,
+                0,
             );
             assert_eq!(
                 count.load(std::sync::atomic::Ordering::SeqCst),
@@ -2848,11 +3189,15 @@ mod tests {
             &bootstrap,
             Some(&cmd),
             tools::ARTIFACT_WRITE,
+            "original",
             &args,
             "tool:0:0",
             &reply,
             &mut cp,
             &mut latest,
+            &mut Vec::new(),
+            0,
+            0,
         );
         assert_eq!(cp, 1);
         let receipt = up_rx.blocking_recv().unwrap();
@@ -2947,6 +3292,7 @@ mod tests {
             max_bytes: 1048576,
             deadline: "2026-11-19T01:00:00Z".into(),
             probe: None,
+            resume: None,
         }
     }
 
@@ -3244,7 +3590,11 @@ mod tests {
             .unwrap();
         assert!(ctx_rx.blocking_recv().unwrap().is_some());
 
-        let run_ctx = ctx(handle);
+        let mut run_ctx = ctx(handle);
+        run_ctx.grant_set = vec![crate::frame::offer::GrantRef {
+            grant_id: "g1".into(),
+            grant_revision: 1,
+        }];
         let journal_handle = run_ctx.journal.clone();
         let transcript_messages = json!([
             { "role": "user", "content": "local transcript sentinel" },
@@ -3339,6 +3689,19 @@ mod tests {
             max_bytes: 1048576,
             deadline: "2026-11-19T01:00:00Z".into(),
             probe: None,
+            resume: None,
+        };
+        let list_args = json!({ "grant_id": "g1", "relative_dir": "docs", "limit": "50" });
+        let list_cmd = DispatchedCommand {
+            operation_id: "11111111-1111-4111-8111-111111111111".into(),
+            logical_key: "tool:0:0#0".into(),
+            tool_name: "list-v1".into(),
+            request_hash: tool_request_hash(&list_args).unwrap(),
+            permit_jti: "jti-list".into(),
+            fence: 2,
+            generation: 1,
+            dispatch_attempt_id: "attempt-list".into(),
+            permit_deadline: None,
         };
         let (start_tx, start_rx) = tokio::sync::oneshot::channel();
         service
@@ -3348,7 +3711,7 @@ mod tests {
                 pipe_handle,
                 container_sid: sid,
                 sidecar_pid: pid,
-                commands: shared_commands(vec![]),
+                commands: shared_commands(vec![list_cmd.clone()]),
                 reply: start_tx,
             })
             .unwrap();
@@ -3373,21 +3736,20 @@ mod tests {
         drop(journal_handle);
 
         // A3 live-owner evidence (E5 甲): the read drove a signed receipt + a checkpoint commit uplink
-        // through the journal-op channel. org/subject come from the verified-session RunContext, the
-        // operation is the Run-unique logical_key (no dispatched command for a read), and the
-        // checkpoint covers receipt seq 1.
+        // through the journal-op channel. The dispatched command supplies the server Operation
+        // identity and the checkpoint covers receipt seq 1.
         let receipt = up_rx.blocking_recv().unwrap();
         assert_eq!(receipt.frame_type, "receipt");
         assert_eq!(receipt.body["state"], "completed");
         assert_eq!(receipt.body["outcome"], "succeeded");
-        assert_eq!(receipt.body["original_execution"]["operation"], "tool:0:0");
+        assert_eq!(
+            receipt.body["original_execution"]["operation"],
+            list_cmd.operation_id
+        );
         assert_eq!(receipt.body["original_execution"]["org"], "org");
         assert_eq!(receipt.body["original_execution"]["subject"], "sub");
         assert_eq!(receipt.body["original_execution"]["session"], "sess");
-        assert!(receipt.body["request_hash"]
-            .as_str()
-            .unwrap()
-            .starts_with("sha256:"));
+        assert_eq!(receipt.body["request_hash"], list_cmd.request_hash);
         assert!(receipt.body["signature"].as_str().is_some());
         let commit = up_rx.blocking_recv().unwrap();
         assert_eq!(commit.frame_type, "checkpoint_commit");
@@ -3418,6 +3780,7 @@ mod tests {
             max_bytes: 1048576,
             deadline: "2026-11-19T01:00:00Z".into(),
             probe: None,
+            resume: None,
         }
     }
 
@@ -3443,6 +3806,9 @@ mod tests {
             &reply,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         assert_eq!(cp, 1);
         // 乙: the model turn uplinks ONLY a checkpoint_commit (no gateway receipt) at watermark 0 — it
@@ -3626,6 +3992,9 @@ mod tests {
             &reply,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         let result = up_rx.blocking_recv().unwrap();
         assert_eq!(result.frame_type, "model_result");
@@ -3691,6 +4060,9 @@ mod tests {
             &reply,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         ));
         assert_eq!(cp, 0);
         assert!(up_rx.try_recv().is_err());
@@ -3771,6 +4143,9 @@ mod tests {
             &reply,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         let commit = up_rx.blocking_recv().unwrap();
         assert_eq!(commit.frame_type, "checkpoint_commit");
@@ -3811,6 +4186,9 @@ mod tests {
             &reply,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         let commit = up_rx.blocking_recv().unwrap();
         assert_eq!(commit.frame_type, "checkpoint_commit");
@@ -3866,11 +4244,15 @@ mod tests {
             &bootstrap,
             Some(&cmd),
             tools::ARTIFACT_WRITE,
+            "tc",
             &args,
             "tool:0:0",
             &ok,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         assert_eq!(cp, 1);
         let receipt = up_rx.blocking_recv().unwrap();
@@ -3885,11 +4267,15 @@ mod tests {
             &bootstrap,
             Some(&cmd),
             tools::ARTIFACT_WRITE,
+            "tc",
             &args,
             "tool:0:1",
             &pending,
             &mut cp,
             &mut String::new(),
+            &mut Vec::new(),
+            1,
+            0,
         );
         assert_eq!(cp, 1);
         assert!(up_rx.try_recv().is_err());
@@ -3925,6 +4311,7 @@ mod tests {
         assert!(h.starts_with("sha256:"));
         assert_eq!(h, model_request_hash(&reordered));
         // The independent kind separates it from the bare canonical document hash (§5.1, DD:57).
-        assert_ne!(h, canonical_hash(&doc));
+        let canonical = crate::frame::jcs::canonicalize(&doc).unwrap_or_default();
+        assert_ne!(h, format!("sha256:{}", crate::sha256_hex(&canonical)));
     }
 }

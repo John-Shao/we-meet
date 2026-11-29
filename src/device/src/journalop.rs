@@ -59,6 +59,16 @@ pub enum JournalOp {
         subject_id: String,
         operation_id: String,
     },
+    /// Find the newest unexecuted prepared action for a Run step. Resume uses the durable
+    /// operation identity to supersede it under the new grant instead of replaying #0.
+    PendingActionForStep {
+        org_id: String,
+        subject_id: String,
+        run_id: String,
+        step_key: String,
+    },
+    /// Record the Host-verified auth epoch for a same-root grant succession.
+    SetAuthEpoch { auth_epoch: u64 },
     /// Read a sealed checkpoint body back under the identity-bound AAD (recovery/reconcile, and the
     /// local-only device_local model turn fact the model receipt seals into the checkpoint plaintext).
     ReadCheckpoint {
@@ -247,6 +257,9 @@ pub struct ActionPrepareFacts {
     pub fence: u64,
     pub step_key: String,
     pub logical_key: String,
+    pub supersedes_operation_id: Option<String>,
+    pub supersede_reason: Option<String>,
+    pub supersede_assertion: Option<crate::frame::action::SupersedeAssertion>,
     pub checkpoint_seq: u64,
     pub checkpoint_hash: String,
     pub request_hash: String,
@@ -351,6 +364,16 @@ pub struct ActionRowOwned {
     pub result_ref: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+pub struct PendingAction {
+    pub operation_id: String,
+    pub logical_key: String,
+    pub request_hash: String,
+    pub session_id: String,
+    pub state: String,
+    pub action: Value,
+}
+
 /// The sync core's reply to a [`JournalOp`].
 #[derive(Debug)]
 pub enum JournalReply {
@@ -360,6 +383,8 @@ pub enum JournalReply {
     JtiConsumed,
     /// ReadAction returned the sealed body (or an error).
     Action(Result<Vec<u8>, RecordError>),
+    /// PendingActionForStep returned an unexecuted action (or an error).
+    PendingAction(Result<Option<PendingAction>, RecordError>),
     /// ReadCheckpoint returned the sealed checkpoint body (or an error).
     CheckpointBody(Result<Vec<u8>, RecordError>),
     /// ReadLocalContent returned an encrypted local deliverable body (or an error).
@@ -402,6 +427,8 @@ pub enum JournalReply {
     DeliverableRecorded,
     /// Any other registration failure.
     Failed(RecordError),
+    /// SetAuthEpoch completed.
+    AuthEpochSet,
 }
 
 /// A cloneable handle the Node service thread holds to request journal ops of the sync core.
@@ -508,6 +535,66 @@ pub fn execute(
                 &operation_id,
             );
             JournalReply::Action(body)
+        }
+        JournalOp::PendingActionForStep {
+            org_id,
+            subject_id,
+            run_id,
+            step_key,
+        } => {
+            let rctx = journal.context(&org_id, &subject_id);
+            let found = (|| -> Result<Option<PendingAction>, RecordError> {
+                let row: Option<(String, String, String, String, String)> = journal
+                    .connection()
+                    .query_row(
+                        "SELECT operation_id, logical_key, request_hash, session_id, state
+                         FROM action_journal
+                         WHERE org_id = ?1 AND run_id = ?2 AND step_key = ?3
+                           AND state IN ('prepared', 'waiting_approval', 'authorized')
+                         ORDER BY rowid DESC LIMIT 1",
+                        rusqlite::params![org_id, run_id, step_key],
+                        |row| {
+                            Ok((
+                                row.get(0)?,
+                                row.get(1)?,
+                                row.get(2)?,
+                                row.get(3)?,
+                                row.get(4)?,
+                            ))
+                        },
+                    )
+                    .optional()?;
+                let Some((operation_id, logical_key, request_hash, session_id, state)) = row else {
+                    return Ok(None);
+                };
+                let bytes = record::read_action(
+                    journal.connection(),
+                    journal.dek(),
+                    &rctx,
+                    &org_id,
+                    &operation_id,
+                )?;
+                let action: Value =
+                    serde_json::from_slice(&bytes).map_err(|_| RecordError::InvalidModelResult)?;
+                Ok(Some(PendingAction {
+                    operation_id,
+                    logical_key,
+                    request_hash,
+                    session_id,
+                    state,
+                    action,
+                }))
+            })();
+            JournalReply::PendingAction(found)
+        }
+        JournalOp::SetAuthEpoch { auth_epoch } => {
+            match journal.connection().execute(
+                "UPDATE device_meta SET auth_epoch = ?1 WHERE device_id = ?2",
+                rusqlite::params![auth_epoch, journal.device_id()],
+            ) {
+                Ok(_) => JournalReply::AuthEpochSet,
+                Err(err) => JournalReply::Failed(RecordError::Sql(err)),
+            }
         }
         JournalOp::ReadCheckpoint {
             org_id,
@@ -843,9 +930,9 @@ pub fn execute(
                 fence: facts.fence,
                 step_key: facts.step_key.clone(),
                 logical_key: facts.logical_key.clone(),
-                supersedes_operation_id: None,
-                supersede_reason: None,
-                supersede_assertion: None,
+                supersedes_operation_id: facts.supersedes_operation_id,
+                supersede_reason: facts.supersede_reason,
+                supersede_assertion: facts.supersede_assertion,
                 checkpoint_seq: facts.checkpoint_seq,
                 checkpoint_hash: facts.checkpoint_hash.clone(),
                 request_hash: facts.request_hash.clone(),
@@ -1858,6 +1945,9 @@ mod tests {
             fence: 2,
             step_key: "tool:0:0".into(),
             logical_key: "tool:0:0#0".into(),
+            supersedes_operation_id: None,
+            supersede_reason: None,
+            supersede_assertion: None,
             checkpoint_seq: 1,
             checkpoint_hash: "a".repeat(64),
             request_hash: "b".repeat(64),

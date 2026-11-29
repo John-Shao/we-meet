@@ -405,6 +405,14 @@ pub struct ProbeBootstrap {
 }
 
 #[derive(Clone, Debug)]
+pub struct ResumeBootstrap {
+    pub messages: Vec<Value>,
+    pub turn: u64,
+    pub call: u64,
+    pub checkpoint_seq: i64,
+}
+
+#[derive(Clone, Debug)]
 pub struct RunBootstrap {
     pub run_id: String,
     pub binding_revision: u64,
@@ -422,6 +430,7 @@ pub struct RunBootstrap {
     pub max_bytes: u64,
     pub deadline: String,
     pub probe: Option<ProbeBootstrap>,
+    pub resume: Option<ResumeBootstrap>,
 }
 
 impl RunBootstrap {
@@ -451,6 +460,14 @@ impl RunBootstrap {
                 "probe_id": probe.probe_id,
                 "preview_hash": probe.preview_hash,
                 "template_hash": probe.template_hash,
+            });
+        }
+        if let Some(resume) = &self.resume {
+            value["resume"] = json!({
+                "messages": resume.messages,
+                "turn": resume.turn.to_string(),
+                "call": resume.call.to_string(),
+                "checkpoint_seq": resume.checkpoint_seq.to_string(),
             });
         }
         value
@@ -501,6 +518,7 @@ mod tests {
             max_bytes: 1048576,
             deadline: "2026-11-19T01:00:00Z".into(),
             probe: None,
+            resume: None,
         }
     }
 

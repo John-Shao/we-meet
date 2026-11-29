@@ -121,7 +121,8 @@ test('the live owner produces receipts/checkpoints and maps the closed receipt v
   const serve = nodeservice.split('fn serve_run(')[1].split('const MODEL_REQUEST_KIND')[0];
   assert.ok(serve.includes('produce_model_receipt('));
   assert.ok(serve.includes('produce_tool_receipt('));
-  assert.ok(serve.includes('let mut checkpoint_seq: i64 = 0;'));
+  assert.ok(serve.includes('let mut checkpoint_seq: i64 = ctx.baseline_checkpoint_seq;'));
+  assert.ok(serve.includes('let mut transcript = ctx.resume_transcript.clone();'));
   // The independent request-hash kind (§5.1, DD:239/57).
   assert.ok(nodeservice.includes('const MODEL_REQUEST_KIND: &str = "work-device-local-model-request-v1";'));
   const hashFn = nodeservice.split('fn model_request_hash(')[1].split('\n}')[0];
@@ -135,9 +136,11 @@ test('the live owner produces receipts/checkpoints and maps the closed receipt v
   const toolFn = nodeservice.split('fn produce_tool_receipt(')[1].split('\n}\n')[0];
   assert.ok(toolFn.includes('if reason == "pending_approval"'));
   assert.ok(toolFn.includes('return;'));
-  // A write binds the dispatched command's operation_id + request_hash; a read uses the logical_key.
-  assert.ok(toolFn.includes('.map(|c| c.operation_id.clone())'));
-  assert.ok(toolFn.includes('.map(|c| c.request_hash.clone())'));
+  // Every tool binds the server-dispatched command identity; no local logical-key receipt exists.
+  assert.ok(toolFn.includes('let Some(cmd) = cmd else'));
+  assert.ok(toolFn.includes('cmd.operation_id.clone()'));
+  assert.ok(toolFn.includes('cmd.request_hash.clone()'));
+  assert.ok(toolFn.includes('cmd.dispatch_attempt_id.clone()'));
 });
 
 test('device_local model turns are local-only: no gateway receipt seq, no record_device_receipt uplink (乙)', () => {

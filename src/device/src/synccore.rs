@@ -534,6 +534,18 @@ impl SyncCore {
         &self.journal
     }
 
+    fn journal_auth_epoch(&self) -> u64 {
+        self.journal
+            .connection()
+            .query_row(
+                "SELECT auth_epoch FROM device_meta WHERE device_id = ?1",
+                rusqlite::params![self.device_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or_default()
+            .max(0) as u64
+    }
+
     fn handle(&mut self, event: LinkEvent) {
         self.expire_lease(Instant::now());
         match event {
@@ -697,12 +709,17 @@ impl SyncCore {
             }
         };
         let rctx = self.journal.context(&self.org_id, &self.subject_id);
+        let step_key = cmd
+            .logical_key
+            .rsplit_once('#')
+            .map(|(step, _)| step)
+            .unwrap_or(&cmd.logical_key);
         let row = ActionRow {
             org_id: &self.org_id,
             operation_id: &cmd.operation_id,
             run_id: &cmd.run_id,
             attempt: &cmd.dispatch_attempt_id,
-            step_key: &cmd.logical_key,
+            step_key,
             logical_key: &cmd.logical_key,
             supersedes: None,
             request_hash: &cmd.request_hash,
@@ -1013,6 +1030,66 @@ impl SyncCore {
                     // Operational supervision fact: the spawned sidecar pid (the Job kill-on-close
                     // target for cancel/lease loss; the interop kill evidence parses this line).
                     eprintln!("work-device: sidecar spawned pid={sidecar_pid}");
+                    // A resume start restores the exact local transcript and counters sealed in the
+                    // checkpoint named by the offer. A first start has no resume payload.
+                    let mut resume = None;
+                    let mut baseline_checkpoint_seq = 0;
+                    if let Some(expected_seq) = offer_body.expected_checkpoint_seq {
+                        let Some(expected_hash) = offer_body.expected_checkpoint_hash.as_deref()
+                        else {
+                            eprintln!("work-device: resume offer missing checkpoint hash");
+                            return;
+                        };
+                        let rctx = self.journal.context(&self.org_id, &self.subject_id);
+                        let bytes = match recover::read_checkpoint(
+                            self.journal.connection(),
+                            self.journal.dek(),
+                            &rctx,
+                            &start.run_id,
+                            expected_seq as i64,
+                        ) {
+                            Ok(bytes) => bytes,
+                            Err(err) => {
+                                eprintln!("work-device: read resume checkpoint refused: {err:?}");
+                                return;
+                            }
+                        };
+                        if crate::sha256_hex(&bytes) != expected_hash {
+                            eprintln!("work-device: resume checkpoint hash mismatch");
+                            return;
+                        }
+                        let snapshot: serde_json::Value = match serde_json::from_slice(&bytes) {
+                            Ok(snapshot) => snapshot,
+                            Err(_) => {
+                                eprintln!("work-device: resume checkpoint json refused");
+                                return;
+                            }
+                        };
+                        let Some(messages) = snapshot
+                            .get("transcript")
+                            .and_then(serde_json::Value::as_array)
+                        else {
+                            eprintln!("work-device: resume checkpoint transcript missing");
+                            return;
+                        };
+                        let Some(turn) = snapshot.get("turn").and_then(serde_json::Value::as_u64)
+                        else {
+                            eprintln!("work-device: resume checkpoint turn missing");
+                            return;
+                        };
+                        let Some(call) = snapshot.get("call").and_then(serde_json::Value::as_u64)
+                        else {
+                            eprintln!("work-device: resume checkpoint call missing");
+                            return;
+                        };
+                        baseline_checkpoint_seq = expected_seq as i64;
+                        resume = Some(crate::ipc::nodepipe::ResumeBootstrap {
+                            messages: messages.clone(),
+                            turn,
+                            call,
+                            checkpoint_seq: expected_seq as i64,
+                        });
+                    }
                     let bootstrap = crate::ipc::nodepipe::RunBootstrap {
                         run_id: start.run_id.clone(),
                         binding_revision: start.run_binding_id,
@@ -1049,21 +1126,29 @@ impl SyncCore {
                                 template_hash: probe.template_hash.clone(),
                             }
                         }),
+                        resume: resume.clone(),
                     };
                     let io_deadline = Arc::new(std::sync::Mutex::new(self.lease_deadline));
                     self.io_deadline = Some(io_deadline.clone());
                     let prepared_actions = crate::nodeservice::shared_prepared_actions();
                     self.prepared_actions = Some(prepared_actions.clone());
+                    let resume_facts = resume
+                        .as_ref()
+                        .map(|value| (value.messages.clone(), value.turn, value.call))
+                        .unwrap_or_else(|| (Vec::new(), 0, 0));
                     let ctx = crate::nodeservice::RunContext {
                         run_id: start.run_id.clone(),
                         org_id: self.org_id.clone(),
                         subject_id: self.subject_id.clone(),
+                        device_id: self.device_id.clone(),
                         session_id: start.session_id.clone(),
+                        auth_epoch: self.journal_auth_epoch(),
                         fence: start.fence,
                         generation: start.generation,
                         profile_id: offer_body.profile_id.clone(),
                         journal: self.journal_handle.clone(),
                         lease_id: start.lease_id.clone(),
+                        baseline_checkpoint_seq,
                         // The seq=0 baseline acquire_device_lease writes is the binding's
                         // input_hash (0041); a fresh offer leaves expected_checkpoint_hash null,
                         // so the first action_prepare prepares against input_hash at seq=0. A
@@ -1072,6 +1157,9 @@ impl SyncCore {
                             .expected_checkpoint_hash
                             .clone()
                             .unwrap_or_else(|| offer_body.input_hash.clone()),
+                        resume_transcript: resume_facts.0,
+                        resume_turn: resume_facts.1,
+                        resume_call: resume_facts.2,
                         grant_set: offer_body.grant_set.clone(),
                         prepared_actions,
                         io_deadline,
@@ -1435,6 +1523,84 @@ impl SyncCore {
         {
             eprintln!("work-device: action_prepared signature/shape refused");
             return;
+        }
+        if !self.session_accepts_work || self.lease_mode != LeaseMode::Active {
+            return;
+        }
+        let (Some(active), Some(session_id)) = (self.active_run.clone(), self.session_id.clone())
+        else {
+            return;
+        };
+        let plaintext = match serde_json::to_vec(&prepared) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                eprintln!("work-device: action_prepared encode failed: {err}");
+                return;
+            }
+        };
+        let permit_jti = format!("prepared:{}", prepared.operation_id);
+        let rctx = self.journal.context(&self.org_id, &self.subject_id);
+        let row = ActionRow {
+            org_id: &self.org_id,
+            operation_id: &prepared.operation_id,
+            run_id: &active.run_id,
+            attempt: &prepared.attempt_id,
+            step_key: &prepared.step_key,
+            logical_key: &prepared.logical_key,
+            supersedes: None,
+            request_hash: &prepared.request_hash,
+            fence: active.fence as i64,
+            session_id: &session_id,
+            generation: self.generation as i64,
+            permit_jti: &permit_jti,
+            state: &prepared.state,
+            result_hash: None,
+            result_ref: None,
+        };
+        let conn = self.journal.connection();
+        let exists = conn
+            .query_row(
+                "SELECT 1 FROM action_journal WHERE org_id=?1 AND operation_id=?2",
+                rusqlite::params![self.org_id, prepared.operation_id],
+                |_| Ok(()),
+            )
+            .is_ok();
+        if !exists {
+            if let Err(err) =
+                record::append_action(conn, self.journal.dek(), &rctx, &row, &plaintext)
+            {
+                eprintln!("work-device: action_prepared journal failed: {err:?}");
+                return;
+            }
+        }
+        let supersede_no = prepared
+            .logical_key
+            .rsplit_once('#')
+            .and_then(|(_, value)| value.parse::<u64>().ok())
+            .unwrap_or_default();
+        if supersede_no > 0 {
+            // A superseded prepared operation has no dispatch resolution; mirror the accepted
+            // server transition locally so finish does not wait on the old pending row.
+            match conn.execute(
+                "UPDATE action_journal SET state='canceled', resolution_revision=?1
+                 WHERE org_id=?2 AND run_id=?3 AND step_key=?4
+                   AND operation_id<>?5
+                   AND state IN ('prepared','waiting_approval','authorized')",
+                rusqlite::params![
+                    prepared.revision as i64,
+                    self.org_id,
+                    active.run_id,
+                    prepared.step_key,
+                    prepared.operation_id
+                ],
+            ) {
+                Ok(count) if count > 0 => eprintln!(
+                    "work-device: superseded {count} pending local action(s) for {}",
+                    prepared.step_key
+                ),
+                Ok(_) => {}
+                Err(err) => eprintln!("work-device: supersede journal update failed: {err:?}"),
+            }
         }
         #[cfg(windows)]
         if let Some(actions) = self.prepared_actions.as_ref() {

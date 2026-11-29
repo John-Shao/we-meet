@@ -936,6 +936,12 @@ func shortLivedDeviceCert(t *testing.T, ca *deviceca.CA, deviceID string, pub *e
 // grants no table privileges and the gateway's domain commands run as work_worker).
 func startBrokerGateway(t *testing.T, dbName string, ca *deviceca.CA) string {
 	t.Helper()
+	addr, _, _ := startBrokerGatewayControlled(t, dbName, ca)
+	return addr
+}
+
+func startBrokerGatewayControlled(t *testing.T, dbName string, ca *deviceca.CA) (string, func(), func()) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	pool, err := workdb.OpenPool(ctx, testpg.WorkerURL(dbName), "work-gateway-broker-test")
@@ -947,23 +953,51 @@ func startBrokerGateway(t *testing.T, dbName string, ca *deviceca.CA) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	initial, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := grpc.NewServer(
-		grpc.Creds(credentials.NewTLS(deviceca.ServerTLSConfig(ca, serverCert))),
-		grpc.ForceServerCodec(gateway.FrameCodec()),
-		grpc.StreamInterceptor(diagStreamInterceptor(t)),
-	)
-	gw, err := gateway.NewServer(pool)
-	if err != nil {
-		t.Fatal(err)
+	addr := initial.Addr().String()
+	var lis net.Listener
+	var srv *grpc.Server
+	start := func() {
+		if srv != nil {
+			return
+		}
+		if lis == nil {
+			lis, err = net.Listen("tcp", addr)
+			if err != nil {
+				t.Fatalf("restart broker gateway: %v", err)
+			}
+		}
+		server := grpc.NewServer(
+			grpc.Creds(credentials.NewTLS(deviceca.ServerTLSConfig(ca, serverCert))),
+			grpc.ForceServerCodec(gateway.FrameCodec()),
+			grpc.StreamInterceptor(diagStreamInterceptor(t)),
+		)
+		srv = server
+		gw, err := gateway.NewServer(pool)
+		if err != nil {
+			t.Fatalf("create broker gateway: %v", err)
+		}
+		gw.Register(server)
+		listener := lis
+		go func() { _ = server.Serve(listener) }()
 	}
-	gw.Register(srv)
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
-	return lis.Addr().String()
+	stop := func() {
+		if srv != nil {
+			srv.Stop()
+			srv = nil
+		}
+		if lis != nil {
+			_ = lis.Close()
+			lis = nil
+		}
+	}
+	lis = initial
+	start()
+	t.Cleanup(stop)
+	return addr, stop, start
 }
 
 type syncBuffer struct {

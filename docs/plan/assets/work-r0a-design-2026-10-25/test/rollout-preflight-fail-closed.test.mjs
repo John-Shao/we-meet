@@ -73,14 +73,14 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'work-preflight-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const releases = join(root, 'releases')
-  const release = join(releases, 'work-release-0097')
+  const release = join(releases, 'work-release-0098')
   const installed = join(root, 'installed')
   const fakeBin = join(root, 'fake-bin')
   const backup = join(root, 'backup')
   for (const dir of [release, installed, fakeBin, backup]) mkdirSync(dir, { recursive: true })
 
   writeFileSync(join(release, 'RELEASE_COMMIT'), '0123456789abcdef\n')
-  writeFileSync(join(release, 'MIGRATION_TAIL'), '97\n')
+  writeFileSync(join(release, 'MIGRATION_TAIL'), '98\n')
   writeFileSync(join(release, 'RELEASE_DIRTY'), '0\n')
   writeFileSync(join(release, 'BINARIES'), `${BINARIES.join('\n')}\n`)
   writeFileSync(join(release, 'rollout-r0a-0027.sh'), '#!/usr/bin/env bash\nsystemctl restart work-api\n')
@@ -158,7 +158,7 @@ exec "$@"
   return { root, release, installed, hostPy, hostService, hostTimer, manifest, run }
 }
 
-test('ledger preflight passes the 62-to-97 starting state and tolerates a CRLF host backup', (t) => {
+test('ledger preflight passes the 62-to-98 starting state and tolerates a CRLF host backup', (t) => {
   const f = fixture(t)
   const ledger = f.run(LEDGER)
   assert.equal(ledger.status, 0, ledger.stderr)
@@ -169,7 +169,7 @@ test('ledger preflight passes the 62-to-97 starting state and tolerates a CRLF h
 
   const pkg = f.run(PACKAGE)
   assert.equal(pkg.status, 0, pkg.stderr)
-  assert.match(pkg.stdout, /MIGRATION_TAIL=97/)
+  assert.match(pkg.stdout, /MIGRATION_TAIL=98/)
   assert.match(pkg.stdout, /declared_binaries=17/)
   assert.match(pkg.stdout, /work-content-backup\.py host_sha256=[a-f0-9]{64} package_sha256=[a-f0-9]{64}/)
   assert.match(pkg.stdout, /PF RESULT=PASS/)
@@ -229,7 +229,7 @@ test('runtime preflight requires zero open runs while migration preflight only r
   assert.equal(migration.status, 0, migration.stderr)
   assert.match(migration.stdout, /open_runs=3/)
 
-  const runtime = f.run(LEDGER, { FAKE_OPEN_RUNS: '3', REQUIRE_DRAINED: '1', EXPECTED_LEDGER_TIP: '97' })
+  const runtime = f.run(LEDGER, { FAKE_OPEN_RUNS: '3', REQUIRE_DRAINED: '1', EXPECTED_LEDGER_TIP: '98' })
   assert.equal(runtime.status, 1)
   assert.match(runtime.stderr, /runtime swap requires zero open runs, found 3/)
 })
@@ -242,7 +242,7 @@ test('a dirty or wrong-tail package is rejected', (t) => {
   const result = f.run(PACKAGE)
   assert.equal(result.status, 1)
   assert.match(result.stderr, /RELEASE_DIRTY is 1, expected 0/)
-  assert.match(result.stderr, /package migration tail is 45, expected 97/)
+  assert.match(result.stderr, /package migration tail is 45, expected 98/)
 })
 
 test('a corrupted package checksum is rejected', (t) => {

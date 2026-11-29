@@ -216,7 +216,7 @@ test('local submission keeps approval and auth epoch in main and validates the r
   const restAt = composed.indexOf('"submitLocalTask"');
   assert.ok(previewAt >= 0 && confirmAt > previewAt && restAt > confirmAt, 'local preview → native confirmation → REST submission order drifted');
   assert.ok(composed.includes('local_intent: localIntent'));
-  assert.ok(composed.includes('profile_hash: profile.profile_hash'));
+  assert.ok(composed.includes('profile_hash: profile.contentHash'));
   const handler = main.split('ipcMain.handle("work:confirm-local-submission"')[1].split('ipcMain.handle("work:list-local-artifact-drafts"')[0];
   assert.ok(handler.includes('workDriver.confirmLocalSubmission(args[0])'));
   assert.ok(!handler.includes('approved'));

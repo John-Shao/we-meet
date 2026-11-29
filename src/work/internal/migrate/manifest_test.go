@@ -110,6 +110,7 @@ var publishedIncrements = []string{
 	"0095_execution_profile_revoke",
 	"0096_execution_profile_list",
 	"0097_active_execution_profile",
+	"0098_resume_checkpoint_progress",
 }
 
 func TestEmbeddedManifestLoads(t *testing.T) {

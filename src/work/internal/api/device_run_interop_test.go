@@ -252,6 +252,8 @@ type runFixture struct {
 	caPath       string
 	restURL      string
 	gwAddr       string
+	gatewayStop  func()
+	gatewayStart func()
 	journalDir   string
 	fixtureCmd   *exec.Cmd
 	scenarioPath string
@@ -336,7 +338,7 @@ func startFixtureBrokerInternal(t *testing.T, bin string, scenario []map[string]
 	apiServer.SetDeviceCA(ca)
 	rest := httptest.NewServer(apiServer.Handler())
 	t.Cleanup(rest.Close)
-	gwAddr := startBrokerGateway(t, dbName, ca)
+	gwAddr, gatewayStop, gatewayStart := startBrokerGatewayControlled(t, dbName, ca)
 
 	dir := t.TempDir()
 	caPath := filepath.Join(dir, "device-ca.pem")
@@ -646,7 +648,8 @@ func startFixtureBrokerInternal(t *testing.T, bin string, scenario []map[string]
 		contentHash: contentHash, byteCount: byteCount, stderr: stderr, cmd: cmd,
 		container: container, dir: dir, exeDir: exeDir, profile: profile, port: port,
 		certPEM: certPEM, configPath: configPath, caPath: caPath, restURL: rest.URL,
-		gwAddr: gwAddr, journalDir: journalDir, fixtureCmd: fixtureCmd, scenarioPath: scenarioPath,
+		gwAddr: gwAddr, gatewayStop: gatewayStop, gatewayStart: gatewayStart,
+		journalDir: journalDir, fixtureCmd: fixtureCmd, scenarioPath: scenarioPath,
 	}
 }
 
@@ -743,10 +746,10 @@ func seedFixtureRun(t *testing.T, dbName, deviceID, sessionID, bootID, grantID, 
 // waitForPendingApproval polls for the ask_each approval the device's action_prepare created.
 func waitForPendingApproval(t *testing.T, dbName, runID string, stderr *syncBuffer) (approvalID, operationID, paramsHash string, revision int64) {
 	t.Helper()
-	return waitForPendingApprovalKind(t, dbName, runID, "artifact.write", stderr)
+	return waitForPendingApprovalKind(t, dbName, runID, "", "artifact.write", stderr)
 }
 
-func waitForPendingApprovalKind(t *testing.T, dbName, runID, actionKind string, stderr *syncBuffer) (approvalID, operationID, paramsHash string, revision int64) {
+func waitForPendingApprovalKind(t *testing.T, dbName, runID, sessionID, actionKind string, stderr *syncBuffer) (approvalID, operationID, paramsHash string, revision int64) {
 	t.Helper()
 	conn := brokerDB(t, dbName)
 	deadline := time.Now().Add(60 * time.Second)
@@ -757,9 +760,11 @@ func waitForPendingApprovalKind(t *testing.T, dbName, runID, actionKind string, 
 			JOIN work.approval_operation ao ON ao.approval_id = a.id AND ao.org_id = a.org_id
 			JOIN work.operation o ON o.id = ao.operation_id AND o.org_id = ao.org_id
 			JOIN work.local_action la ON la.operation_id = o.id AND la.org_id = o.org_id
+			JOIN work.workspace_grant g ON g.id = la.grant_id AND g.org_id = la.org_id
 			WHERE a.org_id = $1 AND o.run_id = $2::uuid AND a.status = 'pending'
 			  AND la.action_kind = $3
-			ORDER BY a.created_at LIMIT 1`, testOrg, runID, actionKind).
+			  AND (NULLIF($4, '')::uuid IS NULL OR g.session_id = NULLIF($4, '')::uuid)
+			ORDER BY a.created_at DESC LIMIT 1`, testOrg, runID, actionKind, sessionID).
 			Scan(&approvalID, &operationID, &paramsHash, &revision)
 		if err == nil && approvalID != "" {
 			return
@@ -774,7 +779,7 @@ func waitForPendingApprovalKind(t *testing.T, dbName, runID, actionKind string, 
 func approveFixtureModelApproval(t *testing.T, dbName, sessionID, deviceID, runID string, stderr *syncBuffer) string {
 	t.Helper()
 	approvalID, operationID, paramsHash, revision := waitForPendingApprovalKind(
-		t, dbName, runID, "model.send_device_local", stderr)
+		t, dbName, runID, sessionID, "model.send_device_local", stderr)
 	decideFixtureApproval(t, dbName, sessionID, deviceID, runID, approvalID, operationID, paramsHash, revision)
 	return operationID
 }
@@ -1517,6 +1522,433 @@ func TestDeviceFixtureRunCrossSessionFinishIsAccepted(t *testing.T) {
 		t.Fatalf("operation rows after restart = %d model + %d artifact, want 2 + 1 (no re-execution)",
 			modelOperations, artifactOperations)
 	}
+}
+
+// TestDeviceFixtureRunCrossSessionRebindResumesFromCheckpoint proves the explicit cross-session
+// recovery path end to end: a real Broker records a checkpoint after a readonly tool turn, cleanly
+// acks its receipts, and waits for approval on the second model request with no unknown operation.
+// A fresh session in the same Broker process gets no inherited offer or lease. After the worker
+// parks the Run waiting/input and a same-root grant is re-authorized, the real Broker signs the
+// succession proof, the server mints revision 2, and one new sidecar continues through artifact.write
+// to an accepted finish.
+func TestDeviceFixtureRunCrossSessionRebindResumesFromCheckpoint(t *testing.T) {
+	bin := requireBrokerBin(t)
+	fixtureScript := filepath.Join(t.TempDir(), "list-then-resume.mjs")
+	if err := os.WriteFile(fixtureScript, []byte(`
+import http from 'node:http';
+import fs from 'node:fs';
+const port = Number(process.argv[2]);
+const scenarioPath = process.argv[3];
+let counter = 0;
+const send = (res, message) => {
+  if (res.destroyed) return;
+  const doc = {
+    id: 'fixture-' + counter, object: 'chat.completion',
+    choices: [{ index: 0, message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }],
+    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+  };
+  const bytes = Buffer.from(JSON.stringify(doc), 'utf8');
+  try {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': bytes.length, Connection: 'close' });
+    res.end(bytes);
+  } catch {}
+};
+http.createServer((req, res) => {
+  if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
+    res.writeHead(404, { Connection: 'close' }); res.end(); return;
+  }
+  req.resume();
+  req.on('end', () => {
+    counter += 1;
+    fs.writeFileSync(scenarioPath + '.requests', String(counter));
+    const scenario = JSON.parse(fs.readFileSync(scenarioPath, 'utf8'));
+    if (counter === 1) {
+      send(res, scenario[0]);
+      return;
+    }
+    const timer = setInterval(() => {
+      if (!fs.existsSync(scenarioPath + '.resume')) return;
+      clearInterval(timer);
+      send(res, scenario[Math.min(counter - 1, scenario.length - 1)]);
+    }, 100);
+  });
+}).listen(port, '127.0.0.1');
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	placeholder := []map[string]any{
+		{"role": "assistant", "content": ""},
+		{"role": "assistant", "content": ""},
+		{"role": "assistant", "content": ""},
+		{"role": "assistant", "content": "Artifact written."},
+	}
+	versionID := uuid.NewString()
+	f := startFixtureBrokerFull(t, bin, placeholder, versionID, fixtureScript)
+	writeArgs, err := json.Marshal(map[string]any{
+		"grant_id": f.grantID, "artifact_id": "a", "version_id": versionID, "format": "md",
+		"body_ref": f.inputRef, "content_hash": f.contentHash, "byte_count": f.byteCount,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listArgs, err := json.Marshal(map[string]any{
+		"grant_id": f.grantID, "relative_dir": "out", "limit": "10",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCall := map[string]any{"id": "call-write", "type": "function", "function": map[string]any{
+		"name": "artifact.write", "arguments": string(writeArgs),
+	}}
+	scenario := []map[string]any{
+		{"role": "assistant", "content": "", "tool_calls": []map[string]any{
+			{"id": "call-list", "type": "function", "function": map[string]any{
+				"name": "workspace.list", "arguments": string(listArgs),
+			}},
+		}},
+		{"role": "assistant", "content": "", "tool_calls": []map[string]any{writeCall}},
+		{"role": "assistant", "content": "Artifact written."},
+	}
+	scenarioRaw, err := json.Marshal(scenario)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.scenarioPath, scenarioRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	runID := seedFixtureRun(t, f.dbName, f.deviceID, f.sessionID, f.bootID, f.grantID, f.rootIdentityHash,
+		f.profile.ProfileID, f.profile.RuntimeDigest, f.profile.ToolManifestHash, strings.Repeat("2", 64))
+	adminExec(t, f.dbName, fmt.Sprintf(`
+		UPDATE work.capability_snapshot
+		SET tool_allowlist = ARRAY['workspace.list','workspace.read','workspace.search','artifact.write']
+		WHERE task_id = (SELECT task_id FROM work.run WHERE id='%s')`, runID))
+	approveFixtureModel(t, f.dbName, f.sessionID, f.deviceID, runID, f.stderr)
+	waitForFixtureCheckpoint(t, f.dbName, runID, 1)
+	approvalID, operationID, paramsHash, approvalRevision := waitForPendingApprovalKind(t, f.dbName, runID, f.sessionID, "workspace.list", f.stderr)
+	decideFixtureApproval(t, f.dbName, f.sessionID, f.deviceID, runID, approvalID, operationID, paramsHash, approvalRevision)
+	waitForCompletedReceipt(t, f.dbName, operationID)
+	waitForFixtureCheckpoint(t, f.dbName, runID, 2)
+	_, oldModelOperationID, _, _ := waitForPendingApprovalKind(t, f.dbName, runID, f.sessionID, "model.send_device_local", f.stderr)
+	waitForFixtureReceiptAck(t, f.stderr, 1)
+
+	conn := brokerDB(t, f.dbName)
+	oldPID := sidecarPid(t, f.stderr)
+	identity := brokerCall(t, f.pipe, map[string]any{"method": "getDeviceIdentity", "request_id": "rebind-id"})
+	identityData := identity["data"].(map[string]any)
+	jwkRaw, err := json.Marshal(identityData["public_key_jwk"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := devicesig.ParseJWK(jwkRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticketPath := strings.ReplaceAll(api.DeviceSessionTicketsPath, "{deviceId}", f.deviceID)
+	ticketBody := fmt.Sprintf(`{"client_request_id":"rebind-session-ticket","public_key_thumbprint":%q}`, pub.Thumbprint)
+	minted := decodeObject(t, deviceRequest(t, http.MethodPost, f.restURL+ticketPath, ticketBody))
+	brokerCall(t, f.pipe, map[string]any{
+		"method": "deliverDeviceSessionTicket", "request_id": "rebind-ticket",
+		"device_id": f.deviceID, "session_ticket_id": minted["session_ticket_id"], "ticket": minted["ticket"],
+	})
+	f.gatewayStop()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(f.stderr.String(), "sidecar killed") || strings.Contains(f.stderr.String(), "link disconnected") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	f.gatewayStart()
+	var session2, epoch2 string
+	sessionDeadline := time.Now().Add(40 * time.Second)
+	for time.Now().Before(sessionDeadline) {
+		err := conn.QueryRow(context.Background(), `
+			SELECT id::text, journal_epoch::text FROM work.device_session
+			WHERE org_id=$1 AND device_id=$2::uuid AND state='active'
+			  AND boot_id=$3 AND agent_instance_id=$4
+			ORDER BY created_at DESC LIMIT 1`, testOrg, f.deviceID, f.bootID, f.agentID).
+			Scan(&session2, &epoch2)
+		if err == nil && session2 != "" && session2 != f.sessionID {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if session2 == "" || session2 == f.sessionID {
+		rows, err := conn.Query(context.Background(), `
+			SELECT id::text, state, journal_epoch::text, created_at::text
+			FROM work.device_session
+			WHERE org_id=$1 AND device_id=$2::uuid
+			ORDER BY created_at`, testOrg, f.deviceID)
+		if err != nil {
+			t.Fatalf("rotated session = %s, want a new session; session diagnostics: %v; stderr:\n%s", session2, err, f.stderr.String())
+		}
+		defer rows.Close()
+		var diagnostics strings.Builder
+		for rows.Next() {
+			var id, state, epoch, createdAt string
+			if err := rows.Scan(&id, &state, &epoch, &createdAt); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(&diagnostics, "%s state=%s epoch=%s created=%s\n", id, state, epoch, createdAt)
+		}
+		t.Fatalf("rotated session = %s, want a new session; sessions:\n%sstderr:\n%s", session2, diagnostics.String(), f.stderr.String())
+	}
+	if epoch2 != f.journalEpoch {
+		t.Fatalf("rotated epoch = %s, want persisted epoch %s; stderr:\n%s", epoch2, f.journalEpoch, f.stderr.String())
+	}
+	waitForProcessDead(t, oldPID)
+	var inherited int
+	if err := conn.QueryRow(context.Background(), `
+		SELECT count(*) FROM work.device_run_binding
+		WHERE org_id=$1 AND run_id=$2::uuid AND session_id=$3::uuid`, testOrg, runID, session2).Scan(&inherited); err != nil {
+		t.Fatal(err)
+	}
+	if inherited != 0 {
+		t.Fatalf("new session inherited %d run bindings before explicit rebind", inherited)
+	}
+
+	newGrantID := uuid.NewString()
+	choose := brokerCall(t, f.pipe, map[string]any{
+		"method": "chooseWorkspace", "request_id": "rebind-choose", "selected_path": f.rootDir,
+	})
+	rootToken := choose["data"].(map[string]any)["confirmation_token"].(string)
+	confirmRoot := brokerCall(t, f.pipe, map[string]any{
+		"method": "confirmWorkspaceRoot", "request_id": "rebind-confirm-root",
+		"confirmation_token": rootToken, "grant_id": newGrantID,
+		"artifact_dir": []string{"out"}, "approved": true,
+	})
+	newRootHash := strings.TrimPrefix(confirmRoot["data"].(map[string]any)["root_identity_hash"].(string), "sha256:")
+	if newRootHash != f.rootIdentityHash {
+		t.Fatalf("rebind root identity = %s, want same root %s", newRootHash, f.rootIdentityHash)
+	}
+	adminExec(t, f.dbName, fmt.Sprintf(`
+		INSERT INTO work.workspace_grant
+		  (org_id,id,device_id,session_id,owner_subject_id,boot_id,root_identity_hash,
+		   allowed_tools,classification,matched_rule_index,grant_revision,expires_at,state,
+		   client_request_id,request_hash)
+		VALUES ('%s','%s','%s','%s','%s','%s','%s',
+		  ARRAY['workspace.list','workspace.read','workspace.search','artifact.write'],
+		  'local_only',0,1,now()+interval '1 hour','active','req-rebind-grant','%s')`,
+		testOrg, newGrantID, f.deviceID, session2, testSubject, f.bootID, newRootHash, strings.Repeat("8", 64)))
+	var authEpoch int64
+	if err := conn.QueryRow(context.Background(), `
+		SELECT auth_epoch FROM work.device_session WHERE org_id=$1 AND id=$2::uuid`, testOrg, session2).Scan(&authEpoch); err != nil {
+		t.Fatal(err)
+	}
+	succession := brokerCall(t, f.pipe, map[string]any{
+		"method": "rebindRunWorkspace", "request_id": "rebind-proof",
+		"run_id": runID, "old_grant_id": f.grantID, "new_grant_id": newGrantID,
+		"auth_epoch": strconv.FormatInt(authEpoch, 10),
+	})
+	if succession["result"] != "accepted" {
+		t.Fatalf("cross-session rebind proof refused: %#v; stderr:\n%s", succession, f.stderr.String())
+	}
+	rebindBody, err := json.Marshal(map[string]any{
+		"client_request_id": "cross-session-rebind",
+		"old_grant_id":      f.grantID, "new_grant_id": newGrantID,
+		"grant_succession_proof": succession["data"],
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The production worker parks the Run after the executor lease is lost. This fixture has no
+	// worker process, so make that control-plane transition explicit before exercising rebind.
+	adminExec(t, f.dbName, fmt.Sprintf(`
+		UPDATE work.run SET state='waiting', wait_reason='input', control_revision=control_revision+1
+		WHERE org_id='%s' AND id='%s'::uuid AND state IN ('active','waiting')`, testOrg, runID))
+	var runState string
+	var waitReason *string
+	if err := conn.QueryRow(context.Background(), `
+		SELECT state, wait_reason FROM work.run WHERE org_id=$1 AND id=$2::uuid`, testOrg, runID).
+		Scan(&runState, &waitReason); err != nil {
+		t.Fatal(err)
+	}
+	if runState != "waiting" || waitReason == nil || *waitReason != "input" {
+		t.Fatalf("run state before rebind = %s/%v, want waiting/input after executor loss", runState, waitReason)
+	}
+	rebindPath := strings.ReplaceAll(api.WorkspaceRebindsPath, "{runId}", runID)
+	rebindResponse := deviceRequest(t, http.MethodPost, f.restURL+rebindPath, string(rebindBody))
+	if rebindResponse.StatusCode != http.StatusAccepted {
+		proofRaw, marshalErr := json.Marshal(succession["data"])
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if _, err := conn.Exec(context.Background(), `SELECT set_config('app.org_id',$1,false), set_config('app.subject_id',$2,false)`, testOrg, testSubject); err != nil {
+			t.Fatal(err)
+		}
+		var direct []byte
+		directErr := conn.QueryRow(context.Background(), `
+			SELECT work.rebind_run_workspace($1,$2,'bearer',$3,$4::uuid,$5,$6::uuid,$7::uuid,$8::jsonb)`,
+			testOrg, testSubject, testClaims().SessionRevision, runID, "cross-session-rebind", f.grantID, newGrantID, proofRaw).Scan(&direct)
+		var consumed int
+		nonce := succession["data"].(map[string]any)["nonce"].(string)
+		_ = conn.QueryRow(context.Background(), `SELECT count(*) FROM work.consumed_possession_nonce WHERE org_id=$1 AND nonce=$2`, testOrg, nonce).Scan(&consumed)
+		t.Fatalf("cross-session rebind status = %d body=%s; direct sql error=%v consumed_nonce=%d proof=%#v", rebindResponse.StatusCode, readBody(rebindResponse), directErr, consumed, succession["data"])
+	}
+	rebound := decodeObject(t, rebindResponse)
+	if rebound["state"] != "active" || rebound["binding_revision"] != float64(2) ||
+		rebound["new_grant_id"] != newGrantID || rebound["old_grant_id"] != f.grantID {
+		t.Fatalf("cross-session rebind response = %#v", rebound)
+	}
+	if _, err := conn.Exec(context.Background(), `SELECT set_config('app.org_id',$1,false)`, testOrg); err != nil {
+		t.Fatal(err)
+	}
+	var pendingOffers []byte
+	if err := conn.QueryRow(context.Background(), `
+		SELECT work.list_pending_device_offers($1,$2::uuid,$3::uuid)`, testOrg, f.deviceID, session2).Scan(&pendingOffers); err != nil {
+		t.Fatal(err)
+	}
+	var offers []json.RawMessage
+	if err := json.Unmarshal(pendingOffers, &offers); err != nil {
+		t.Fatalf("decode cross-session resume offers: %v", err)
+	}
+	if len(offers) == 0 {
+		t.Fatalf("cross-session rebind created no pending resume offer")
+	}
+	waitForStderrCount(t, f.stderr, "sidecar spawned", 2)
+	var checkpointSeq int64
+	var checkpointHash, leaseSession string
+	if err := conn.QueryRow(context.Background(), `
+		SELECT b.expected_checkpoint_seq, b.expected_checkpoint_hash, l.session_id::text
+		FROM work.device_run_binding b
+		JOIN work.execution_lease l ON l.org_id=b.org_id AND l.run_id=b.run_id
+		  AND l.binding_revision=b.binding_revision AND l.purpose='execute'
+		WHERE b.org_id=$1 AND b.run_id=$2::uuid AND b.binding_revision=2`, testOrg, runID).
+		Scan(&checkpointSeq, &checkpointHash, &leaseSession); err != nil {
+		t.Fatal(err)
+	}
+	if checkpointSeq < 1 || checkpointHash == "" || leaseSession != session2 {
+		t.Fatalf("rebind checkpoint/lease = %d/%s/%s, want recorded checkpoint and session %s", checkpointSeq, checkpointHash, leaseSession, session2)
+	}
+	if err := os.WriteFile(f.scenarioPath+".resume", []byte("resume"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	approveFixtureModelApproval(t, f.dbName, session2, f.deviceID, runID, f.stderr)
+	waitForFixtureRequests(t, f.scenarioPath, 2)
+	approvalID, operationID, paramsHash, approvalRevision = waitForPendingApproval(t, f.dbName, runID, f.stderr)
+	decideFixtureApproval(t, f.dbName, session2, f.deviceID, runID, approvalID, operationID, paramsHash, approvalRevision)
+	receiptDeadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(receiptDeadline) {
+		var completed int
+		if err := conn.QueryRow(context.Background(), `
+			SELECT count(*) FROM work.device_receipt
+			WHERE org_id=$1 AND operation_id=$2::uuid AND state='completed'`, testOrg, operationID).Scan(&completed); err != nil {
+			t.Fatal(err)
+		}
+		if completed == 1 {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	var completed int
+	if err := conn.QueryRow(context.Background(), `
+		SELECT count(*) FROM work.device_receipt
+		WHERE org_id=$1 AND operation_id=$2::uuid AND state='completed'`, testOrg, operationID).Scan(&completed); err != nil {
+		t.Fatal(err)
+	}
+	if completed != 1 {
+		dumpRunDiagnostics(t, f.dbName, runID, f.stderr)
+		t.Fatalf("rebound artifact command never executed; sidecars=%d", strings.Count(f.stderr.String(), "sidecar spawned"))
+	}
+	approveFixtureModel(t, f.dbName, session2, f.deviceID, runID, f.stderr)
+	waitForFixtureRequests(t, f.scenarioPath, 3)
+	written, err := os.ReadFile(filepath.Join(f.rootDir, "out", versionID+".md"))
+	if err != nil {
+		t.Fatalf("resumed artifact was not written: %v; stderr:\n%s", err, f.stderr.String())
+	}
+	if string(written) != artifactText {
+		t.Fatalf("resumed artifact = %q, want %q", written, artifactText)
+	}
+	waitForRunFinishVerdict(t, f.dbName, runID, "accepted", "")
+	waitForRunTerminal(t, f.dbName, runID, "succeeded", "")
+	var oldModelState string
+	if err := conn.QueryRow(context.Background(), `
+		SELECT state FROM work.operation WHERE org_id=$1 AND id=$2::uuid`, testOrg, oldModelOperationID).
+		Scan(&oldModelState); err != nil {
+		t.Fatal(err)
+	}
+	if oldModelState != "canceled" {
+		t.Fatalf("old cross-session model operation state = %s, want canceled", oldModelState)
+	}
+	var resumedModels int
+	if err := conn.QueryRow(context.Background(), `
+		SELECT count(*) FROM work.operation
+		WHERE org_id=$1 AND run_id=$2::uuid AND logical_key='model:1#1' AND state='succeeded'`,
+		testOrg, runID).Scan(&resumedModels); err != nil {
+		t.Fatal(err)
+	}
+	if resumedModels != 1 {
+		t.Fatalf("resumed model:1#1 operations = %d, want 1", resumedModels)
+	}
+	var modelOperations, toolOperations, artifactOperations int
+	if err := conn.QueryRow(context.Background(), `
+		SELECT count(*) FILTER (WHERE kind='model'), count(*) FILTER (WHERE kind='tool'),
+		       count(*) FILTER (WHERE kind='artifact')
+		FROM work.operation WHERE org_id=$1 AND run_id=$2::uuid`, testOrg, runID).
+		Scan(&modelOperations, &toolOperations, &artifactOperations); err != nil {
+		t.Fatal(err)
+	}
+	if modelOperations != 4 || toolOperations > 1 || artifactOperations != 1 {
+		t.Fatalf("operations after cross-session resume = %d model + %d tool + %d artifact, want 4 model (including canceled pre-rebind attempt), at most 1 readonly tool, 1 artifact (no replay)",
+			modelOperations, toolOperations, artifactOperations)
+	}
+}
+
+func waitForFixtureCheckpoint(t *testing.T, dbName, runID string, minimum int64) {
+	t.Helper()
+	conn := brokerDB(t, dbName)
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		var seq int64
+		err := conn.QueryRow(context.Background(), `
+			SELECT checkpoint_seq FROM work.device_checkpoint
+			WHERE org_id=$1 AND run_id=$2::uuid AND state='recorded'
+			ORDER BY checkpoint_seq DESC LIMIT 1`, testOrg, runID).Scan(&seq)
+		if err == nil && seq >= minimum {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("run %s never recorded checkpoint %d", runID, minimum)
+}
+
+func waitForFixtureRequests(t *testing.T, scenarioPath string, minimum int) {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		raw, err := os.ReadFile(scenarioPath + ".requests")
+		if err == nil {
+			count, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err == nil && count >= minimum {
+				return
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("fixture model never reached request %d", minimum)
+}
+
+func waitForFixtureReceiptAck(t *testing.T, stderr *syncBuffer, minimum int) {
+	t.Helper()
+	const marker = "receipt_ack acked "
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, line := range strings.Split(stderr.String(), "\n") {
+			idx := strings.Index(line, marker)
+			if idx < 0 {
+				continue
+			}
+			var acked, conflicts int
+			if _, err := fmt.Sscanf(line[idx+len(marker):], "%d conflicts %d", &acked, &conflicts); err == nil &&
+				acked >= minimum && conflicts == 0 {
+				return
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("fixture never cleanly acked %d receipts; stderr:\n%s", minimum, stderr.String())
 }
 
 // TestDeviceFixtureRunReceivesDegradedResolutionAfterRestart is the EV120 real-device delivery

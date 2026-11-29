@@ -142,8 +142,18 @@ function assertLoop(result, expected, turns) {
   assert.deepEqual(result.received.map((f) => f.type === 'tool_call' ? f.body.tool_name : f.type), expected);
   const models = result.received.filter((f) => f.type === 'model_request');
   assert.equal(models.length, turns, 'exact model request count (no retry)');
-  assert.deepEqual(models.map((f) => f.body.logical_key), Array.from({ length: turns }, (_, n) => `model:${n}`));
-  assert.equal(result.received.at(-1).body.turn_count, String(turns));
+  assert.deepEqual(models.map((f) => f.body.logical_key), Array.from({ length: models.length }, (_, n) => `model:${n}`));
+  assert.equal(result.received.at(-1).body.turn_count, String(models.length));
+}
+
+function assertResumeLoop(result, expected, firstTurn) {
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.signal, null);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(result.received.map((f) => f.type === 'tool_call' ? f.body.tool_name : f.type), expected);
+  const models = result.received.filter((f) => f.type === 'model_request');
+  assert.deepEqual(models.map((f) => f.body.logical_key), Array.from({ length: models.length }, (_, n) => `model:${firstTurn + n}`));
+  assert.equal(result.received.at(-1).body.turn_count, String(firstTurn + models.length));
 }
 
 const finalMessages = (result) => result.received.at(-1).body.transcript_final.messages;
@@ -239,6 +249,46 @@ for (const [name, bootstrap] of [
     assert.deepEqual(JSON.parse(request.messages.at(-1).content), [{ type: 'text', text: 'begin' }]);
   });
 }
+
+test('resume restores the sealed transcript and counters without replaying the initial prompt', pipeTest, async () => {
+  const prior = [
+    { role: 'system', content: 'prior system' },
+    { role: 'user', content: [{ type: 'text', text: 'prior input' }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'prior answer' }] },
+    { role: 'toolResult', toolCallId: 'tc-old', toolName: 'workspace.list', content: [{ type: 'text', text: 'prior entries' }], details: {}, isError: false },
+  ];
+  const result = await runOnce({
+    bootstrap: {
+      sealed_input_b64: Buffer.from('INITIAL_INPUT_MUST_NOT_REPLAY', 'utf8').toString('base64url'),
+      resume: { messages: prior, turn: '1', call: '1', checkpoint_seq: '4' },
+    },
+    model: () => modelReply('resumed'),
+  });
+  assertResumeLoop(result, ['model_request', 'loop_end'], 1);
+  assert.equal(result.received[0].body.logical_key, 'model:1');
+  assert.equal(result.received[0].body.request.binding.checkpoint_seq, '4');
+  const projected = result.received[0].body.request.messages;
+  assert.deepEqual(projected.slice(0, -1), prior.map((message) => ({
+    role: message.role,
+    content: typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
+  })));
+  assert.equal(projected.at(-1).role, 'system');
+  assert.equal(projected.at(-1).content, '');
+});
+
+test('resume fails closed when its last message is an unfinished assistant turn', pipeTest, async () => {
+  const result = await runOnce({
+    bootstrap: {
+      resume: {
+        messages: [{ role: 'assistant', content: [{ type: 'text', text: 'unfinished' }] }],
+        turn: '1', call: '0', checkpoint_seq: '1',
+      },
+    },
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /invalid_resume/);
+  assert.deepEqual(result.received, []);
+});
 
 test('loop_end transcript shape is closed and validated', () => {
   assert.doesNotThrow(() => validateBody('loop_end', {

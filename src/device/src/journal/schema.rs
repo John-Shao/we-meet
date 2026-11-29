@@ -75,6 +75,11 @@ pub fn apply(conn: &Connection) -> rusqlite::Result<()> {
         "model_result_outbox",
         &[("rejected", "INTEGER NOT NULL DEFAULT 0")],
     )?;
+    ensure_columns(
+        conn,
+        "device_meta",
+        &[("auth_epoch", "INTEGER NOT NULL DEFAULT 0")],
+    )?;
     Ok(())
 }
 
@@ -101,6 +106,7 @@ CREATE TABLE IF NOT EXISTS device_meta (
     acked_release    TEXT,
     schema_version   INTEGER NOT NULL,
     runtime_version  TEXT,
+    auth_epoch       INTEGER NOT NULL DEFAULT 0,
     wrapped_dek      BLOB NOT NULL
 );
 

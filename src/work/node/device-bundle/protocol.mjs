@@ -23,7 +23,7 @@ const CLOSED_KEYS = Object.freeze({
   run_bootstrap: [
     'run_id', 'binding_revision', 'start_nonce', 'profile_id', 'compat_profile_version',
     'tool_manifest_hash', 'runtime_digest', 'model_route', 'sealed_input_b64',
-    'max_turns', 'max_tokens', 'max_bytes', 'deadline', 'probe',
+    'max_turns', 'max_tokens', 'max_bytes', 'deadline', 'probe', 'resume',
   ],
   capability_refresh: ['credential', 'generation'],
   model_request: ['request', 'logical_key'],
@@ -38,8 +38,9 @@ const CLOSED_KEYS = Object.freeze({
   loop_end: ['transcript_final', 'turn_count'],
 });
 
-const OPTIONAL_KEYS = Object.freeze({ run_bootstrap: ['probe'] });
+const OPTIONAL_KEYS = Object.freeze({ run_bootstrap: ['probe', 'resume'] });
 const PROBE_KEYS = Object.freeze(['binding_id', 'probe_id', 'preview_hash', 'template_hash']);
+const RESUME_KEYS = Object.freeze(['messages', 'turn', 'call', 'checkpoint_seq']);
 
 export class ProtocolError extends Error {
   constructor(code) {
@@ -75,6 +76,19 @@ export function validateBody(type, body) {
         || Object.keys(probe).some((key) => !PROBE_KEYS.includes(key))
         || PROBE_KEYS.some((key) => typeof probe[key] !== 'string')) {
         throw new ProtocolError('invalid_probe');
+      }
+    }
+    if (body.resume !== undefined && body.resume !== null) {
+      const resume = body.resume;
+      if (!isRecord(resume)
+        || RESUME_KEYS.some((key) => !Object.hasOwn(resume, key))
+        || Object.keys(resume).some((key) => !RESUME_KEYS.includes(key))
+        || !Array.isArray(resume.messages)
+        || !resume.messages.every((message) => isRecord(message) && typeof message.role === 'string')
+        || typeof resume.turn !== 'string' || !/^(0|[1-9][0-9]*)$/.test(resume.turn)
+        || typeof resume.call !== 'string' || !/^(0|[1-9][0-9]*)$/.test(resume.call)
+        || typeof resume.checkpoint_seq !== 'string' || !/^(0|[1-9][0-9]*)$/.test(resume.checkpoint_seq)) {
+        throw new ProtocolError('invalid_resume');
       }
     }
   }

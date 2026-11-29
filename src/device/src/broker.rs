@@ -782,6 +782,7 @@ async fn rebind_reply(
         .send(NodeRequest::GrantRootIdentity {
             old_grant_id: text("old_grant_id").to_string(),
             new_grant_id: text("new_grant_id").to_string(),
+            auth_epoch: auth_epoch.parse::<u64>().unwrap_or_default(),
             reply: tx,
         })
         .await

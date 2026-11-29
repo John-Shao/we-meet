@@ -4,7 +4,7 @@ set -uo pipefail
 
 PF_FAILURES=0
 EXPECTED_LEDGER_TIP="${EXPECTED_LEDGER_TIP:-62}"
-EXPECTED_MIGRATION_TAIL="${EXPECTED_MIGRATION_TAIL:-97}"
+EXPECTED_MIGRATION_TAIL="${EXPECTED_MIGRATION_TAIL:-98}"
 REQUIRE_DRAINED="${REQUIRE_DRAINED:-0}"
 WORK_RELEASE_ROOT="${WORK_RELEASE_ROOT:-/root}"
 WORK_INSTALL_BIN_DIR="${WORK_INSTALL_BIN_DIR:-/usr/local/bin}"
@@ -99,7 +99,8 @@ for n in 0062_run_history_handback \
          0073_governance_cursor_seat_write_permission \
          0081_local_task_submission \
          0085_execution_profile_binding \
-         0097_active_execution_profile; do
+         0097_active_execution_profile \
+         0098_resume_checkpoint_progress; do
   c=$(grep -a -c "$n" "$WORK_INSTALL_BIN_DIR/work-migrate" 2>/dev/null || true)
   echo "embed ${n} count=${c:-0}"
 done

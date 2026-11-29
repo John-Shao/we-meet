@@ -298,6 +298,47 @@ func (a *actionFixture) runTaint(t *testing.T) string {
 		` AND la.action_kind IN ('workspace.read', 'workspace.search', 'artifact.write')`)
 }
 
+func TestR0bResumeBaselineAllowsNewerCheckpointHead(t *testing.T) {
+	a := newActionFixture(t, "org_r0b_resume_progress")
+	worker := a.workerConn(t)
+	mustExec(t, a.admin, "UPDATE work.execution_lease SET state='revoked', revision=revision+1 WHERE org_id = "+
+		quoteLiteral(a.org)+" AND id = "+quoteLiteral(a.leaseID))
+	mustExec(t, a.admin, "UPDATE work.run SET state='waiting', wait_reason='input' WHERE org_id = "+
+		quoteLiteral(a.org)+" AND id = "+quoteLiteral(a.runID))
+	a.offer(t, worker, 2, "req-resume-progress-offer")
+	callJSON(t, worker, `SELECT work.acknowledge_run_ready($1,$2::uuid,2,$3,$4::jsonb,$5::uuid,$6::uuid)`,
+		a.org, a.runID, "req-resume-progress-ready",
+		`{"binding_hash":"`+strings.Repeat("a", 64)+`","ready_or_reason":"ready","device_signature":"`+strings.Repeat("d", 86)+`"}`,
+		a.deviceID, a.sessionID)
+	lease := callJSON(t, worker,
+		`SELECT work.acquire_device_lease($1,$2::uuid,$3::uuid,$4::uuid,2,'execute',$5::uuid,30)`,
+		a.org, a.runID, a.deviceID, a.sessionID, a.nonce)
+	a.leaseID, _ = lease["lease_id"].(string)
+	if a.leaseID == "" || lease["run_start"] == nil {
+		t.Fatalf("resume lease start = %v", lease)
+	}
+	baseline := a.checkpointSeq
+	next := baseline + 1
+	nextHash := bareDocHash(t, "resume-progress-checkpoint")
+	recorded := callJSON(t, worker,
+		`SELECT work.record_device_checkpoint($1,$2::uuid,2,$3,$4,$5::jsonb,$6::uuid,$7::uuid)`,
+		a.org, a.runID, a.fence, "req-resume-progress-cp",
+		checkpointBody(int(next), nextHash, 0), a.deviceID, a.sessionID)
+	if recorded["state"] != "recorded" {
+		t.Fatalf("recorded resumed checkpoint = %v", recorded)
+	}
+	a.checkpointSeq = next
+	a.checkpointHash = nextHash
+	prepared := a.prepare(t, worker, "tool:resume-progress", a.grantClass)
+	if prepared["replayed"] != false || prepared["checkpoint_seq"] != float64(next) {
+		t.Fatalf("prepare after resume progress = %v", prepared)
+	}
+	if got := a.scalar(t, "SELECT expected_checkpoint_seq::text FROM work.device_run_binding WHERE org_id = "+
+		quoteLiteral(a.org)+" AND run_id = "+quoteLiteral(a.runID)+" AND binding_revision = 2"); got != fmt.Sprintf("%d", baseline) {
+		t.Fatalf("resume baseline moved to %s, want immutable %d", got, baseline)
+	}
+}
+
 // authorizeAction moves a prepared Operation to authorized the way a decided approval
 // does, including resuming the Run: decide_local_approval calls resume_run when the Run is
 // waiting on approval (0042:2436-2437), and the command claim only dispatches actions of an

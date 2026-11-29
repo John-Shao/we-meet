@@ -223,7 +223,7 @@ async function connectAndBootstrap(pipeName) {
 // Build the local_model_request v1 canonical doc (§5.1) from the transcript context + bootstrap route.
 // The Broker canonicalizes (JCS) and hashes it; Node never names an endpoint. logical_key is assigned
 // by the Broker's turn counter — Node supplies a placeholder the Broker overrides (DD:147).
-function buildModelRequest(context, bootstrap, turnNo) {
+function buildModelRequest(context, bootstrap, turnNo, checkpointSeq = '0') {
   const probe = bootstrap.probe ?? null;
   const messages = probe === null ? (context.messages ?? []).map((m) => ({
     role: m.role,
@@ -235,7 +235,7 @@ function buildModelRequest(context, bootstrap, turnNo) {
       org: bootstrap.run_id,
       run: bootstrap.run_id,
       logical_key: `model:${turnNo}`,
-      checkpoint_seq: '0',
+      checkpoint_seq: checkpointSeq,
     },
     route: {
       provider: bootstrap.model_route.provider,
@@ -385,6 +385,11 @@ async function main() {
     throw new ProtocolError('invalid_max_bytes');
   }
   const maxRequestBytes = Number(bootstrap.max_bytes);
+  const resume = bootstrap.resume ?? null;
+  if (resume !== null && (resume.messages.length === 0 || resume.messages.at(-1)?.role === 'assistant')) {
+    link.socket.destroy();
+    throw new ProtocolError('invalid_resume');
+  }
   // A probe always makes exactly one model turn, regardless of the ordinary Run turn budget.
   const maxTurns = probe === null ? BigInt(bootstrap.max_turns) : 1n;
   let initialText = 'begin';
@@ -397,7 +402,14 @@ async function main() {
     }
     initialText = new TextDecoder('utf-8', { fatal: true }).decode(inputBytes);
   }
-  const counters = { turn: 0n, call: 0 };
+  const counters = resume === null
+    ? { turn: 0n, call: 0 }
+    : { turn: BigInt(resume.turn), call: Number(resume.call) };
+  let checkpointSeq = resume === null ? '0' : String(resume.checkpoint_seq ?? 0);
+  if (!Number.isSafeInteger(counters.call) || counters.call < 0) {
+    link.socket.destroy();
+    throw new ProtocolError('invalid_resume');
+  }
   const tools = probe === null ? makeTools(link, counters) : [];
 
   // StreamFn: one model turn via the Broker pipe. Never throws; failures encode stopReason='error'.
@@ -408,7 +420,7 @@ async function main() {
       let reply;
       try {
         const context = { messages: agent.state.messages.slice() };
-        const request = buildModelRequest(context, bootstrap, turnNo);
+        const request = buildModelRequest(context, bootstrap, turnNo, checkpointSeq);
         if (Buffer.byteLength(JSON.stringify(request), 'utf8') > maxRequestBytes) {
           const message = assistantMessage({ stopReason: 'error', errorMessage: 'request_bytes_exceeded' });
           stream.push({ type: 'start', partial: { ...message } });
@@ -475,7 +487,7 @@ async function main() {
     initialState: {
       model: DEVICE_LOCAL_MODEL,
       tools,
-      messages: [],
+      messages: resume === null ? [] : resume.messages,
       thinkingLevel: 'off',
     },
     streamFn,
@@ -499,7 +511,11 @@ async function main() {
   });
   try {
     if (maxTurns > 0n) {
-      await agent.prompt(probe === null ? [{ role: 'user', content: [{ type: 'text', text: initialText }] }] : []);
+      if (resume === null) {
+        await agent.prompt(probe === null ? [{ role: 'user', content: [{ type: 'text', text: initialText }] }] : []);
+      } else {
+        await agent.continue();
+      }
       await agent.waitForIdle();
     }
   } finally {

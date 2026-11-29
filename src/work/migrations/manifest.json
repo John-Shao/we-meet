@@ -1077,6 +1077,17 @@
       "catalog_checksum": "sha256:fb02dcd9c0163f539884e61ad183a49c5b4257fc9b75172d41664b0dbc798433",
       "transactional": true,
       "executable": true
+    },
+    {
+      "version": 98,
+      "name": "0098_resume_checkpoint_progress",
+      "kind": "increment",
+      "file": "increments/0098_resume_checkpoint_progress.sql",
+      "checksum": "sha256:54ecc868aefd081311277f36bf1c8fd842cf5b78bf4450b4fc18eb321203f938",
+      "catalog": "catalogs/0098_resume_checkpoint_progress.json",
+      "catalog_checksum": "sha256:17c23d485df0664062d1391fe95a2ac53e4918ea1c835e6ee1ba574089e70ce3",
+      "transactional": true,
+      "executable": true
     }
   ]
 }
