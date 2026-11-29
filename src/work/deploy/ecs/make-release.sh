@@ -121,9 +121,8 @@ fi
 
 echo "building binaries in $GO_CONTAINER ($GO_WORKDIR)"
 docker exec -w "$GO_WORKDIR" "$GO_CONTAINER" sh -c "mkdir -p /tmp/work-release && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /tmp/work-release/ ./cmd/..."
-# 打包哪些二进制，从树里推，不手抄。手抄那份名单停在 11 个，而 cmd/ 下有 13 个：
-# work-e2e-seed 因此从来不在包里（#54 的根因——演练前置依赖它，主机上只有 Oct 30 那份手工件，
-# 发布链连它的名字都不认），work-replay 同理。以后加第 14 个，这里自动跟上。
+# 打包哪些二进制，从树里推，不手抄。历史上手抄名单漏过 work-e2e-seed 与 work-replay（#54），
+# 从此新增命令也由 cmd/ 自动纳入，不再依赖维护者记得更新第二份清单。
 mapfile -t PACK_BINS < <(ls "$ROOT/cmd")
 if (( ${#PACK_BINS[@]} < 12 )); then
   echo "FATAL: derived only ${#PACK_BINS[@]} entries from $ROOT/cmd - the list is unreadable, refusing to ship a short package" >&2

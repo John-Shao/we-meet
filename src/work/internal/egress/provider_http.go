@@ -146,9 +146,10 @@ type chatResponse struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *struct {
-		PromptTokens        *int64 `json:"prompt_tokens"`
-		CompletionTokens    *int64 `json:"completion_tokens"`
-		PromptTokensDetails *struct {
+		PromptTokens         *int64 `json:"prompt_tokens"`
+		CompletionTokens     *int64 `json:"completion_tokens"`
+		PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
+		PromptTokensDetails  *struct {
 			CachedTokens *int64 `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
@@ -326,26 +327,41 @@ func decodeChatResponse(body []byte) (ProviderResponse, error) {
 	}, nil
 }
 
-// chatUsage maps the openai-compatible usage object. A missing field anywhere
-// yields unavailable with nil counts: partial provider usage must not be
-// completed with zeros. Per-provider normalisation (for example DeepSeek's
-// prompt_cache_hit_tokens) is pending H02 protocol evidence and is not guessed
-// here.
+// chatUsage maps OpenAI-compatible usage and DeepSeek's top-level cache-hit count.
+// Missing or conflicting cache evidence yields unavailable rather than a guessed zero.
 func chatUsage(usage *struct {
-	PromptTokens        *int64 `json:"prompt_tokens"`
-	CompletionTokens    *int64 `json:"completion_tokens"`
-	PromptTokensDetails *struct {
+	PromptTokens         *int64 `json:"prompt_tokens"`
+	CompletionTokens     *int64 `json:"completion_tokens"`
+	PromptCacheHitTokens *int64 `json:"prompt_cache_hit_tokens"`
+	PromptTokensDetails  *struct {
 		CachedTokens *int64 `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
 }) runtime.Usage {
-	if usage == nil || usage.PromptTokens == nil || usage.CompletionTokens == nil ||
-		usage.PromptTokensDetails == nil || usage.PromptTokensDetails.CachedTokens == nil {
+	if usage == nil || usage.PromptTokens == nil || usage.CompletionTokens == nil {
 		return runtime.Usage{Source: runtime.UsageUnavailable}
+	}
+	var cached *int64
+	if usage.PromptTokensDetails != nil {
+		cached = usage.PromptTokensDetails.CachedTokens
+	}
+	if cached != nil && usage.PromptCacheHitTokens != nil && *cached != *usage.PromptCacheHitTokens {
+		return runtime.Usage{Source: runtime.UsageUnavailable}
+	}
+	if cached == nil {
+		cached = usage.PromptCacheHitTokens
+	}
+	if cached == nil {
+		return runtime.Usage{Source: runtime.UsageUnavailable}
+	}
+	for _, count := range []*int64{usage.PromptTokens, usage.CompletionTokens, cached} {
+		if *count < 0 || *count > canonical.MaxSafeInteger {
+			return runtime.Usage{Source: runtime.UsageUnavailable}
+		}
 	}
 	return runtime.Usage{
 		Source:            runtime.UsageProvider,
 		InputTokens:       canonical.Int64(*usage.PromptTokens),
 		OutputTokens:      canonical.Int64(*usage.CompletionTokens),
-		CachedInputTokens: canonical.Int64(*usage.PromptTokensDetails.CachedTokens),
+		CachedInputTokens: canonical.Int64(*cached),
 	}
 }

@@ -500,6 +500,7 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
    - 孤儿关闭（workflow Failed、DB 仍开放）：旧 runbook §5.16——先 -scan 取证 → pg_dump 备份 → 事务内 finish_run（先 ROLLBACK 验证）→ 补审计 → 复扫。
    - 死信：`work.requeue_outbox_dead_letter` / `work.skip_outbox_dead_letter`（work_ops，带理由）；重放安全性按试点 runbook §6；禁止直接 UPDATE/批量清空。
    - provider 凭据轮换/吊销 **[生产写]**：`work-provider-setup status -org <org>` → `rotate … -dry-run` → 去掉 -dry-run 执行 → status＋真实任务回归；Key 只走 `-secret-file`（0600 临时文件，用后删除），不进 argv/env/history；revoke 同样先 dry-run。详见旧 runbook §5.15。
+   - 供应商 E2E **[仅隔离预发]**：`work-e2e-provider` 的 fixture/real、receipt-loss 对账、凭据文件与证据口径见 [provider-e2e.md](ops/provider-e2e.md)；真实模式会消耗配额，不用于生产。
 5. `WorkAuditExportTokenFailureBurst` 属安全信号（一次性凭证疑似泄露），按秘密泄露处理，不当性能问题。
 
 ### 7.4 C16 日志扫描

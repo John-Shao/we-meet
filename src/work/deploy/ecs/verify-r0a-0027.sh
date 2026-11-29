@@ -763,12 +763,12 @@ fi
 grep -rl work-reconcile /etc/systemd/system 2>/dev/null | sed 's/^/  referenced by: /'
 
 echo
-echo "== drill binaries (#54) =="
-# These two used to live only as hand-placed files: the release never carried work-e2e-seed, so a
+echo "== operator binaries (#54) =="
+# These operator tools used to live only as hand-placed files: the release never carried work-e2e-seed, so a
 # drill prerequisite had no source commit, no checksum and no install path. Reported, not asserted -
 # MISSING means the host has not run a rollout that installs them yet, which is a deployment state,
 # not a defect in the package.
-for b in work-e2e-seed work-replay; do
+for b in work-e2e-seed work-e2e-provider work-replay; do
   if [[ -x /usr/local/bin/$b ]]; then
     printf '  %s installed sha16=%s\n' "$b" "$(sha256sum /usr/local/bin/$b | cut -c1-16)"
   else

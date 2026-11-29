@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/we-meet/work/internal/canonical"
 	"github.com/we-meet/work/internal/egress"
 )
 
@@ -155,6 +156,118 @@ func TestCredentialFailureIsUnknownWithoutSending(t *testing.T) {
 	if gate.attachCount() != 0 || store.putCount() != 0 {
 		t.Fatalf("attach=%d stored=%d, want 0/0", gate.attachCount(), store.putCount())
 	}
+}
+
+func TestHTTPProviderNormalizesDeepSeekCachedTokens(t *testing.T) {
+	cases := []struct {
+		name       string
+		usage      map[string]any
+		wantSource canonical.UsageSource
+		wantCached *int64
+	}{
+		{
+			name: "top_level_cache_hit",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": 30, "prompt_cache_hit_tokens": 40,
+			},
+			wantSource: canonical.UsageProvider,
+			wantCached: int64Pointer(40),
+		},
+		{
+			name: "matching_cache_evidence",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": 30, "prompt_cache_hit_tokens": 40,
+				"prompt_tokens_details": map[string]any{"cached_tokens": 40},
+			},
+			wantSource: canonical.UsageProvider,
+			wantCached: int64Pointer(40),
+		},
+		{
+			name: "conflicting_cache_evidence",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": 30, "prompt_cache_hit_tokens": 40,
+				"prompt_tokens_details": map[string]any{"cached_tokens": 10},
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+		{
+			name: "missing_cache_evidence",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": 30,
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+		{
+			name: "negative_prompt_tokens",
+			usage: map[string]any{
+				"prompt_tokens": -1, "completion_tokens": 30, "prompt_cache_hit_tokens": 0,
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+		{
+			name: "negative_completion_tokens",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": -1, "prompt_cache_hit_tokens": 0,
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+		{
+			name: "negative_cached_tokens",
+			usage: map[string]any{
+				"prompt_tokens": 120, "completion_tokens": 30, "prompt_cache_hit_tokens": -1,
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+		{
+			name: "unsafe_prompt_tokens",
+			usage: map[string]any{
+				"prompt_tokens": canonical.MaxSafeInteger + 1, "completion_tokens": 30,
+				"prompt_cache_hit_tokens": 0,
+			},
+			wantSource: canonical.UsageUnavailable,
+		},
+	}
+	for _, testCase := range cases {
+		testCase := testCase
+		t.Run(testCase.name, func(t *testing.T) {
+			provider := newProvider(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(completionWithUsage("answer", testCase.usage))
+			})
+			exchange := newExchange(newGate(), provider.provider, newMemoryStore())
+			result, err := exchange.Execute(context.Background(), newRequest(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Usage.Source != testCase.wantSource {
+				t.Fatalf("usage source = %s, want %s", result.Usage.Source, testCase.wantSource)
+			}
+			if testCase.wantCached == nil {
+				if result.Usage.InputTokens != nil || result.Usage.OutputTokens != nil || result.Usage.CachedInputTokens != nil {
+					t.Fatalf("unavailable usage carried counts: %+v", result.Usage)
+				}
+			} else if result.Usage.CachedInputTokens == nil || *result.Usage.CachedInputTokens != *testCase.wantCached {
+				t.Fatalf("cached tokens = %v, want %d", result.Usage.CachedInputTokens, *testCase.wantCached)
+			}
+		})
+	}
+}
+
+func int64Pointer(value int64) *int64 { return &value }
+
+func completionWithUsage(answer string, usage map[string]any) []byte {
+	body, err := json.Marshal(map[string]any{
+		"id": testProviderID,
+		"choices": []any{map[string]any{
+			"message":       map[string]any{"role": "assistant", "content": answer},
+			"finish_reason": "stop",
+		}},
+		"usage": usage,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return body
 }
 
 func TestUnparseableProviderBodyIsUnknown(t *testing.T) {

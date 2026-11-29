@@ -30,6 +30,7 @@ const BINARIES = [
   'work-content-proxy',
   'work-directory-sync',
   'work-e2e-seed',
+  'work-e2e-provider',
   'work-egress',
   'work-export',
   'work-gateway',
@@ -170,7 +171,7 @@ test('ledger preflight passes the 62-to-98 starting state and tolerates a CRLF h
   const pkg = f.run(PACKAGE)
   assert.equal(pkg.status, 0, pkg.stderr)
   assert.match(pkg.stdout, /MIGRATION_TAIL=98/)
-  assert.match(pkg.stdout, /declared_binaries=17/)
+  assert.match(pkg.stdout, new RegExp(`declared_binaries=${BINARIES.length}`))
   assert.match(pkg.stdout, /work-content-backup\.py host_sha256=[a-f0-9]{64} package_sha256=[a-f0-9]{64}/)
   assert.match(pkg.stdout, /PF RESULT=PASS/)
 })

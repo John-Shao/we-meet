@@ -432,6 +432,7 @@ test('the release chain accounts for every binary in cmd once, by name', () => {
   assert.match(releaseText, />\s*"\$OUT\/BINARIES"/, 'make-release 必须把清单写进包里，rollout 才有可核对的声明');
   assert.match(rolloutText, /\$RELEASE\/BINARIES/, 'rollout 必须按包里的声明核文件，而不是按自己抄的名字');
   assert.match(verifyText, /work-e2e-seed/, 'verify 不报演练二进制，"装了没有"就又只剩口述');
+  assert.match(verifyText, /work-e2e-provider/, 'verify 不报供应商 E2E 驱动，operator-only 工具仍会变成无出处手工件');
 
   // 安装侧：rollout 里每一个 `for bin in …; do` 都算一条覆盖路径（常驻服务一条、演练工具一条）。
   // 按循环体形状去匹配会漏掉演练那条（它的下一行是 if 守卫），所以只看循环头。
@@ -445,6 +446,7 @@ test('the release chain accounts for every binary in cmd once, by name', () => {
   const unaccounted = cmdNames.filter((n) => n !== 'work-migrate' && !installed.includes(n));
   assert.deepEqual(unaccounted, [], `cmd/ 里有二进制没有安装路径（进不了现网）：${unaccounted.join(', ')}`);
   assert.ok(installed.includes('work-e2e-seed'), '演练前置 work-e2e-seed 必须有自己的安装路径（#54 的那份手工件就是这么来的）');
+  assert.ok(installed.includes('work-e2e-provider'), '供应商 E2E 驱动必须随 rollout 安装，不能依赖主机手工放置');
 
   // 半径由脚本自己数并打印：文档里的"装 N 个二进制"活该过期（#54 之后 10→13，而那串数字当时正被
   // 拿去请授权）。这条断言要的是"计数与报数"这两个动作都还在，不是要它等于某个值。

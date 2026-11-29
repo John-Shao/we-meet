@@ -497,12 +497,12 @@ echo "== 5. binaries =="
 for bin in work-api work-relay work-worker work-authz work-content-proxy work-egress work-directory-sync work-reconcile work-export work-provider-setup work-gateway work-cancel work-governance-events work-operator-entitlement; do
   install_binary "$bin"
 done
-# Drill-side binaries. They are installed only because the package now declares them: the host copy
+# Operator-side binaries. They are installed only because the package now declares them: the host copy
 # of work-e2e-seed was hand-placed on 2026-10-30 and no release ever carried it (#54), which is how
 # a drill prerequisite ended up with no source commit and no checksum. Replacing that file is a
 # production write, so it happens here, under a rollout, and the sha goes into the log - not
 # silently at build time. Nothing in this step runs them.
-for bin in work-e2e-seed work-replay; do
+for bin in work-e2e-seed work-e2e-provider work-replay; do
   if [[ -f "$RELEASE/$bin" ]]; then
     install_binary "$bin"
   else
