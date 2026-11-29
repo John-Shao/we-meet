@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,6 +48,8 @@ type Relay struct {
 	dispatcher Dispatcher
 	config     Config
 	logger     *log.Logger
+	metrics    *relayMetrics
+	now        func() time.Time
 }
 
 type Event struct {
@@ -57,6 +60,7 @@ type Event struct {
 	EventID       string
 	Payload       []byte
 	Attempts      int
+	CreatedAt     time.Time
 }
 
 type payload struct {
@@ -95,7 +99,12 @@ func New(pool *pgxpool.Pool, store content.Store, dispatcher Dispatcher, config 
 	return &Relay{
 		pool: pool, content: store, dispatcher: dispatcher,
 		config: config, logger: logger,
+		metrics: newRelayMetrics(), now: time.Now,
 	}, nil
+}
+
+func (r *Relay) MetricsHandler() http.Handler {
+	return r.metrics.handler()
 }
 
 func (r *Relay) Run(ctx context.Context) error {
@@ -140,7 +149,7 @@ func (r *Relay) claim(ctx context.Context) ([]Event, error) {
 	events := []Event{}
 	err := workdb.WithRelayContext(ctx, r.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, org_id, aggregate_type, aggregate_id, event_id, payload, attempts
+			SELECT id, org_id, aggregate_type, aggregate_id, event_id, payload, attempts, created_at
 			FROM work.claim_outbox($1, $2, $3)`,
 			r.config.RelayID, r.config.BatchSize, r.config.LeaseSeconds,
 		)
@@ -151,7 +160,7 @@ func (r *Relay) claim(ctx context.Context) ([]Event, error) {
 		for rows.Next() {
 			var event Event
 			if err := rows.Scan(&event.ID, &event.OrgID, &event.AggregateType,
-				&event.AggregateID, &event.EventID, &event.Payload, &event.Attempts); err != nil {
+				&event.AggregateID, &event.EventID, &event.Payload, &event.Attempts, &event.CreatedAt); err != nil {
 				return err
 			}
 			event.Payload = append([]byte(nil), event.Payload...)
@@ -253,11 +262,17 @@ func (r *Relay) runState(ctx context.Context, orgID, runID string) (string, stri
 }
 
 func (r *Relay) ack(ctx context.Context, event Event) error {
-	return workdb.WithRelayContext(ctx, r.pool, func(tx pgx.Tx) error {
+	if err := workdb.WithRelayContext(ctx, r.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT work.mark_outbox_delivered($1, $2)`,
 			event.EventID, r.config.RelayID)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	if !event.CreatedAt.IsZero() {
+		r.metrics.observe(event.OrgID, eventKind(event), r.now().Sub(event.CreatedAt))
+	}
+	return nil
 }
 
 func (r *Relay) fail(ctx context.Context, event Event, code string, retryable bool) error {

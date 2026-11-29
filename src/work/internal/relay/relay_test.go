@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -76,6 +78,40 @@ func TestRelayStartsWorkflowAndAcknowledgesTaskEvent(t *testing.T) {
 	}
 	if n, _ := service.Once(context.Background()); n != 0 {
 		t.Fatalf("second pass claimed %d events", n)
+	}
+}
+
+func TestRelayRecordsOutboxLagAfterSuccessfulAck(t *testing.T) {
+	pool, dbName := newRelayDB(t)
+	seedRun(t, dbName)
+	const eventID = "aaaaaaaa-1111-4111-8111-333333333333"
+	insertOutbox(t, dbName, eventID, relayOrg, "run", relayRun,
+		`{"kind":"start_workflow","run_id":"`+relayRun+`","workflow_id":"run:`+relayRun+`"}`)
+	ctx := context.Background()
+	admin, err := testpg.Open(ctx, testpg.AdminURLFor(dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	if _, err := admin.Exec(ctx, `UPDATE work.outbox SET created_at = now() - interval '2 minutes' WHERE event_id = $1`, eventID); err != nil {
+		t.Fatal(err)
+	}
+	service := newRelay(t, pool, &fakeDispatcher{}, &fakeStore{})
+	if _, err := service.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertDelivered(t, dbName, eventID)
+
+	response := httptest.NewRecorder()
+	service.MetricsHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := response.Body.String()
+	for _, want := range []string{
+		`work_outbox_lag_seconds_count{org_id="org_relay",queue="start_workflow"} 1`,
+		`work_outbox_lag_seconds_bucket{le="300",org_id="org_relay",queue="start_workflow"} 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics missing %s:\n%s", want, body)
+		}
 	}
 }
 

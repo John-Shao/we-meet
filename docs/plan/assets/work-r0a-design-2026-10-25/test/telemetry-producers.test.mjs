@@ -5,8 +5,8 @@
 // either emitted by code under src/ or listed below as knowingly unproduced.
 //
 // The API emits request count/duration and SSE delivery/resync series; egress emits
-// provider request counts. The remaining names stay written out so removing one is
-// an edit someone has to make on purpose.
+// provider request counts; relay emits outbox delivery lag. The remaining names stay
+// written out so removing one is an edit someone has to make on purpose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -23,7 +23,6 @@ const UNPRODUCED = [
   'work_status_visible_seconds_bucket',
   'work_first_screen_seconds_bucket',
   'work_model_ttft_seconds_bucket',
-  'work_outbox_lag_seconds_bucket',
   'work_unknown_operation_age_minutes_bucket',
   'work_quota_reconciliation_diff_tokens',
   'work_quota_unsettled_reservations',

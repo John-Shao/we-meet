@@ -470,6 +470,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-29 provider 指标仓库侧补齐**：`work-egress` 在真实上游 HTTP transport 返回后记录 `work_provider_requests_total`，标签仅为 `org_id/provider/model/status_class/http_status`；凭据解析失败或尚未发出 HTTP 的调用不计入，网络无响应记为 `http_status="none"`、`status_class="unknown"`。新增可选 `WORK_EGRESS_METRICS_ADDR`，只允许 `127.0.0.1`/`::1`，模板示例为 `127.0.0.1:19095`；本批未改生产 env/unit、未增加 scrape target、未重启服务。`telemetry-producers.test.mjs` 的未生产列表因此减一项，但 TTFT 仍无生产者：当前 provider 是单次非流式响应，不能把响应头或整包到达时间冒充首 token 时间。真实 paging、30 天窗与 12 项 SLO 结论不变。
 
+> **2026-11-29 outbox lag 指标仓库侧补齐**：`work-relay` 在 `mark_outbox_delivered` 成功后记录 `work_outbox_lag_seconds`，lag 为 outbox `created_at` 到成功 ACK 的秒数，`queue` 仅取 `task_event/start_workflow/cancel_signal/content_shred`，未知值收敛为 `unknown`。新增可选 `WORK_RELAY_METRICS_ADDR`，只允许 `127.0.0.1`/`::1`，模板示例为 `127.0.0.1:19096`；未改生产 env/unit、未增加 scrape target、未重启服务。失败/退避/死信不记为成功投递 lag，TTFT 与真实 paging 结论不变。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

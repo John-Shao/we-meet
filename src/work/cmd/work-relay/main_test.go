@@ -34,3 +34,16 @@ func TestDefaultRelayIDHonorsOverride(t *testing.T) {
 		}
 	}
 }
+
+func TestRelayMetricsAddrMustBeLoopback(t *testing.T) {
+	for _, address := range []string{"127.0.0.1:19096", "[::1]:19096"} {
+		if !loopbackListenAddr(address) {
+			t.Fatalf("expected loopback address %q", address)
+		}
+	}
+	for _, address := range []string{"localhost:19096", "0.0.0.0:19096", "192.0.2.1:19096", "19096", ":19096"} {
+		if loopbackListenAddr(address) {
+			t.Fatalf("unexpected loopback address %q", address)
+		}
+	}
+}

@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -73,11 +77,53 @@ func run(ctx context.Context) error {
 	shutdownCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("work relay started relay_id=%s", relayID)
-	err = service.Run(shutdownCtx)
-	if errors.Is(err, context.Canceled) {
+	metricsAddr := strings.TrimSpace(os.Getenv("WORK_RELAY_METRICS_ADDR"))
+	if metricsAddr == "" {
+		err = service.Run(shutdownCtx)
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
+	}
+	if !loopbackListenAddr(metricsAddr) {
+		return fmt.Errorf("WORK_RELAY_METRICS_ADDR must be a loopback address")
+	}
+	metricsServer := &http.Server{
+		Addr:              metricsAddr,
+		Handler:           service.MetricsHandler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
+	errCh := make(chan error, 2)
+	go func() { errCh <- service.Run(shutdownCtx) }()
+	go func() { errCh <- metricsServer.ListenAndServe() }()
+	err = <-errCh
+	shutdownMetrics(metricsServer)
+	if errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
+}
+
+func loopbackListenAddr(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(host) {
+	case "127.0.0.1", "::1":
+		return true
+	default:
+		return false
+	}
+}
+
+func shutdownMetrics(server *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		_ = server.Close()
+	}
 }
 
 func requiredEnv(name string) string {
