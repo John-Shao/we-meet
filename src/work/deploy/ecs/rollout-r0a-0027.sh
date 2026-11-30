@@ -739,11 +739,16 @@ echo "== 9. restart API, relay and export worker, start worker =="
 # work-export is stopped in step 3, and restart brings it back either way.
 run systemctl restart work-api work-relay work-export
 if [[ -f /etc/work/work-worker.env ]]; then
+  run cp -p /etc/work/work-worker.env "/etc/work/work-worker.env.bak-$STAMP"
+fi
+if [[ "$ENABLE_ADVANCE" -eq 1 && -f /etc/work/work-relay.env ]]; then
+  run cp -p /etc/work/work-relay.env "/etc/work/work-relay.env.bak-$STAMP"
+fi
+if [[ -f /etc/work/work-worker.env ]]; then
   if grep -qE '^WORK_MODEL_|^WORK_RUNTIME_MODE=(openai_compatible|stub|fake)' /etc/work/work-worker.env; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
       echo "DRY-RUN: normalize /etc/work/work-worker.env to WORK_RUNTIME_MODE=reference and drop WORK_MODEL_*"
     else
-      cp -p /etc/work/work-worker.env "/etc/work/work-worker.env.bak-$STAMP"
       sed -i 's|^WORK_RUNTIME_MODE=.*|WORK_RUNTIME_MODE=reference|' /etc/work/work-worker.env
       sed -i '/^WORK_MODEL_/d' /etc/work/work-worker.env
       chown root:work-control /etc/work/work-worker.env
@@ -794,4 +799,4 @@ journalctl -u work-authz -u work-content-proxy -u work-egress -n 20 --no-pager |
 
 echo
 echo "next: configure provider (work-provider-setup), then run the real-provider E2E."
-echo "rollback: restore $DUMP and reinstall /usr/local/bin/*.bak-$STAMP"
+echo "rollback: restore $DUMP, reinstall /usr/local/bin/*.bak-$STAMP, restore /etc/work/work-worker.env.bak-$STAMP and /etc/work/work-relay.env.bak-$STAMP when present, then restart the services"
