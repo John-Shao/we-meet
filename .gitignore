@@ -110,6 +110,11 @@ docs/research/(deprecated)kira-voice-assistant.md
 src/helm/env.d/aliyun-prod/values.work.yaml
 src/helm/env.d/aliyun-prod/values.work.yaml.tmp
 
+# Temporal TLS material is generated out-of-band. Only extension templates are committed.
+deploy/aliyun/temporal/certs/*
+!deploy/aliyun/temporal/certs/*.cnf
+deploy/aliyun/temporal/temporal-tls-certs.yaml
+
 # Host-local synthetic Work acceptance receipts.
 /.work-acceptance/
 /src/desktop/.agent-runtime/

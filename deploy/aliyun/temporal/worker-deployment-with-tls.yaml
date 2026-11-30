@@ -73,6 +73,7 @@ spec:
                 - -c
                 - "import sys; sys.exit(0)"
       volumes:
+        # Provisioned out-of-band; never commit the Secret or private keys.
         - name: tls-certs
           secret:
             secretName: temporal-tls-certs

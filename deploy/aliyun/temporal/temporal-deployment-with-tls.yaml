@@ -86,6 +86,7 @@ spec:
             tcpSocket:
               port: 7233
       volumes:
+        # Provisioned out-of-band; never commit the Secret or private keys.
         - name: tls-certs
           secret:
             secretName: temporal-tls-certs
