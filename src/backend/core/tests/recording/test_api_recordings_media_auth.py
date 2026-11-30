@@ -2,7 +2,7 @@
 Test media-auth authorization API endpoint in docs core app.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from io import BytesIO
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.django_db
 
 def assert_current_amz_date(response):
     signed_at = datetime.strptime(response["X-Amz-Date"], "%Y%m%dT%H%M%SZ").replace(
-        tzinfo=timezone.utc
+        tzinfo=UTC
     )
     assert abs((timezone.now() - signed_at).total_seconds()) < 5
 
