@@ -93,6 +93,11 @@ func (l *Local) Put(ctx context.Context, orgID string, plaintext []byte) (Ref, e
 	ciphertext := gcm.Seal(nil, nonce, plaintext, []byte(orgID))
 	payload := append(nonce, ciphertext...)
 
+	lock, err := lockSnapshot(l.directory, false)
+	if err != nil {
+		return Ref{}, fmt.Errorf("lock content snapshot: %w", err)
+	}
+	defer lock.unlock()
 	directory := filepath.Join(l.directory, orgHash(orgID))
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return Ref{}, fmt.Errorf("create content org directory: %w", err)
@@ -153,6 +158,11 @@ func (l *Local) Delete(ctx context.Context, orgID, contentRef string) error {
 	if err != nil {
 		return err
 	}
+	lock, err := lockSnapshot(l.directory, false)
+	if err != nil {
+		return fmt.Errorf("lock content snapshot: %w", err)
+	}
+	defer lock.unlock()
 	path := filepath.Join(l.directory, orgHash(orgID), id+".enc")
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("delete content object: %w", err)

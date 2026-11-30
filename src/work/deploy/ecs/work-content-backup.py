@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Encrypt and upload the local Work Content Store to the private OSS bucket."""
 import datetime as dt
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,13 @@ def main():
         work = Path(directory)
         plain = work / "content.tar.gz"
         encrypted = work / "content.tar.gz.age"
-        run(["tar", "--exclude=*.tmp", "-C", str(CONTENT_DIR.parent), "-czf", str(plain), CONTENT_DIR.name])
+        directory_fd = os.open(CONTENT_DIR, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            fcntl.flock(directory_fd, fcntl.LOCK_EX)
+            run(["tar", "--exclude=*.tmp", "-C", str(CONTENT_DIR.parent), "-czf", str(plain), CONTENT_DIR.name])
+        finally:
+            fcntl.flock(directory_fd, fcntl.LOCK_UN)
+            os.close(directory_fd)
         run(["age", "-R", str(CONFIG_DIR / "recipient.txt"), "-o", str(encrypted), str(plain)])
         key = PREFIX + started.strftime("%Y/%m/%d/%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex[:12] + ".tar.gz.age"
         digest = backup.upload_verified(client, storage["bucket"], key, encrypted)

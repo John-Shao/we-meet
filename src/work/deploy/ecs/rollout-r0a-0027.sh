@@ -671,9 +671,9 @@ run install -m 0700 -o root -g root "$RELEASE/work-db-restore-drill.py" /opt/mee
 # 卡片 W 重开（主签 2026-11-22，W1＝甲）：正文备份三件回植 deploy/ecs，安装出处补在这几行。
 # 2026-11-13 那笔删除把"仓库有出处"这一格也一起删掉了——主机的 work-content-backup 每 6 小时照旧在跑，
 # 而它是主机上一份没有 diff 可评审的手工件；改一行、删一个远端对象，都不会在评审里出现。这里把它
-# 变回"包里带、装前留 .bak、装后逐名报读数"。三件字节等于 9bb50f94c~1 的 blob，哈希由
-# release-payload-closure 门钉住；主机那份是 CRLF 版（2840 字节，73 行行尾多一个 CR），所以覆盖
-# 会把行尾换成 LF——语义相同，但主机侧比对要剥 CR 再算，否则钉会自己红。
+# 变回"包里带、装前留 .bak、装后逐名报读数"。三件按历史 blob 回植；当前 .py 增加目录 flock
+# 一致性快照，哈希由 release-payload-closure 门钉住；主机历史那份是 CRLF 版，覆盖后行尾会换成
+# LF，因此装前比对必须剥 CR。
 # 逐名写、不用 for 循环：门按字面名核对"unit 调用的东西 rollout 装不装"（:436-438 同一条理由）。
 for path in /etc/systemd/system/work-content-backup.service /etc/systemd/system/work-content-backup.timer \
   /opt/meet-db-backup/work-content-backup.py; do

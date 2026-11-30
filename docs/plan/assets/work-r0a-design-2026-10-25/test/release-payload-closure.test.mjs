@@ -101,17 +101,17 @@ test('every unit, env template and host script in deploy/ecs reaches the package
 // 里有一支会往对象存储写包并按 RETENTION_DAYS=30 删远端旧对象，一次改动的评审面应该是 diff，而 diff
 // 的前提是"仓库里那份就是被执行的那份"。历史上它们被删掉之后再回植，最容易出的错是"回植成另一个样子"，
 // 所以钉的是 9bb50f94c~1 那三个 blob 的 sha256，逐字节相等才算回植。
-// 行尾口径（同一批现读出来的）：仓库 blob 是 LF（.py 2767 字节／73 行、CR 计数 0），主机手工那份是
-// 2840 字节——差值恰为 73，即每行多一个 CR。所以比对主机侧必须先剥 CR：`tr -d '\r' < file | sha256sum`。
+// 行尾口径（同一批现读出来的）：当前仓库 blob 是 LF（.py 3044 字节／80 行、CR 计数 0），主机历史手工那份是
+// 2840 字节／73 行、每行多一个 CR。所以比对主机侧必须先剥 CR：`tr -d '\r' < file | sha256sum`。
 // 这三枚钉只覆盖仓库侧；主机那一份是否一致要靠现场只读取数（verify 现在把剥 CR 后的 sha16 一起报出来），
 // 没有读数就没有"一致"这句话。
 const CONTENT_BACKUP_BYTES = [
-  ['work-content-backup.py', '393aae65d1ab82b18a75394c112081ba591cf7a9dc8d39ee37484702494fa31c', 2767],
+  ['work-content-backup.py', 'ec378c2a8f2a544f7983a5bc1ad1344291537f1e2588ccabf5900bde7442d510', 3044],
   ['work-content-backup.service', '10917b2f0e17e3cb71aef29066351b520068a5b3e98b4dfd427abb49e7d6c759', 412],
   ['work-content-backup.timer', '575417c6927a808dfd637dbc7844c4b5361c015e462ec448eb913ac788323083', 230],
 ];
 
-test('the re-opened content-backup trio is byte-identical to the deleted blobs', () => {
+test('the re-opened content-backup trio matches its approved repository bytes', () => {
   for (const [name, sha, bytes] of CONTENT_BACKUP_BYTES) {
     const path = join(ECS, name);
     assert.ok(existsSync(path), `${name} is missing from deploy/ecs - 卡片 W 重开（W1＝甲）把它回植到这里`);
