@@ -765,6 +765,22 @@ func (a *Activities) commitHead(
 	ctx context.Context, orgID, runID, executionID string,
 	expected *runtimeHead, stateRef canonical.Reference, runtimeVersion string,
 ) (int64, error) {
+	var revision int64
+	err := workdb.WithWorkerOrgContext(ctx, a.Pool, orgID, func(tx pgx.Tx) error {
+		var err error
+		revision, err = a.commitHeadTx(ctx, tx, orgID, runID, executionID, expected, stateRef, runtimeVersion)
+		return err
+	})
+	if err != nil {
+		return 0, classifyCommitHeadError(err)
+	}
+	return revision, nil
+}
+
+func (a *Activities) commitHeadTx(
+	ctx context.Context, tx pgx.Tx, orgID, runID, executionID string,
+	expected *runtimeHead, stateRef canonical.Reference, runtimeVersion string,
+) (int64, error) {
 	var expectedRevision, expectedRef, expectedHash any
 	if expected != nil {
 		expectedRevision = expected.Revision
@@ -772,21 +788,20 @@ func (a *Activities) commitHead(
 		expectedHash = expected.Hash
 	}
 	var revision int64
-	err := workdb.WithWorkerOrgContext(ctx, a.Pool, orgID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT work.commit_runtime_checkpoint(
-				$1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			orgID, runID, executionID, expectedRevision, expectedRef, expectedHash,
-			stateRef.RefID, stateRef.Hash, runtimeVersion,
-		).Scan(&revision)
-	})
-	if err != nil {
-		if recoverablePersistence(err) || errors.Is(err, context.Canceled) {
-			return 0, &recoveryReadError{code: "advance_execution_command_failed", cause: err}
-		}
-		return 0, executionCommandError(err)
+	err := tx.QueryRow(ctx, `
+		SELECT work.commit_runtime_checkpoint(
+			$1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		orgID, runID, executionID, expectedRevision, expectedRef, expectedHash,
+		stateRef.RefID, stateRef.Hash, runtimeVersion,
+	).Scan(&revision)
+	return revision, err
+}
+
+func classifyCommitHeadError(err error) error {
+	if recoverablePersistence(err) || errors.Is(err, context.Canceled) {
+		return &recoveryReadError{code: "advance_execution_command_failed", cause: err}
 	}
-	return revision, nil
+	return executionCommandError(err)
 }
 
 func (a *Activities) putCanonicalState(
@@ -906,8 +921,8 @@ func (a *Activities) loadCanonicalState(
 }
 
 // FinishAdvance confirms the operation from the trusted receipt, publishes the
-// answer as the Run artifact, and CAS-commits revision 1 built by Go. The
-// child's checkpoint_candidate is never used as a head.
+// answer as the Run artifact, and CAS-commits revision 1 built by Go in one database
+// transaction. The child's checkpoint_candidate is never used as a head.
 func (a *Activities) FinishAdvance(
 	ctx context.Context, input AdvanceFinishInput,
 ) (AdvanceFinishOutput, error) {
@@ -1007,12 +1022,6 @@ func (a *Activities) FinishAdvance(
 	if err != nil {
 		return finishFailure(err, "finish_content_unavailable")
 	}
-	artifactID, versionNo, err := a.publishAdvanceArtifact(ctx, prepared, execution,
-		answerLocator.ContentRef, answerRef, facts.ReceiptHash, answerBody)
-	if err != nil {
-		return finishFailure(err, "advance_artifact_publish_failed")
-	}
-
 	current, err := a.readAdvanceHead(ctx, prepared.OrgID, prepared.RunID)
 	if err != nil {
 		return finishFailure(err, "finish_head_unavailable")
@@ -1025,6 +1034,11 @@ func (a *Activities) FinishAdvance(
 		}
 		if !advanceStateMatches(state, current.Revision, head, facts, *verified.Content) {
 			return AdvanceFinishOutput{Status: AdvanceStatusFailed, ErrCode: "finish_head_conflict"}, nil
+		}
+		artifactID, versionNo, err := a.publishAdvanceArtifact(ctx, prepared, execution,
+			answerLocator.ContentRef, answerRef, facts.ReceiptHash, answerBody)
+		if err != nil {
+			return finishFailure(err, "advance_artifact_publish_failed")
 		}
 		return AdvanceFinishOutput{
 			Status: AdvanceStatusSucceeded, ArtifactID: artifactID, VersionNo: versionNo,
@@ -1068,13 +1082,24 @@ func (a *Activities) FinishAdvance(
 	if err != nil {
 		return finishFailure(err, "finish_head_write_failed")
 	}
-	revision, err := a.commitHead(ctx, prepared.OrgID, prepared.RunID, execution.ExecutionID,
-		&current, nextRef, prepared.RuntimeVersion)
+	artifactID, versionNo, revision, err := a.publishAndCommitHead(ctx, prepared, execution,
+		&current, nextRef, answerLocator.ContentRef, answerRef, facts.ReceiptHash, answerBody)
 	if err != nil {
-		// A replay may have committed the same successor before this call.
+		var artifactErr *advanceArtifactPublishError
+		if errors.As(err, &artifactErr) {
+			return finishFailure(artifactErr.cause, "advance_artifact_publish_failed")
+		}
+		// A replay may have committed the same successor before this call. The
+		// failed transaction rolled its artifact back, so repair it only after the
+		// already-advanced head has been validated.
 		latest, readErr := a.readAdvanceHead(ctx, prepared.OrgID, prepared.RunID)
 		if readErr == nil && latest.Revision == head.Revision+1 &&
 			latest.Hash == nextRef.Hash && latest.Ref == nextRef.RefID {
+			artifactID, versionNo, publishErr := a.publishAdvanceArtifact(ctx, prepared, execution,
+				answerLocator.ContentRef, answerRef, facts.ReceiptHash, answerBody)
+			if publishErr != nil {
+				return finishFailure(publishErr, "advance_artifact_publish_failed")
+			}
 			return AdvanceFinishOutput{
 				Status: AdvanceStatusSucceeded, ArtifactID: artifactID, VersionNo: versionNo,
 				HeadRef: latest.Ref, HeadHash: latest.Hash, HeadRevision: latest.Revision,
@@ -1090,8 +1115,8 @@ func (a *Activities) FinishAdvance(
 		// original error in place.
 		if isLeaseElapsedError(err) &&
 			a.reclaimFinishedExecution(ctx, prepared.OrgID, execution.ExecutionID) == nil {
-			if revision, err = a.commitHead(ctx, prepared.OrgID, prepared.RunID,
-				execution.ExecutionID, &current, nextRef, prepared.RuntimeVersion); err == nil {
+			if artifactID, versionNo, revision, err = a.publishAndCommitHead(ctx, prepared, execution,
+				&current, nextRef, answerLocator.ContentRef, answerRef, facts.ReceiptHash, answerBody); err == nil {
 				return AdvanceFinishOutput{
 					Status: AdvanceStatusSucceeded, ArtifactID: artifactID, VersionNo: versionNo,
 					HeadRef: nextRef.RefID, HeadHash: nextRef.Hash, HeadRevision: revision,
@@ -1176,10 +1201,7 @@ func (a *Activities) loadAnswer(
 	return ref, current, body, nil
 }
 
-func (a *Activities) publishAdvanceArtifact(
-	ctx context.Context, prepared AdvancePrepared, execution AdvanceExecution,
-	answerContentRef string, answerRef canonical.Reference, receiptHash string, answerBody []byte,
-) (string, int, error) {
+func advanceArtifactProvenance(prepared AdvancePrepared, execution AdvanceExecution, receiptHash string) ([]byte, error) {
 	provenance, err := json.Marshal(map[string]any{
 		"runtime_version": prepared.RuntimeVersion,
 		"execution":       "advance",
@@ -1190,25 +1212,92 @@ func (a *Activities) publishAdvanceArtifact(
 		"receipt_hash":    receiptHash,
 	})
 	if err != nil {
-		return "", 0, fmt.Errorf("advance_artifact_provenance_invalid")
+		return nil, fmt.Errorf("advance_artifact_provenance_invalid")
+	}
+	return provenance, nil
+}
+
+func (a *Activities) publishAdvanceArtifactTx(
+	ctx context.Context, tx pgx.Tx, prepared AdvancePrepared,
+	answerContentRef string, answerRef canonical.Reference, provenance []byte, answerBody []byte,
+) (string, int, error) {
+	var artifactID string
+	var versionNo int
+	err := tx.QueryRow(ctx, `
+		SELECT artifact_id::text, version_no FROM work.publish_artifact(
+			$1, $2, $3, 'result', $4, $5, $6, $7, $8::jsonb)`,
+		prepared.OrgID, prepared.TaskID, prepared.RunID,
+		answerContentRef, answerRef.Hash, int64(len(answerBody)),
+		advanceMediaType, string(provenance),
+	).Scan(&artifactID, &versionNo)
+	return artifactID, versionNo, err
+}
+
+func (a *Activities) publishAdvanceArtifact(
+	ctx context.Context, prepared AdvancePrepared, execution AdvanceExecution,
+	answerContentRef string, answerRef canonical.Reference, receiptHash string, answerBody []byte,
+) (string, int, error) {
+	provenance, err := advanceArtifactProvenance(prepared, execution, receiptHash)
+	if err != nil {
+		return "", 0, err
 	}
 	var artifactID string
 	var versionNo int
 	if err := workdb.WithWorkerOrgContext(ctx, a.Pool, prepared.OrgID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT artifact_id::text, version_no FROM work.publish_artifact(
-				$1, $2, $3, 'result', $4, $5, $6, $7, $8::jsonb)`,
-			prepared.OrgID, prepared.TaskID, prepared.RunID,
-			answerContentRef, answerRef.Hash, int64(len(answerBody)),
-			advanceMediaType, string(provenance),
-		).Scan(&artifactID, &versionNo)
+		var err error
+		artifactID, versionNo, err = a.publishAdvanceArtifactTx(ctx, tx, prepared,
+			answerContentRef, answerRef, provenance, answerBody)
+		return err
 	}); err != nil {
-		if recoverablePersistence(err) || errors.Is(err, context.Canceled) {
-			return "", 0, &recoveryReadError{code: "advance_artifact_publish_failed", cause: err}
-		}
-		return "", 0, activityFailure(err, "advance_artifact_publish_failed")
+		return "", 0, classifyArtifactPublishError(err)
 	}
 	return artifactID, versionNo, nil
+}
+
+func (a *Activities) publishAndCommitHead(
+	ctx context.Context, prepared AdvancePrepared, execution AdvanceExecution, expected *runtimeHead,
+	stateRef canonical.Reference, answerContentRef string, answerRef canonical.Reference,
+	receiptHash string, answerBody []byte,
+) (string, int, int64, error) {
+	provenance, err := advanceArtifactProvenance(prepared, execution, receiptHash)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	var artifactID string
+	var versionNo int
+	var revision int64
+	artifactFailed := false
+	err = workdb.WithWorkerOrgContext(ctx, a.Pool, prepared.OrgID, func(tx pgx.Tx) error {
+		var err error
+		artifactID, versionNo, err = a.publishAdvanceArtifactTx(ctx, tx, prepared,
+			answerContentRef, answerRef, provenance, answerBody)
+		if err != nil {
+			artifactFailed = true
+			return err
+		}
+		revision, err = a.commitHeadTx(ctx, tx, prepared.OrgID, prepared.RunID,
+			execution.ExecutionID, expected, stateRef, prepared.RuntimeVersion)
+		return err
+	})
+	if err != nil {
+		if artifactFailed {
+			return "", 0, 0, classifyArtifactPublishError(err)
+		}
+		return "", 0, 0, classifyCommitHeadError(err)
+	}
+	return artifactID, versionNo, revision, nil
+}
+
+type advanceArtifactPublishError struct{ cause error }
+
+func (e *advanceArtifactPublishError) Error() string { return e.cause.Error() }
+func (e *advanceArtifactPublishError) Unwrap() error { return e.cause }
+
+func classifyArtifactPublishError(err error) error {
+	if recoverablePersistence(err) || errors.Is(err, context.Canceled) {
+		return &recoveryReadError{code: "advance_artifact_publish_failed", cause: err}
+	}
+	return &advanceArtifactPublishError{cause: errors.New("advance_artifact_publish_failed")}
 }
 
 func advanceStateMatches(
