@@ -89,6 +89,8 @@ class ObservabilityConfigTests(unittest.TestCase):
         self.assertEqual(provider["providers"][0]["options"]["path"], "/etc/work-observability/grafana/dashboards")
         dashboard = json.loads((ROOT / "grafana-dashboards/work-overview.json").read_text())
         self.assertEqual(dashboard["uid"], "work-r0a-overview")
+        self.assertIn("Model TTFT P95", [panel["title"] for panel in dashboard["panels"]])
+        self.assertIn("Provider error rate", [panel["title"] for panel in dashboard["panels"]])
         for panel in dashboard["panels"]:
             self.assertEqual(panel["datasource"]["uid"], "work-prometheus")
             for target in panel["targets"]:

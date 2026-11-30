@@ -101,12 +101,42 @@
       ]
     },
     {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Model TTFT P95",
+      "datasource": { "type": "prometheus", "uid": "work-prometheus" },
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "work-prometheus" },
+          "expr": "work:slo_model_ttft:p95_5m",
+          "legendFormat": "{{org_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Provider error rate",
+      "datasource": { "type": "prometheus", "uid": "work-prometheus" },
+      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "work-prometheus" },
+          "expr": "work:track_provider_error:ratio_1h",
+          "legendFormat": "{{org_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 7,
       "type": "stat",
       "title": "C17 demo alert probe (not SLO evidence)",
       "description": "Controlled local demo state used only to prove Prometheus -> Alertmanager -> webhook delivery.",
       "datasource": { "type": "prometheus", "uid": "work-prometheus" },
-      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 6 },
+      "gridPos": { "x": 0, "y": 32, "w": 24, "h": 6 },
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "work-prometheus" },
