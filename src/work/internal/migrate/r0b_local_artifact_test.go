@@ -1995,8 +1995,9 @@ func TestR0bRebindConsumesItsNonceOnceAndRollsItBackOnRefusal(t *testing.T) {
 	// The same request with the correct root now lands, which proves the refusal above was
 	// the identity check and not the nonce.
 	nonce := "nonce-b4-rebind-2"
+	firstProof := proof(l.grantID, second, nonce, strings.Repeat("8", 64))
 	first := callJSON(t, api, rebindSQL, l.org, l.subject, l.runID, "req-b4-rebind-2", l.grantID, second,
-		proof(l.grantID, second, nonce, strings.Repeat("8", 64)))
+		firstProof)
 	if first["binding_revision"] != float64(2) || first["replayed"] != false {
 		t.Fatalf("rebind = %#v", first)
 	}
@@ -2014,7 +2015,7 @@ func TestR0bRebindConsumesItsNonceOnceAndRollsItBackOnRefusal(t *testing.T) {
 	// The ordinary retry returns the original answer and never reaches the consumption, which
 	// is why the spend sits after the audit-receipt replay branch.
 	replay := callJSON(t, api, rebindSQL, l.org, l.subject, l.runID, "req-b4-rebind-2", l.grantID, second,
-		proof(l.grantID, second, nonce, strings.Repeat("8", 64)))
+		firstProof)
 	if replay["replayed"] != true || replay["binding_revision"] != float64(2) {
 		t.Fatalf("rebind replay = %#v", replay)
 	}

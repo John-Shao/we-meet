@@ -119,6 +119,7 @@ class ObservabilityConfigTests(unittest.TestCase):
     def test_release_packager_carries_the_whole_observability_tree(self):
         script = (ROOT / "make-release.sh").read_text()
         self.assertIn('cp -a "$SOURCE/." "$OUT/"', script)
+        self.assertIn('cp "$ROOT/docs/plan/assets/work-r0a-ops-2026-10-25/telemetry-contract.json" "$OUT/c17-telemetry-contract.json"', script)
         self.assertIn('sha256sum -c "$archive.sha256"', script)
         self.assertIn('gh release download', script)
         self.assertIn('OBSERVABILITY_ASSET_CACHE', script)
@@ -136,7 +137,7 @@ class ObservabilityConfigTests(unittest.TestCase):
             "install.sh", "verify.sh", "exercise-demo.sh", "rollback.sh", "versions.env",
             "test/prometheus-e2e.py",
             "c17-observation-probe.sh", "apply-observation-window.sh",
-            "rollback-observation-window.sh", "verify-observation-window.sh",
+            "rollback-observation-window.sh", "verify-observation-window.sh", "c17-evidence.py",
             "systemd/work-c17-observation-probe.service", "systemd/work-c17-observation-probe.timer",
             "third-party-licenses/prometheus-LICENSE", "third-party-licenses/prometheus-NOTICE",
             "third-party-licenses/alertmanager-LICENSE", "third-party-licenses/alertmanager-NOTICE",

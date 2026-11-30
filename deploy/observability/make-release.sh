@@ -20,11 +20,12 @@ mkdir -p "$OUT"/{bin,third-party,prometheus,alertmanager,grafana/provisioning/da
 cp -a "$SOURCE/." "$OUT/"
 rm -rf "$OUT/test" "$OUT/__pycache__"
 git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" rev-parse HEAD > "$OUT/RELEASE_COMMIT"
-DIRTY="$(git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" status --porcelain -- deploy/observability src/work docs/plan/assets/work-r0a-design-2026-10-25/test/telemetry-producers.test.mjs | wc -l | tr -d ' ')"
+DIRTY="$(git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" status --porcelain -- deploy/observability src/work docs/plan/assets/work-r0a-design-2026-10-25/test/telemetry-producers.test.mjs docs/plan/assets/work-r0a-ops-2026-10-25/telemetry-contract.json | wc -l | tr -d ' ')"
 printf '%s\n' "$DIRTY" > "$OUT/RELEASE_DIRTY"
 cp "$SOURCE/demo-metrics.py" "$SOURCE/demo-webhook.py" "$OUT/bin/"
 cp "$SOURCE/prometheus-rules.yaml" "$SOURCE/demo-rules.yaml" "$OUT/prometheus/"
 cp "$SOURCE/grafana-dashboards/work-overview.json" "$OUT/grafana/dashboards/"
+cp "$ROOT/docs/plan/assets/work-r0a-ops-2026-10-25/telemetry-contract.json" "$OUT/c17-telemetry-contract.json"
 
 # shellcheck disable=SC1091
 source "$SOURCE/versions.env"
@@ -107,7 +108,7 @@ OUT_WIN="$(cygpath -w "$OUT/bin/work-api" 2>/dev/null || echo "$OUT/bin/work-api
 
 chmod 0755 "$OUT"/*.sh "$OUT"/bin/*
 CURRENT_COMMIT="$(git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" rev-parse HEAD)"
-CURRENT_DIRTY="$(git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" status --porcelain -- deploy/observability src/work docs/plan/assets/work-r0a-design-2026-10-25/test/telemetry-producers.test.mjs | wc -l | tr -d ' ')"
+CURRENT_DIRTY="$(git -C "$(cygpath -w "$ROOT" 2>/dev/null || echo "$ROOT")" status --porcelain -- deploy/observability src/work docs/plan/assets/work-r0a-design-2026-10-25/test/telemetry-producers.test.mjs docs/plan/assets/work-r0a-ops-2026-10-25/telemetry-contract.json | wc -l | tr -d ' ')"
 if [[ "$CURRENT_COMMIT" != "$(cat "$OUT/RELEASE_COMMIT")" || "$CURRENT_DIRTY" != "$DIRTY" ]]; then
   echo "ERROR: source tree changed while building the observability release" >&2
   exit 1

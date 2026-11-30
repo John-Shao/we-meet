@@ -480,6 +480,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-30 C17 scrape target 仓库侧补齐**：`deploy/observability/prometheus/prometheus.yml` 新增 `work-egress`→`127.0.0.1:19095` 与 `work-relay`→`127.0.0.1:19096` 两个可选 loopback target，分别对应 `WORK_EGRESS_METRICS_ADDR` 与 `WORK_RELAY_METRICS_ADDR`。Grafana `work-r0a-overview` 新增 Model TTFT P95 与 Provider error rate 面板。20 项 observability 测试与 promtool 配置/规则校验通过；本批未改生产 env/unit、未安装该配置、未重启 Prometheus，因此生产 TTFT/outbox 序列与 12 项 SLO 状态不变。
 
+> **2026-11-30 C17 只读取证器补齐**：`deploy/observability/c17-evidence.py` 在恰好 30 天的观测窗结束后从 Prometheus 现取 12 项 SLO，并保留 PromQL、逐 org 原始样本、target、source job 与 scrape coverage。调用方必须给出精确 org 名单；任一预期 org 缺样本、出现额外 org、NaN/Inf、`up=1` coverage 低于 99%、retention 不足 30d、窗口未结束或未声明 source job，均 fail-closed。比例查询以分母序列补零分子，不用 `clamp_min` 伪造零分母结果；12 项全已测且目标全满足才输出 `verdict=pass` 并退 0，已测未达标或不完整退 1，取证错误退 2。35 项 observability 测试通过，12 条指标 PromQL 与 coverage 子查询已通过生产 Prometheus 只读解析验证；当前生产窗仍开放，12 项 SLO 仍为 `not_measured`，本批未执行生产写入。窗口结束后的仓库侧命令为 `python deploy/observability/c17-evidence.py --window-start 2026-11-24T15:36:10Z --window-end 2026-12-24T15:36:10Z --expected-orgs "$WORK_C17_EXPECTED_ORGS" --source-jobs /var/tmp/c17-source-jobs.json --output /var/tmp/c17-evidence.json`；`WORK_C17_EXPECTED_ORGS` 必须是与 `work.org` 精确一致的逗号分隔名单，`c17-source-jobs.json` 必须显式映射全部 12 个 SLO id 到实际 scrape job，当前六项无生产者的指标在补齐映射与序列前仍不可能通过。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

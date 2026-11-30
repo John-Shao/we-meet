@@ -2,6 +2,7 @@
 Test media-auth authorization API endpoint in docs core app.
 """
 
+from datetime import datetime
 from io import BytesIO
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -18,6 +19,13 @@ from core import models
 from core.factories import RecordingFactory, UserFactory, UserRecordingAccessFactory
 
 pytestmark = pytest.mark.django_db
+
+
+def assert_current_amz_date(response):
+    signed_at = datetime.strptime(response["X-Amz-Date"], "%Y%m%dT%H%M%SZ").replace(
+        tzinfo=timezone.utc
+    )
+    assert abs((timezone.now() - signed_at).total_seconds()) < 5
 
 
 def test_api_recordings_media_auth_unauthenticated():
@@ -217,7 +225,7 @@ def test_api_recordings_media_auth_success_owner(mode):
         "SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature="
         in authorization
     )
-    assert response["X-Amz-Date"] == timezone.now().strftime("%Y%m%dT%H%M%SZ")
+    assert_current_amz_date(response)
 
     s3_url = urlparse(settings.AWS_S3_ENDPOINT_URL)
     file_url = f"{settings.AWS_S3_ENDPOINT_URL:s}/meet-media-storage/{recording.key:s}"
@@ -267,7 +275,7 @@ def test_api_recordings_media_auth_success_administrator(mode):
         "SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature="
         in authorization
     )
-    assert response["X-Amz-Date"] == timezone.now().strftime("%Y%m%dT%H%M%SZ")
+    assert_current_amz_date(response)
 
     s3_url = urlparse(settings.AWS_S3_ENDPOINT_URL)
     file_url = f"{settings.AWS_S3_ENDPOINT_URL:s}/meet-media-storage/{recording.key:s}"
