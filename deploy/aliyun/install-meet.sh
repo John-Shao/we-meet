@@ -47,11 +47,33 @@ if [[ "$DB_PASSWORD" == "REPLACE_POSTGRES_APP_PASSWORD" || -z "$DB_PASSWORD" ]];
 fi
 
 echo "==> Creating image-pull secret 'meet-dockerconfig' in namespace $NS"
-kubectl -n "$NS" create secret docker-registry meet-dockerconfig \
-  --docker-server="$CR_REG" \
-  --docker-username="$CR_USER" \
-  --docker-password="$CR_PASS" \
+if ! command -v python3 >/dev/null; then
+  echo "ERROR: python3 is required to create the registry credential file without exposing it in argv." >&2
+  exit 1
+fi
+DOCKER_CONFIG_FILE="$(mktemp)"
+trap 'rm -f "$DOCKER_CONFIG_FILE"' EXIT
+CR_REG="$CR_REG" CR_USER="$CR_USER" CR_PASS="$CR_PASS" python3 - "$DOCKER_CONFIG_FILE" <<'PY'
+import base64
+import json
+import os
+import sys
+
+registry = os.environ["CR_REG"]
+username = os.environ["CR_USER"]
+password = os.environ["CR_PASS"]
+auth = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+payload = {"auths": {registry: {"username": username, "password": password, "auth": auth}}}
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump(payload, handle, separators=(",", ":"))
+PY
+chmod 600 "$DOCKER_CONFIG_FILE"
+kubectl -n "$NS" create secret generic meet-dockerconfig \
+  --type=kubernetes.io/dockerconfigjson \
+  --from-file=.dockerconfigjson="$DOCKER_CONFIG_FILE" \
   --dry-run=client -o yaml | kubectl apply -f -
+rm -f "$DOCKER_CONFIG_FILE"
+trap - EXIT
 
 # Pre-download chart tarballs.
 #   - oci://registry-1.docker.io/bitnamicharts/* requires reaching Docker Hub
