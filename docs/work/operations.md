@@ -113,7 +113,7 @@ workload PKI 由 `init-workload-pki.sh` 生成（/etc/work/runtime-ca，幂等�
 | 键 | 使用方 | 要点 |
 |---|---|---|
 | WORK_DATABASE_URL | api/worker/relay/authz/content-proxy/egress/export | 各自 login 角色（worker 系为 work_worker_login）；DSN 只进 env 文件，不进 argv |
-| WORK_CONTENT_MASTER_KEY | api/worker/relay/content-proxy/egress/export | 必须同一把；丢失＝正文不可恢复；无轮换/重加密驱动（master 层已移出 R0a，C13） |
+| WORK_CONTENT_MASTER_KEY | api/worker/relay/content-proxy/egress/export | 必须同一把；丢失＝正文不可恢复；本地 Rekey 机制已实现但未接生产轮换驱动（master 层轮换仍属 C13） |
 | WORK_CONTENT_DIR | 同上 | 缺省 /var/lib/work/content（work-control:work-control 700） |
 | WORK_TEMPORAL_ADDRESS / _NAMESPACE / _TASK_QUEUE / _WORKFLOW_TYPE / _SERVER_NAME / _CA / _CERT / _KEY | worker/relay | 证书在 /etc/work/temporal；namespace work-r0a、队列 work-r0a-run |
 | WORK_AUTHZ_WORKLOADS | authz | /etc/work/runtime-ca/workloads.json 指纹名单 |
@@ -551,6 +551,7 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 - 每组织输出 `content_refs/content_ref_ids/content_objects/content_live/content_orphans/content_dangling/content_shared_refs/content_tmp/content_invalid_objects/content_invalid_refs/shred_stuck`；`.tmp` 是崩溃遗留，非法 32 位小写 hex 对象/引用单列，不静默当成正常对象。
 - 默认只报不删、异常不退非零；门禁场景设 `WORK_CONTENT_RECONCILE_FAIL_ON_DRIFT=1` 时 drift 退 2，数据库/读数/配置错误仍退 1。`WORK_CONTENT_RECONCILE_GRACE_MINUTES` 默认 15 分钟，仅用于 `shred_stuck` 宽限。
 - 该工具不替代真实 bucket 验证、对象级留存/擦除、轮换或 C17 SLO；当前没有自动 timer，生产执行仍需按窗口授权。
+- 2026-11-30 本地信封批次：`key_version=1` 保持 legacy 原始 nonce/ciphertext 线格式，`key_version>=2` 的新对象使用带 magic/key_version 的认证信封，header＋org 纳入 AAD；legacy v1 仍可解密，`?v=` 仅作引用元数据，实际解密版本以 envelope 为准。`Local.Rekey` 拒绝降级，Linux 以排他目录锁串行化，写入/fsync 临时文件后回读校验版本、解密与明文哈希，再原子 rename；Windows 无排他锁时 fail-closed。该机制尚未接入 DB 生命周期/自动轮换驱动，未改生产配置，也不代表主密钥或云 KMS 已轮换。
 
 #### 8.2.2 模型用量与回执只读对账
 

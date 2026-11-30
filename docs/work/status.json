@@ -74,10 +74,11 @@
     },
     "content_store": {
       "value": "local-pilot-deployed-zero-real-requests",
-      "reason": "Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级留存清扫与 key_version 重加密驱动未实现。2026-11-29 仓库新增独立只读 content-reconcile 对账（orphan/dangling/shared/tmp/invalid/shred_stuck），真实 PostgreSQL worker 权限与脚本回归通过；2026-11-30 备份改为目录排他 flock，Content Store 写/删获取共享锁，Linux 实测备份锁会阻塞写入，避免 live tar 非一致快照。真实 bucket、对象级擦除/轮换与客户数据验证仍未闭合。",
+      "reason": "Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级留存清扫与 key_version 重加密驱动未实现。2026-11-29 仓库新增独立只读 content-reconcile 对账（orphan/dangling/shared/tmp/invalid/shred_stuck），真实 PostgreSQL worker 权限与脚本回归通过；2026-11-30 备份改为目录排他 flock，Content Store 写/删获取共享锁，Linux 实测备份锁会阻塞写入，避免 live tar 非一致快照；本地 backend 新增 v2+ 认证信封/key_version、legacy v1 解密、版本域 KDF 与原子 Rekey，Linux 并发/崩溃临时文件/Windows fail-closed 测试通过，但尚未接入 DB 生命周期或自动轮换驱动。真实 bucket、对象级擦除/轮换与客户数据验证仍未闭合。",
       "evidence": [
         "src/work/internal/content/local.go",
         "src/work/internal/content/snapshot_lock_unix.go",
+        "src/work/internal/content/snapshot_lock_windows.go",
         "src/work/deploy/ecs/work-content-backup.py",
         "src/work/scripts/retention-scan.sql",
         "src/work/scripts/run-retention-scan.sh",
@@ -88,7 +89,7 @@
     },
     "cloud_kms": {
       "value": "not-connected-scope-exception-D03B",
-      "reason": "云 KMS 未接，静态单层加密是已签范围例外（ADR-0023）；试点期单主密钥、不轮换，接触客户数据须重开。",
+      "reason": "云 KMS 未接，静态单层加密是已签范围例外（ADR-0023）；本地版本化信封与 Rekey 机制已实现但未接入生产或自动轮换驱动，试点期仍为单主密钥、不轮换，接触客户数据须重开。",
       "evidence": [
         "docs/work/decisions/0023-static-single-layer-encryption.md",
         "docs/work/security.md"
