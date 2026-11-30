@@ -12,7 +12,7 @@
 // decisions the knob cannot answer by itself are filed as a card, not decided here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,21 +42,27 @@ const rootGateAt = code.indexOf('if [[ "$(id -u)" -ne 0 ]]');
 const caAt = code.indexOf('if [[ ! -f "$DIR/ca.key" ]]');
 const issueAt = code.indexOf('issue() {');
 const callAt = code.indexOf('\nissue work-authz server');
+const fingerprintAt = code.indexOf('fingerprint() {');
+const chownAt = code.indexOf('chown "$OWNER:$GROUP" "$DIR"/*.key');
 for (const [name, at] of [
   ['the leaf knob', knobAt],
   ['the root gate', rootGateAt],
   ['the CA block', caAt],
   ['issue()', issueAt],
   ['the first issue call', callAt],
+  ['fingerprint()', fingerprintAt],
+  ['the ownership block', chownAt],
 ]) {
   assert.ok(at >= 0, `the shipped script must still contain ${name} verbatim - this read is broken`);
 }
-assert.ok(knobAt < rootGateAt && rootGateAt < caAt && caAt < issueAt && issueAt < callAt,
+assert.ok(knobAt < rootGateAt && rootGateAt < caAt && caAt < issueAt && issueAt < callAt &&
+  callAt < fingerprintAt && fingerprintAt < chownAt,
   'knobs must resolve before the root gate, and the root gate before any certificate is minted');
 
 const knobSeg = code.slice(knobAt, rootGateAt);
 const caSeg = code.slice(caAt, issueAt);
 const issueSeg = code.slice(issueAt, callAt);
+const registrySeg = code.slice(fingerprintAt, chownAt);
 const echoAt = code.indexOf('echo "configured lifetimes:');
 assert.ok(echoAt >= 0, 'the script must print the lifetimes it applied');
 const echoSeg = code.slice(echoAt, code.indexOf('\n', echoAt));
@@ -131,6 +137,9 @@ function harnessFor(dir) {
     caSeg,
     issueSeg,
     'issue gate-leaf server "DNS:gate-leaf,IP:127.0.0.1"',
+    'issue work-parent client',
+    'issue work-egress-client client',
+    registrySeg,
     echoSeg,
     '',
   ].join('\n'));
@@ -255,6 +264,82 @@ test('re-running keeps the existing certificate, so the knob cannot renew anythi
     assert.equal(readFileSync(join(dir, 'gate-leaf.crt'), 'utf8'), before,
       'a live certificate must not be replaced just because a knob was set');
     assert.equal(lifetimesIn(dir).leafEnd, firstEnd, 'an untouched certificate keeps its expiry');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a missing CA key is a stop, not a new CA over the existing certificate', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pki-partial-ca-'));
+  try {
+    const first = runSh([harnessFor(dir)], childEnv());
+    assert.equal(first.status, 0, first.stderr);
+    const before = readFileSync(join(dir, 'ca.crt'), 'utf8');
+    unlinkSync(join(dir, 'ca.key'));
+    const second = runSh([harnessFor(dir)], childEnv());
+    assert.notEqual(second.status, 0);
+    assert.match(second.stderr, /CA certificate without its private key/);
+    assert.equal(readFileSync(join(dir, 'ca.crt'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a partial leaf pair is refused instead of replacing half the identity', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pki-partial-leaf-'));
+  try {
+    const first = runSh([harnessFor(dir)], childEnv());
+    assert.equal(first.status, 0, first.stderr);
+    unlinkSync(join(dir, 'gate-leaf.key'));
+    const second = runSh([harnessFor(dir)], childEnv());
+    assert.notEqual(second.status, 0);
+    assert.match(second.stderr, /partial gate-leaf key\/certificate pair/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a leaf key that does not match its certificate is refused', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pki-mismatch-leaf-'));
+  try {
+    const first = runSh([harnessFor(dir)], childEnv());
+    assert.equal(first.status, 0, first.stderr);
+    writeFileSync(join(dir, 'gate-leaf.key'), readFileSync(join(dir, 'ca.key')));
+    const second = runSh([harnessFor(dir)], childEnv());
+    assert.notEqual(second.status, 0);
+    assert.match(second.stderr, /gate-leaf private key does not match/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the workload registry must match the current leaf fingerprints', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pki-registry-'));
+  try {
+    const first = runSh([harnessFor(dir)], childEnv());
+    assert.equal(first.status, 0, first.stderr);
+    const path = join(dir, 'workloads.json');
+    const registry = JSON.parse(readFileSync(path, 'utf8'));
+    registry.workloads[0].fingerprint = '0'.repeat(64);
+    writeFileSync(path, JSON.stringify(registry));
+    const second = runSh([harnessFor(dir)], childEnv());
+    assert.notEqual(second.status, 0);
+    assert.match(second.stderr, /workload registry does not match/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('registry-bound workloads cannot be regenerated under an existing registry', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pki-registry-missing-'));
+  try {
+    const first = runSh([harnessFor(dir)], childEnv());
+    assert.equal(first.status, 0, first.stderr);
+    unlinkSync(join(dir, 'work-parent.key'));
+    unlinkSync(join(dir, 'work-parent.crt'));
+    const second = runSh([harnessFor(dir)], childEnv());
+    assert.notEqual(second.status, 0);
+    assert.match(second.stderr, /registry-bound workloads/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
