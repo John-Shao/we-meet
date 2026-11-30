@@ -65,6 +65,8 @@ Windows Sandbox 官方要求 Pro/Enterprise/Education；本机家庭版不满足
 
 `src/desktop/scripts/work-os-capture.ps1` 只负责 `Preflight/Start/Stop`，不会自行提权；`Start/Stop` 在非提升窗口直接拒绝。`Preflight` 可在普通窗口运行，当前本机已实测：`pktmon/logman/tracerpt` 均存在，但 `pktmon status` 因非提升返回拒绝访问，故 `readyForCapture=false`。这证明前置检查生效，不构成 OS 零请求证据。
 
+若系统未注册 `Microsoft-Windows-Kernel-Pipe`，采集器会 fail-closed 回退到 `Microsoft-Windows-Kernel-File` 生成可解析的 `pipe.xml`，并在 preflight/session 中记录实际 provider；方法级零请求判据仍以 `acceptance-pipe.log` 为准，不把回退描述为 Kernel-Pipe 证据。
+
 **负例窗口**（仓库根目录；Start/Stop 使用提升窗口）：
 
 ```powershell

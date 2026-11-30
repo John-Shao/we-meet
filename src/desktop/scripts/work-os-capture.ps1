@@ -63,18 +63,29 @@ function Get-PktmonStatus {
   return @{ available = $true; output = $result.output.Trim() }
 }
 
+function Get-PipeProvider {
+  $pipe = Invoke-Native 'logman' @('query', 'providers', 'Microsoft-Windows-Kernel-Pipe')
+  if ($pipe.exitCode -eq 0) { return 'Microsoft-Windows-Kernel-Pipe' }
+  # Some Windows builds do not register Kernel-Pipe; Kernel-File still yields parseable ETW.
+  $file = Invoke-Native 'logman' @('query', 'providers', 'Microsoft-Windows-Kernel-File')
+  if ($file.exitCode -eq 0) { return 'Microsoft-Windows-Kernel-File' }
+  return $null
+}
+
 function Invoke-Preflight {
   New-Item -ItemType Directory -Path $EvidenceDir -Force | Out-Null
   $tools = Get-ToolStatus
   $admin = Test-Administrator
   $packet = Get-PktmonStatus
-  $ready = $admin -and @($tools.Values | Where-Object { -not $_ }).Count -eq 0 -and $packet.available
+  $pipeProvider = Get-PipeProvider
+  $ready = $admin -and $null -ne $pipeProvider -and @($tools.Values | Where-Object { -not $_ }).Count -eq 0 -and $packet.available
   $result = [ordered]@{
     schemaVersion = 1
     mode = 'Preflight'
     administrator = $admin
     tools = $tools
     pktmon = $packet
+    pipeProvider = $pipeProvider
     readyForCapture = $ready
     checkedAt = [DateTime]::UtcNow.ToString('o')
   }
@@ -101,11 +112,13 @@ function Invoke-Start {
 
   $runId = 'work-ev-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
   $marker = if ($MarkerPath) { [IO.Path]::GetFullPath($MarkerPath) } else { Join-Path $resolved 'idle-marker.json' }
+  $pipeProvider = Get-PipeProvider
+  if (-not $pipeProvider) { throw 'No supported ETW provider is available for pipe evidence.' }
   $providers = [ordered]@{
     net = 'Microsoft-Windows-Kernel-Network'
     dns = 'Microsoft-Windows-DNS-Client'
     file = 'Microsoft-Windows-Kernel-File'
-    pipe = 'Microsoft-Windows-Kernel-Pipe'
+    pipe = $pipeProvider
   }
   $session = [ordered]@{
     schemaVersion = 1
