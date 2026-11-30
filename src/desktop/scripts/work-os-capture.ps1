@@ -140,9 +140,10 @@ function Invoke-Start {
     foreach ($name in @('net', 'dns', 'file', 'pipe')) {
       $traceName = "$runId-$name"
       $etl = Join-Path $resolved "$name.etl"
-      Invoke-Tool 'logman' @('create', 'trace', $traceName, '-p', $providers[$name], '0xffffffffffffffff', '5', '-o', $etl, '-ets') | Out-Null
+      $keywords = if ($providers[$name] -eq 'Microsoft-Windows-Kernel-File') { '0x1EF0' } else { '0xffffffffffffffff' }
+      Invoke-Tool 'logman' @('create', 'trace', $traceName, '-p', $providers[$name], $keywords, '5', '-o', $etl, '-ets') | Out-Null
       $created += $traceName
-      $session.traces += [ordered]@{ name = $traceName; provider = $providers[$name]; etl = $etl }
+      $session.traces += [ordered]@{ name = $traceName; provider = $providers[$name]; keywords = $keywords; etl = $etl }
     }
     $session.status = 'tracing'
     Write-Json $sessionPath $session
@@ -215,8 +216,11 @@ function Invoke-Stop {
     $outputs += Join-Path $resolved 'acceptance-pipe.log'
   } else { $errors += 'PipeLogPath is required for a complete evidence bundle.' }
   if (-not $Positive -and (Test-Path $session.markerPath)) {
-    Copy-Item -LiteralPath $session.markerPath -Destination (Join-Path $resolved 'idle-marker.json') -Force
-    $outputs += Join-Path $resolved 'idle-marker.json'
+    $markerDestination = Join-Path $resolved 'idle-marker.json'
+    if (-not [string]::Equals([IO.Path]::GetFullPath($session.markerPath), $markerDestination, [StringComparison]::OrdinalIgnoreCase)) {
+      Copy-Item -LiteralPath $session.markerPath -Destination $markerDestination -Force
+    }
+    $outputs += $markerDestination
   } elseif (-not $Positive) { $errors += 'Idle marker was not produced.' }
 
   $files = @()

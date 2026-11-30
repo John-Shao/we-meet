@@ -297,6 +297,8 @@
         { "path": "src/desktop/tests/work-os-evidence-analyze.test.cjs", "test": "clean negative window plus real positive control passes" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight records Kernel-File fallback when Kernel-Pipe is absent" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight prefers Kernel-Pipe when it is registered" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "stop skips copying an in-place idle marker onto itself" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "Kernel-File traces use the write-focused keyword mask" },
         { "path": "src/desktop/tests/work-viewer.test.cjs", "test": "viewer requests cannot escape the signed local scheme" }
       ]
     },
@@ -430,6 +432,8 @@
         { "path": "src/desktop/tests/work-os-evidence-analyze.test.cjs", "test": "clean negative window plus real positive control passes" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight records Kernel-File fallback when Kernel-Pipe is absent" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight prefers Kernel-Pipe when it is registered" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "stop skips copying an in-place idle marker onto itself" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "Kernel-File traces use the write-focused keyword mask" },
         { "path": "src/frontend/src/features/work/r0a/routes/ArtifactWorkspacePage.test.tsx", "test": "opens the secure local acceptance gesture instead of cookie-plane acceptance on desktop" },
         { "path": "src/frontend/src/features/work/r0a/routes/ArtifactWorkspacePage.test.tsx", "test": "never falls back to cookie-plane acceptance when desktop version proof metadata is missing" },
         { "path": "src/frontend/e2e/work-r0a-consistency.spec.ts", "test": "desktop acceptance opens the secure viewer instead of calling the cookie plane" },

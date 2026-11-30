@@ -73,3 +73,16 @@ test("preflight prefers Kernel-Pipe when it is registered", (t) => {
   if (!result) return;
   assert.equal(result.pipeProvider, "Microsoft-Windows-Kernel-Pipe");
 });
+
+test("stop skips copying an in-place idle marker onto itself", () => {
+  const source = fs.readFileSync(script, "utf8");
+  assert.match(
+    source,
+    /\[string\]::Equals\(\[IO\.Path\]::GetFullPath\(\$session\.markerPath\), \$markerDestination, \[StringComparison\]::OrdinalIgnoreCase\)/,
+  );
+});
+
+test("Kernel-File traces use the write-focused keyword mask", () => {
+  const source = fs.readFileSync(script, "utf8");
+  assert.match(source, /Microsoft-Windows-Kernel-File'\) \{ '0x1EF0' \}/);
+});
