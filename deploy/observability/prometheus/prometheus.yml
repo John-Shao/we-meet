@@ -18,6 +18,16 @@ scrape_configs:
     static_configs:
       - targets:
           - 127.0.0.1:19091
+  # Optional producers: enable WORK_EGRESS_METRICS_ADDR=127.0.0.1:19095
+  # and WORK_RELAY_METRICS_ADDR=127.0.0.1:19096 before installing this config.
+  - job_name: work-egress
+    static_configs:
+      - targets:
+          - 127.0.0.1:19095
+  - job_name: work-relay
+    static_configs:
+      - targets:
+          - 127.0.0.1:19096
   - job_name: work-demo
     static_configs:
       - targets:

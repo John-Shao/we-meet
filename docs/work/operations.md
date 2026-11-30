@@ -478,6 +478,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-30 C17 观测窗只读复核**：`work-c17-observation-probe.timer` 与 `work-api.service` 均 active，探针 60 秒周期持续运行；Prometheus `/-/ready` 返回 Ready，systemd drop-in 与进程 argv 均确认 `--storage.tsdb.retention.time=30d`。`work-api` 的 `NRestarts=0`，启动时间仍为 `2026-11-24 21:21:48 CST`；`work_api_requests_total{route="/work/v1/bootstrap",status_class="4xx"}` 当前累计 7912，证明合成 401 探针序列仍在积累。该读数只复核观测窗运行状态，不代表 demo/真实组织流量，也不把任何 SLO 标为 met/missed；窗口仍至 `2026-12-24T15:36:10Z`。
 
+> **2026-11-30 C17 scrape target 仓库侧补齐**：`deploy/observability/prometheus/prometheus.yml` 新增 `work-egress`→`127.0.0.1:19095` 与 `work-relay`→`127.0.0.1:19096` 两个可选 loopback target，分别对应 `WORK_EGRESS_METRICS_ADDR` 与 `WORK_RELAY_METRICS_ADDR`。20 项 observability 测试与 promtool 配置/规则校验通过；本批未改生产 env/unit、未安装该配置、未重启 Prometheus，因此生产 TTFT/outbox 序列与 12 项 SLO 状态不变。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |

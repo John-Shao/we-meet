@@ -36,7 +36,14 @@ class ObservabilityConfigTests(unittest.TestCase):
         config = yaml.safe_load((ROOT / "prometheus/prometheus.yml").read_text())
         self.assertEqual(config["rule_files"], ["../prometheus-rules.yaml", "../demo-rules.yaml"])
         targets = [target for job in config["scrape_configs"] for group in job["static_configs"] for target in group["targets"]]
-        self.assertEqual(targets, ["127.0.0.1:19091", "127.0.0.1:19092", "127.0.0.1:19090"])
+        self.assertEqual(targets, [
+            "127.0.0.1:19091", "127.0.0.1:19095", "127.0.0.1:19096",
+            "127.0.0.1:19092", "127.0.0.1:19090",
+        ])
+        self.assertEqual(
+            [job["job_name"] for job in config["scrape_configs"]],
+            ["work-api", "work-egress", "work-relay", "work-demo", "prometheus"],
+        )
         self.assertEqual(config["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"], ["127.0.0.1:19093"])
         for name in config["rule_files"]:
             self.assertTrue((ROOT / "prometheus" / name).resolve().is_file(), name)
