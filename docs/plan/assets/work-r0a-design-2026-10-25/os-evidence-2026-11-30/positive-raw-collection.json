@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "runId": "work-ev-2ba436ea16c2",
+  "status": "stopped",
+  "startedAt": "2026-11-30T14:27:11.7265560Z",
+  "stoppedAt": "2026-11-30T14:38:03.3228562Z",
+  "errors": [
+    "logman failed with exit code -2144337918: \r\n\u9519\u8bef:\r\n\u627e\u4e0d\u5230\u6570\u636e\u6536\u96c6\u5668\u96c6\u3002\r\n",
+    "logman failed with exit code -2144337918: \r\n\u9519\u8bef:\r\n\u627e\u4e0d\u5230\u6570\u636e\u6536\u96c6\u5668\u96c6\u3002\r\n",
+    "logman failed with exit code -2144337918: \r\n\u9519\u8bef:\r\n\u627e\u4e0d\u5230\u6570\u636e\u6536\u96c6\u5668\u96c6\u3002\r\n",
+    "logman failed with exit code -2144337918: \r\n\u9519\u8bef:\r\n\u627e\u4e0d\u5230\u6570\u636e\u6536\u96c6\u5668\u96c6\u3002\r\n"
+  ],
+  "files": [
+    {
+      "name": "acceptance-pipe.log",
+      "bytes": 382,
+      "sha256": "001be3fc6556489d5f8461bb87f733d8e9bf17038e60fe1e5a4fd2a733423fc6"
+    },
+    {
+      "name": "dns.xml",
+      "bytes": 1516990,
+      "sha256": "0d3be0e312ce8aef74a06e7c71fa10aab5955411e0155ea3730fb6de6e7d987a"
+    },
+    {
+      "name": "file.xml",
+      "bytes": 4642414847,
+      "sha256": "c6e6a20e9ac96c748d6b2997f16afd9fb4c57187b3818384dd6442f8806133a6"
+    },
+    {
+      "name": "net.xml",
+      "bytes": 90387058,
+      "sha256": "31536e75b67f11f01305460441052a60fb87a50d9a7f6d05114eb94ba4978412"
+    },
+    {
+      "name": "pipe.xml",
+      "bytes": 4643340762,
+      "sha256": "dd14113a9798b9fcd570c0ffcad35d10d3fd6deb796491d664fe34296464cf7c"
+    },
+    {
+      "name": "pktmon.etl",
+      "bytes": 171532421,
+      "sha256": "39d9a92cd6a5e69e6d6f0130f246d2ddde0638ad2fff29e15efc982e09f7241c"
+    },
+    {
+      "name": "pktmon.txt",
+      "bytes": 237335092,
+      "sha256": "51b708461e456292603898139b2945de579dd2583a91a2d9e20691b6927e5c93"
+    },
+    {
+      "name": "receipt.json",
+      "bytes": 2823,
+      "sha256": "da40aaef9783cfb1d7a7e0b7d574bcb7c433c9da4c4492c5a20162ccc6dca0cb"
+    }
+  ],
+  "recovery": {
+    "reason": "logman stop/delete reported missing collector sets after ETW conversion completed",
+    "activeTraceSessions": 0
+  }
+}

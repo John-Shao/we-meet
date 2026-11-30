@@ -1,0 +1,84 @@
+{
+  "passed": true,
+  "pids": {
+    "main": 22752,
+    "viewer": 32832,
+    "broker": 38828
+  },
+  "binaries": {
+    "main": {
+      "path": "D:\\workspace\\we-meet\\we-meet\\src\\desktop\\node_modules\\electron\\dist\\electron.exe",
+      "sha256": "bf0fe749904ca9f713ccfb2427c519fa39d0bbd0337ba411ba08785802e8d548"
+    },
+    "broker": {
+      "path": "D:\\workspace\\we-meet\\we-meet\\src\\desktop\\dist\\work-device\\work-device.exe",
+      "sha256": "ada41c8fe8545f0c061bfa16bdbdb1ab8c9e68c101b41dfea30f406f6bc04097"
+    }
+  },
+  "taskId": "3030bc6e-5738-480b-8a09-47ad23ad5286",
+  "taskState": "completed",
+  "runState": "succeeded",
+  "terminalReason": "",
+  "bindingState": "finished",
+  "modelResults": 2,
+  "approvals": 3,
+  "approvalDelayMs": 0,
+  "viewerApproval": false,
+  "approvalGestureObserved": false,
+  "approvalRestRequests": [
+    {
+      "method": "POST",
+      "path": "/work/v2/approvals/a3b8670d-f11e-42e4-bc93-a671b9952425/decisions",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/work/v2/approvals/fd6fba8f-0b92-4859-a285-783ef232fcaa/decisions",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/work/v2/approvals/8cb763d6-4feb-49d4-bc06-d4bed3438019/decisions",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/work/v2/approvals/80f1acca-9619-4518-ba45-06ef630d8ec6/decisions",
+      "status": 200
+    }
+  ],
+  "prepareLocalApprovalDecisionPipeFrameCount": 4,
+  "artifactId": "f60dad94-5db3-4cff-8737-989b9faef984",
+  "versionId": "90937520-e76b-427d-bc3c-f917f1d69360",
+  "versionNo": 1,
+  "contentHash": "sha256:b1fa1d602289d82f4692d1f8fe729df7056ed4c212585ec3388222cca6ca0fa9",
+  "viewerGestureObserved": true,
+  "acceptanceRestCount": 1,
+  "acceptanceRestRequests": [
+    {
+      "method": "POST",
+      "path": "/work/v2/tasks/3030bc6e-5738-480b-8a09-47ad23ad5286/acceptances",
+      "status": 200
+    }
+  ],
+  "prepareLocalAcceptancePipeFrameCount": 1,
+  "noGestureMs": 2000,
+  "noGestureAcceptanceRequestCount": 0,
+  "noGesturePreparePipeFrameCount": 0,
+  "dbAcceptanceTruth": {
+    "acceptanceId": "cf41fb40-9738-449b-946d-0929baec83fd",
+    "artifactId": "f60dad94-5db3-4cff-8737-989b9faef984",
+    "versionId": "90937520-e76b-427d-bc3c-f917f1d69360",
+    "versionNo": 1,
+    "contentHash": "sha256:b1fa1d602289d82f4692d1f8fe729df7056ed4c212585ec3388222cca6ca0fa9",
+    "taskState": "completed",
+    "taskRevision": 4,
+    "nonce": "088091ca5b78499dab8922dd40c9854b",
+    "noncePurpose": "accept",
+    "deviceId": "e56e20f6-4609-480f-82dd-946af9f13683",
+    "proofDigest": "c1b0e81c1b1ba44e69f30016a04229bbde79e949fdec6e22fb35ece315709beb"
+  },
+  "device": "profile-dev-fixture-v1",
+  "profileHash": "05c969e7cd654e26ca32ebc9b3ccbf13df6c1aec0c8319df119d3e82bb33c8f6",
+  "testedAt": "2026-11-30T14:33:05.779Z"
+}

@@ -244,7 +244,7 @@ function Invoke-Stop {
   }
   Write-Json (Join-Path $resolved 'collection.json') $collection
   $session.status = $collection.status
-  $session.stoppedAt = $collection.stoppedAt
+  $session['stoppedAt'] = $collection.stoppedAt
   Write-Json $sessionPath $session
   Write-Output (ConvertTo-Json -InputObject $collection -Depth 8)
   if ($errors.Count -ne 0) { exit 2 }

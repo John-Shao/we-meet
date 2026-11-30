@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-11-30",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "analysisHead": "bb7c80a86",
+  "negative": {
+    "runId": "work-ev-0ce900ebaf4d",
+    "captureScriptCommit": "27464af7d",
+    "rawDirectory": "C:\\work-k2\\ev123-negative-20261130-3",
+    "filteredDirectory": "C:\\work-k2\\ev123-negative-20261130-3-filtered",
+    "windowStart": "2026-11-30T13:31:56.586Z",
+    "windowEnd": "2026-11-30T13:32:07.017Z",
+    "pipeProvider": "Microsoft-Windows-Kernel-File",
+    "recovery": "Stop self-copy interruption was recovered from existing artifacts; raw and filtered manifests record hashes."
+  },
+  "positive": {
+    "runId": "work-ev-2ba436ea16c2",
+    "captureScriptCommit": "ec2c89c91",
+    "rawDirectory": "C:\\work-k2\\ev123-positive-20261130-4",
+    "filteredDirectory": "C:\\work-k2\\ev123-positive-20261130-4-filtered",
+    "windowStart": "2026-11-30T14:31:05.779Z",
+    "windowEnd": "2026-11-30T14:33:05.779Z",
+    "pipeProvider": "Microsoft-Windows-Kernel-File",
+    "recovery": "logman stop/delete reported missing collector sets after conversion; no active trace sessions remained and the collection was finalized from existing artifacts."
+  },
+  "analysis": {
+    "command": "node src/desktop/scripts/work-os-evidence-analyze.cjs --evidence-dir <negative-filtered> --positive-dir <positive-filtered> --protected-path <repo> --protected-path <e2e-workspace> --protected-path <work-journal>",
+    "passed": true,
+    "negativeViolations": 0,
+    "negativePipeRequests": 0,
+    "positiveAcceptanceRestCount": 1,
+    "positivePrepareLocalAcceptancePipeFrameCount": 1,
+    "positiveNetworkEvents": 35,
+    "positiveFileEvents": 66963
+  },
+  "limitations": [
+    "Kernel-Pipe is not registered on this Windows build; Kernel-File is recorded as the actual pipe ETW provider.",
+    "Method-level zero-request evidence comes from the window-filtered acceptance pipe log, not from Kernel-Pipe method names.",
+    "Raw ETL/TXT/XML remain under C:\\work-k2; this directory archives their manifests, receipts, markers, window-filtered collection metadata, and the analyzer result.",
+    "This evidence does not replace J39 external security audit or production rollout validation."
+  ]
+}

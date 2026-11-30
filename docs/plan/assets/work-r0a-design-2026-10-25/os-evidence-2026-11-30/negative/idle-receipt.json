@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "idleOnly": true,
+  "taskId": "8b7731bc-b3b7-4365-bd88-06ca1cf114d8",
+  "artifactId": "f2394c57-4f3f-41e4-a8de-4203eb38358b",
+  "versionId": "f409776d-c8d8-4396-bc7a-7e47e388a965",
+  "versionNo": 1,
+  "contentHash": "sha256:b1fa1d602289d82f4692d1f8fe729df7056ed4c212585ec3388222cca6ca0fa9",
+  "windowMs": 10000,
+  "acceptanceRestCount": 0,
+  "prepareLocalAcceptancePipeFrameCount": 0,
+  "viewerGestureObserved": false,
+  "pids": {
+    "main": 31644,
+    "viewer": 7316,
+    "broker": 8876
+  },
+  "binaries": {
+    "main": {
+      "path": "D:\\workspace\\we-meet\\we-meet\\src\\desktop\\node_modules\\electron\\dist\\electron.exe",
+      "sha256": "bf0fe749904ca9f713ccfb2427c519fa39d0bbd0337ba411ba08785802e8d548"
+    },
+    "broker": {
+      "path": "D:\\workspace\\we-meet\\we-meet\\src\\desktop\\dist\\work-device\\work-device.exe",
+      "sha256": "ada41c8fe8545f0c061bfa16bdbdb1ab8c9e68c101b41dfea30f406f6bc04097"
+    }
+  },
+  "testedAt": "2026-11-30T13:32:07.017Z"
+}

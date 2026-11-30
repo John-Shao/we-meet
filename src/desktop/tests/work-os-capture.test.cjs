@@ -97,3 +97,8 @@ test("E2E clears persisted pipe logs before each run", () => {
     /for \(const name of \["acceptance-pipe\.jsonl", "approval-pipe\.jsonl"\]\)[\s\S]*?fs\.writeFileSync\(path\.join\(output, name\), ""\)/,
   );
 });
+
+test("stop writes stoppedAt through the ordered session indexer", () => {
+  const source = fs.readFileSync(script, "utf8");
+  assert.match(source, /\$session\['stoppedAt'\] = \$collection\.stoppedAt/);
+});
