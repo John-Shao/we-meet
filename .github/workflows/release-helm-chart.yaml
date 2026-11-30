@@ -19,7 +19,7 @@ jobs:
         chart: [meet]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
@@ -27,7 +27,7 @@ jobs:
         run: rm -rf ./src/helm/extra
 
       - name: Install Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.17.0
         env:
@@ -39,7 +39,7 @@ jobs:
           cp -a "src/helm/${{ matrix.chart }}/." ".chart-publish/${{ matrix.chart }}/"
 
       - name: Publish Helm charts
-        uses: numerique-gouv/helm-gh-pages@add-overwrite-option
+        uses: numerique-gouv/helm-gh-pages@2cf477ae49d7c70037ceb1685803f4f7bad9b981 # add-overwrite-option
         with:
           # The publisher expects one chart directory per parent and moves the
           # package directory once per chart; stage exactly one chart per job.
