@@ -114,6 +114,7 @@ var publishedIncrements = []string{
 	"0099_task_delete_content_references",
 	"0100_egress_rejection_recovery",
 	"0101_content_object_lifecycle",
+	"0102_content_object_rekey",
 }
 
 func TestEmbeddedManifestLoads(t *testing.T) {

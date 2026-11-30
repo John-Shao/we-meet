@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,15 +68,17 @@ type Event struct {
 }
 
 type payload struct {
-	Kind        string   `json:"kind"`
-	RunID       string   `json:"run_id"`
-	WorkflowID  string   `json:"workflow_id"`
-	ContentRefs []string `json:"content_refs"`
-	ObjectID    string   `json:"object_id"`
-	RegistryID  string   `json:"registry_id"`
-	ContentRef  string   `json:"content_ref"`
-	LeaseID     string   `json:"lease_id"`
-	Fence       int64    `json:"fence"`
+	Kind             string   `json:"kind"`
+	RunID            string   `json:"run_id"`
+	WorkflowID       string   `json:"workflow_id"`
+	ContentRefs      []string `json:"content_refs"`
+	ObjectID         string   `json:"object_id"`
+	RegistryID       string   `json:"registry_id"`
+	ContentRef       string   `json:"content_ref"`
+	LeaseID          string   `json:"lease_id"`
+	Fence            int64    `json:"fence"`
+	KeyVersion       int      `json:"key_version"`
+	TargetKeyVersion int      `json:"target_key_version"`
 }
 
 type failure struct {
@@ -212,6 +215,8 @@ func (r *Relay) deliver(ctx context.Context, event Event) error {
 		return r.shred(ctx, event, body.ContentRefs)
 	case "content_shred_lifecycle":
 		return r.shredLifecycle(ctx, event, body)
+	case "content_rekey":
+		return r.rekey(ctx, event, body)
 	default:
 		return r.fail(ctx, event, "unknown_outbox_kind", false)
 	}
@@ -252,6 +257,15 @@ func (r *Relay) shred(ctx context.Context, event Event, refs []string) error {
 		return r.fail(ctx, event, "content_store_unavailable", true)
 	}
 	for _, ref := range refs {
+		if strings.HasPrefix(ref, "content://work/") {
+			inProgress, err := content.RekeyInProgress(ctx, r.pool, event.OrgID, ref)
+			if err != nil {
+				return r.fail(ctx, event, "content_rekey_state_failed", true)
+			}
+			if inProgress {
+				return r.fail(ctx, event, "content_rekey_in_progress", true)
+			}
+		}
 		if err := r.content.Delete(ctx, event.OrgID, ref); err != nil {
 			return r.fail(ctx, event, "content_delete_failed", true)
 		}
@@ -291,6 +305,48 @@ func (r *Relay) shredLifecycle(ctx context.Context, event Event, body payload) e
 	if _, err := content.CompleteShred(ctx, r.pool, event.OrgID, body.RegistryID,
 		body.LeaseID, body.Fence); err != nil {
 		return r.fail(ctx, event, "content_shred_complete_failed", true)
+	}
+	return r.ack(ctx, event)
+}
+
+func (r *Relay) rekey(ctx context.Context, event Event, body payload) error {
+	rekeyer, ok := r.content.(content.Rekeyer)
+	if !ok {
+		return r.fail(ctx, event, "content_rekey_unavailable", true)
+	}
+	if _, err := hex.DecodeString(body.ObjectID); err != nil || len(body.ObjectID) != 32 ||
+		body.RegistryID == "" || body.LeaseID == "" || body.ContentRef == "" || body.Fence <= 0 ||
+		body.KeyVersion < 0 || body.TargetKeyVersion <= body.KeyVersion {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	if _, err := uuid.Parse(body.RegistryID); err != nil {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	if _, err := uuid.Parse(body.LeaseID); err != nil {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	renewed, err := content.RenewRekeyLease(ctx, r.pool, event.OrgID, body.RegistryID,
+		body.LeaseID, body.Fence, r.config.LeaseSeconds)
+	if err != nil {
+		return r.fail(ctx, event, "content_rekey_lease_renew_failed", true)
+	}
+	if !renewed {
+		if _, err := content.CompleteRekey(ctx, r.pool, event.OrgID, body.RegistryID,
+			body.LeaseID, body.Fence, body.TargetKeyVersion); err != nil {
+			return r.fail(ctx, event, "content_lease_lost", true)
+		}
+		return r.ack(ctx, event)
+	}
+	version, err := rekeyer.Rekey(ctx, event.OrgID, body.ContentRef, body.TargetKeyVersion)
+	if err != nil {
+		return r.fail(ctx, event, "content_rekey_failed", true)
+	}
+	if version < body.TargetKeyVersion {
+		return r.fail(ctx, event, "content_rekey_incomplete", true)
+	}
+	if _, err := content.CompleteRekey(ctx, r.pool, event.OrgID, body.RegistryID,
+		body.LeaseID, body.Fence, body.TargetKeyVersion); err != nil {
+		return r.fail(ctx, event, "content_rekey_complete_failed", true)
 	}
 	return r.ack(ctx, event)
 }

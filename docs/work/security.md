@@ -121,12 +121,13 @@
 **当前验证状态**：**部分**。当前是本地 pilot 实现：`work-content-proxy:8444` 已上线
 （loopback，server TLS + bearer，**不是 mTLS**），自 2026-10-31 起**零真实请求**，
 路由属测试证明而非生产证明。往返/租户隔离/篡改拒收/执行绑定有 PG+HTTP 用例；本机 store 重开、删除状态保持、错主密钥拒收，以及真实 PG＋HTTP proxy/store 重开后按原引用读回密文也有直接用例。该重开证据不等于生产真实流量或备份恢复演练。
-**已实现但未接线**：本地 v2+ 认证信封与 `Local.Rekey` 已落地，legacy v1 保持兼容；当前所有调用点仍为 `keyVersion=1`，`?v=` 仅是引用元数据，DB 生命周期与生产/自动重加密驱动尚未接入；
+**已实现但未接生产**：本地 v2+ 认证信封与 `Local.Rekey` 已落地，legacy v1 保持兼容；当前所有调用点仍为 `keyVersion=1`，`?v=` 仅是引用元数据。0102 已接入 DB lease/fence、`content_rekey` outbox、relay 与显式 repair retry，但生产 timer、主密钥轮换与云 KMS 尚未接入；
 对象存储后端与规模化擦除（内容留存删除清扫）转 R0b。注意区分：输入 24h TTL 清扫
 与 content_shred 交接已实现并有测试（relay），那是输入留存，不是 Content Store
 对象级留存。2026-11-30 仓库新增 0101 稳定 object_id registry、七列 live-holder 检查与
 lease/fence 化 `content_shred_lifecycle` 闭环；该机制为 opt-in，未部署生产 timer，也不等于
-真实 bucket 的对象级擦除或备份内单条删除已经验证。
+真实 bucket 的对象级擦除或备份内单条删除已经验证。0102 增加 `content_rekey` lease/fence
+闭环与死信后的 `repair_required`/显式 retry，同样未接生产 timer 或真实密钥轮换。
 
 **权威代码/测试**：`src/work/internal/content/local.go` + `local_test.go`；
 `src/work/internal/contentproxy/`（`contentproxy_pg_test.go`、`tls_test.go`）；

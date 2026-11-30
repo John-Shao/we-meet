@@ -551,8 +551,9 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 - 每组织输出 `content_refs/content_ref_ids/content_objects/content_live/content_orphans/content_dangling/content_shared_refs/content_tmp/content_invalid_objects/content_invalid_refs/shred_stuck`；`.tmp` 是崩溃遗留，非法 32 位小写 hex 对象/引用单列，不静默当成正常对象。
 - 默认只报不删、异常不退非零；门禁场景设 `WORK_CONTENT_RECONCILE_FAIL_ON_DRIFT=1` 时 drift 退 2，数据库/读数/配置错误仍退 1。`WORK_CONTENT_RECONCILE_GRACE_MINUTES` 默认 15 分钟，仅用于 `shred_stuck` 宽限。
 - 该工具不替代真实 bucket 验证、对象级留存/擦除、轮换或 C17 SLO；当前没有自动 timer，生产执行仍需按窗口授权。
-- 2026-11-30 本地信封批次：`key_version=1` 保持 legacy 原始 nonce/ciphertext 线格式，`key_version>=2` 的新对象使用带 magic/key_version 的认证信封，header＋org 纳入 AAD；legacy v1 仍可解密，`?v=` 仅作引用元数据，实际解密版本以 envelope 为准。`Local.Rekey` 拒绝降级，Linux 以排他目录锁串行化，写入/fsync 临时文件后回读校验版本、解密与明文哈希，再原子 rename；Windows 无排他锁时 fail-closed。该机制尚未接入 DB 生命周期/自动轮换驱动，未改生产配置，也不代表主密钥或云 KMS 已轮换。
+- 2026-11-30 本地信封批次：`key_version=1` 保持 legacy 原始 nonce/ciphertext 线格式，`key_version>=2` 的新对象使用带 magic/key_version 的认证信封，header＋org 纳入 AAD；legacy v1 仍可解密，`?v=` 仅作引用元数据，实际解密版本以 envelope 为准。`Local.Rekey` 拒绝降级，Linux 以排他目录锁串行化，写入/fsync 临时文件后回读校验版本、解密与明文哈希，再原子 rename；Windows 无排他锁时 fail-closed。0102 已把该操作接入 DB lease/fence 与 relay outbox，但自动 timer、生产密钥轮换与云 KMS 仍未接入。
 - 2026-11-30 对象生命周期第一批：0101 以 `org_id+object_id` 建立稳定 registry，`expires_at IS NULL` 永不过期；holder 检查覆盖 audit export、input、artifact version、content reference、runtime intent、dispatch receipt、operation receipt 七列，并忽略非 Content Store 引用。新引用由触发器注册，shredding/shredded 后禁止复活。显式 TTL 到期且无 live holder 时，claim 以 lease/fence 原子写入 `content_shred_lifecycle` outbox；relay 续租、删除、完成 registry、再 ACK，崩溃重放保持幂等。事件死信且租约到期后会以新 fence 重新领取，不会永久卡在 shredding；Content Store 与 registry 均按 URL 解码后的 org 校验引用。`run-content-lifecycle.sh` 默认要求显式 org 清单，未接生产 timer；本批未部署、未改生产数据库。
+- 2026-11-30 rekey/repair 批次：0102 以目标 key_version 领取 active 对象，写入 `content_rekey` outbox；relay 续租、调用 `Local.Rekey`、以 `GREATEST` 更新 registry 后 ACK，重放保持幂等。死信且租约到期后进入 `repair_required`，需显式 `WORK_CONTENT_REKEY_RETRY_REPAIRS=1` 才重新排队；`run-content-rekey.sh` 要求显式 org 与目标版本，未接生产 timer，也不代表主密钥已轮换。
 
 #### 8.2.2 模型用量与回执只读对账
 

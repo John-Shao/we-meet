@@ -1,7 +1,7 @@
 {
   "generatedBy": "node docs/plan/assets/work-r0a-design-2026-10-25/audit-scope.mjs --write",
-  "chainTip": 101,
-  "chainTipCatalog": "catalogs/0101_content_object_lifecycle.json",
+  "chainTip": 102,
+  "chainTipCatalog": "catalogs/0102_content_object_rekey.json",
   "entries": [
     {
       "name": "GET /api/v1.0/admin/work-governance-assignments/",
@@ -445,6 +445,15 @@
       "classification": "external-audit-required"
     },
     {
+      "name": "claim_content_rekey",
+      "surface": "sql-chain",
+      "origin": "src/work/migrations/increments/0102_content_object_rekey.sql",
+      "callableBy": [
+        "work_worker"
+      ],
+      "classification": "external-audit-required"
+    },
+    {
       "name": "claim_content_shred",
       "surface": "sql-chain",
       "origin": "src/work/migrations/increments/0101_content_object_lifecycle.sql",
@@ -493,6 +502,15 @@
       "name": "commit_runtime_checkpoint",
       "surface": "sql-chain",
       "origin": "src/work/migrations/increments/0030_durable_receipt_head_commit.sql",
+      "callableBy": [
+        "work_worker"
+      ],
+      "classification": "external-audit-required"
+    },
+    {
+      "name": "complete_content_rekey",
+      "surface": "sql-chain",
+      "origin": "src/work/migrations/increments/0102_content_object_rekey.sql",
       "callableBy": [
         "work_worker"
       ],
@@ -565,6 +583,15 @@
       "name": "content_object_has_live_holder",
       "surface": "sql-chain",
       "origin": "src/work/migrations/increments/0101_content_object_lifecycle.sql",
+      "callableBy": [
+        "work_worker"
+      ],
+      "classification": "external-audit-required"
+    },
+    {
+      "name": "content_object_rekey_in_progress",
+      "surface": "sql-chain",
+      "origin": "src/work/migrations/increments/0102_content_object_rekey.sql",
       "callableBy": [
         "work_worker"
       ],
@@ -736,7 +763,7 @@
     {
       "name": "governance_seat_events_valid",
       "surface": "sql-duty",
-      "origin": "src/work/migrations/catalogs/0101_content_object_lifecycle.json",
+      "origin": "src/work/migrations/catalogs/0102_content_object_rekey.json",
       "callableBy": [
         "work_api",
         "work_governance_events"
@@ -1041,6 +1068,15 @@
       "classification": "external-audit-required"
     },
     {
+      "name": "renew_content_rekey_lease",
+      "surface": "sql-chain",
+      "origin": "src/work/migrations/increments/0102_content_object_rekey.sql",
+      "callableBy": [
+        "work_worker"
+      ],
+      "classification": "external-audit-required"
+    },
+    {
       "name": "renew_content_shred_lease",
       "surface": "sql-chain",
       "origin": "src/work/migrations/increments/0101_content_object_lifecycle.sql",
@@ -1073,6 +1109,15 @@
       "origin": "src/work/migrations/increments/0057_cancellation_intent_consumer.sql",
       "callableBy": [
         "work_ops"
+      ],
+      "classification": "external-audit-required"
+    },
+    {
+      "name": "retry_content_rekeys",
+      "surface": "sql-chain",
+      "origin": "src/work/migrations/increments/0102_content_object_rekey.sql",
+      "callableBy": [
+        "work_worker"
       ],
       "classification": "external-audit-required"
     },

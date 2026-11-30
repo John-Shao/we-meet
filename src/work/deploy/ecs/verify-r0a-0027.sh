@@ -233,7 +233,8 @@ psql_ro "select 'missing rows against the list this script ships: ' || coalesce(
   (98, '0098_resume_checkpoint_progress'),
   (99, '0099_task_delete_content_references'),
   (100, '0100_egress_rejection_recovery'),
-  (101, '0101_content_object_lifecycle')) expected(version, name)
+  (101, '0101_content_object_lifecycle'),
+  (102, '0102_content_object_rekey')) expected(version, name)
   left join work.schema_migration m on m.version = expected.version and m.name = expected.name
   where m.version is null"
 psql_ro "select 'task_delete_content_references=' || case when
@@ -262,6 +263,15 @@ psql_ro "select 'content_object_lifecycle=' || case when
     and position('work.operation' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
     and (select count(*) from pg_trigger where tgrelid = 'work.content_object'::regclass and tgname = 'content_object_validate_ref') = 1
     and (select count(*) from pg_trigger where tgname = 'content_object_register_operation') = 1
+    then 'true' else 'FALSE' end"
+psql_ro "select 'content_object_rekey=' || case when
+    has_function_privilege('work_worker', 'work.claim_content_rekey(text,text,integer,integer,integer)', 'EXECUTE')
+    and not has_function_privilege('work_api', 'work.claim_content_rekey(text,text,integer,integer,integer)', 'EXECUTE')
+    and position('content_rekey' in pg_get_functiondef('work.claim_content_rekey(text,text,integer,integer,integer)'::regprocedure)) > 0
+    and position('repair_required' in pg_get_functiondef('work.claim_content_rekey(text,text,integer,integer,integer)'::regprocedure)) > 0
+    and position('GREATEST(key_version, p_target_version)' in pg_get_functiondef('work.complete_content_rekey(text,uuid,uuid,bigint,integer)'::regprocedure)) > 0
+    and has_function_privilege('work_worker', 'work.retry_content_rekeys(text,text,integer)', 'EXECUTE')
+    and has_function_privilege('work_worker', 'work.content_object_rekey_in_progress(text,text)', 'EXECUTE')
     then 'true' else 'FALSE' end"
 psql_ro "select 'approval_proof_es256=' || case when
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
