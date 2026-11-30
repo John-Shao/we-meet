@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLocalRoundTripAndTenantIsolation(t *testing.T) {
@@ -32,6 +34,43 @@ func TestLocalRoundTripAndTenantIsolation(t *testing.T) {
 	}
 	if _, err := store.Get(context.Background(), "org_b", ref.ContentRef); err == nil {
 		t.Fatal("cross-organization content reference was accepted")
+	}
+}
+
+func TestExclusiveSnapshotLockBlocksContentWrites(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory flock is exercised by the Linux backup path")
+	}
+	directory := t.TempDir()
+	store, err := NewLocal(bytes.Repeat([]byte{9}, 32), directory, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := lockSnapshot(directory, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		close(started)
+		_, err := store.Put(context.Background(), "org_snapshot", []byte("answer"))
+		done <- err
+	}()
+	<-started
+	select {
+	case err := <-done:
+		t.Fatalf("write completed during an exclusive snapshot: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	lock.unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("write did not resume after the snapshot lock was released")
 	}
 }
 
