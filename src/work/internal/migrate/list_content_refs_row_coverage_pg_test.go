@@ -38,7 +38,7 @@ import (
 )
 
 func contentURI(org, object string) string {
-	return fmt.Sprintf("content://work/%s/%s?v1", org, object)
+	return fmt.Sprintf("content://work/%s/%s?v=1", org, object)
 }
 
 // prepareExecuteWithIntent is prepareExecuteFragment with one difference: the intent_ref is the
@@ -98,7 +98,11 @@ func seedReferencedRun(t *testing.T, admin *pgx.Conn, dbName, org string) plante
 	run := seedRun(t, admin, org)
 	worker := workerConn(t, dbName, org)
 
-	planted := plantedRefs{intent: newUUID(t), delivery: newUUID(t), operation: newUUID(t)}
+	planted := plantedRefs{
+		intent:    refID(org, "intent"),
+		delivery:  refID(org, "delivery"),
+		operation: refID(org, "operation"),
+	}
 	commitFirstHead(t, worker, run)
 	prepareExecuteWithIntent(t, worker, run, contentURI(org, planted.intent))
 

@@ -274,7 +274,7 @@ func TestPublishedArtifactVersionContentCannotBeSwapped(t *testing.T) {
 		INSERT INTO work.artifact_version
 		  (artifact_id, org_id, version_no, content_ref, content_hash, bytes,
 		   media_type, state, provenance)
-		VALUES ('`+immutableArtifact+`', 'org_a', 1, 'content://work/guard-1',
+		VALUES ('`+immutableArtifact+`', 'org_a', 1, 'content://work/org_a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?v=1',
 		        'sha256:guard-1', 40, 'text/markdown', 'staged', '{"kept": 1}'::jsonb)`); err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestPublishedArtifactVersionContentCannotBeSwapped(t *testing.T) {
 		stmt string
 		args []any
 	}{
-		{"content reference", `UPDATE work.artifact_version SET content_ref = 'content://work/forged'`, nil},
+		{"content reference", `UPDATE work.artifact_version SET content_ref = 'content://work/org_a/dddddddddddddddddddddddddddddddd?v=1'`, nil},
 		{"content hash", `UPDATE work.artifact_version SET content_hash = 'sha256:forged'`, nil},
 		{"byte count", `UPDATE work.artifact_version SET bytes = 1`, nil},
 		{"media type", `UPDATE work.artifact_version SET media_type = 'application/octet-stream'`, nil},
@@ -325,7 +325,7 @@ func TestPublishedArtifactVersionContentCannotBeSwapped(t *testing.T) {
 		       (published_at IS NOT NULL)::text
 		FROM work.artifact_version WHERE artifact_id = $1::uuid AND version_no = 1`,
 		immutableArtifact)
-	if intact != "published/content://work/guard-1/sha256:guard-1/40/true/true" {
+	if intact != "published/content://work/org_a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?v=1/sha256:guard-1/40/true/true" {
 		t.Fatalf("published version = %s, want the content identity untouched by every "+
 			"refused update", intact)
 	}
@@ -359,7 +359,7 @@ func TestPublishedArtifactVersionContentCannotBeSwapped(t *testing.T) {
 		INSERT INTO work.artifact_version
 		  (artifact_id, org_id, version_no, content_ref, content_hash, bytes,
 		   media_type, state, provenance)
-		VALUES ('`+immutableArtifact+`', 'org_a', 2, 'content://work/guard-2',
+		VALUES ('`+immutableArtifact+`', 'org_a', 2, 'content://work/org_a/cccccccccccccccccccccccccccccccc?v=1',
 		        'sha256:guard-2', 60, 'text/markdown', 'published', '{}'::jsonb)`); err != nil {
 		t.Fatalf("publishing a second version: %v", err)
 	}

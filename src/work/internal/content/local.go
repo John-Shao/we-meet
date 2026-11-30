@@ -433,7 +433,11 @@ func parseRef(orgID, contentRef string) (string, int, error) {
 	rest := strings.TrimPrefix(contentRef, refPrefix)
 	parts := strings.SplitN(rest, "?", 2)
 	segments := strings.Split(parts[0], "/")
-	if len(segments) != 2 || segments[0] != url.PathEscape(orgID) {
+	if len(segments) != 2 {
+		return "", 0, errors.New("content reference does not belong to the organization")
+	}
+	decodedOrg, decodeErr := url.PathUnescape(segments[0])
+	if decodeErr != nil || decodedOrg != orgID {
 		return "", 0, errors.New("content reference does not belong to the organization")
 	}
 	id, err := hex.DecodeString(segments[1])

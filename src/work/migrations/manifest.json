@@ -1110,6 +1110,17 @@
       "catalog_checksum": "sha256:f87e6c1480f2701033cb413dbe7d8af195ff7bfee11f053e3cc8d937e91aeaba",
       "transactional": true,
       "executable": true
+    },
+    {
+      "version": 101,
+      "name": "0101_content_object_lifecycle",
+      "kind": "increment",
+      "file": "increments/0101_content_object_lifecycle.sql",
+      "checksum": "sha256:be569daf832bee22b830cc50de459e068d97b07edc6ff19902b42a7b29630141",
+      "catalog": "catalogs/0101_content_object_lifecycle.json",
+      "catalog_checksum": "sha256:2d3049112fddbe56ae9bec6e2967c1452bf81fff8dadc0fa3136a88ecc189ba3",
+      "transactional": true,
+      "executable": true
     }
   ]
 }

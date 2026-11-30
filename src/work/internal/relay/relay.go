@@ -7,11 +7,14 @@ package relay
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,6 +71,11 @@ type payload struct {
 	RunID       string   `json:"run_id"`
 	WorkflowID  string   `json:"workflow_id"`
 	ContentRefs []string `json:"content_refs"`
+	ObjectID    string   `json:"object_id"`
+	RegistryID  string   `json:"registry_id"`
+	ContentRef  string   `json:"content_ref"`
+	LeaseID     string   `json:"lease_id"`
+	Fence       int64    `json:"fence"`
 }
 
 type failure struct {
@@ -202,6 +210,8 @@ func (r *Relay) deliver(ctx context.Context, event Event) error {
 		return r.cancel(ctx, event, body.RunID)
 	case "content_shred":
 		return r.shred(ctx, event, body.ContentRefs)
+	case "content_shred_lifecycle":
+		return r.shredLifecycle(ctx, event, body)
 	default:
 		return r.fail(ctx, event, "unknown_outbox_kind", false)
 	}
@@ -245,6 +255,42 @@ func (r *Relay) shred(ctx context.Context, event Event, refs []string) error {
 		if err := r.content.Delete(ctx, event.OrgID, ref); err != nil {
 			return r.fail(ctx, event, "content_delete_failed", true)
 		}
+	}
+	return r.ack(ctx, event)
+}
+
+func (r *Relay) shredLifecycle(ctx context.Context, event Event, body payload) error {
+	if r.content == nil {
+		return r.fail(ctx, event, "content_store_unavailable", true)
+	}
+	if _, err := hex.DecodeString(body.ObjectID); err != nil || len(body.ObjectID) != 32 ||
+		body.RegistryID == "" || body.LeaseID == "" || body.ContentRef == "" || body.Fence <= 0 {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	if _, err := uuid.Parse(body.RegistryID); err != nil {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	if _, err := uuid.Parse(body.LeaseID); err != nil {
+		return r.fail(ctx, event, "invalid_outbox_payload", false)
+	}
+	renewed, err := content.RenewShredLease(ctx, r.pool, event.OrgID, body.RegistryID,
+		body.LeaseID, body.Fence, r.config.LeaseSeconds)
+	if err != nil {
+		return r.fail(ctx, event, "content_lease_renew_failed", true)
+	}
+	if !renewed {
+		if _, err := content.CompleteShred(ctx, r.pool, event.OrgID, body.RegistryID,
+			body.LeaseID, body.Fence); err != nil {
+			return r.fail(ctx, event, "content_lease_lost", true)
+		}
+		return r.ack(ctx, event)
+	}
+	if err := r.content.Delete(ctx, event.OrgID, body.ContentRef); err != nil {
+		return r.fail(ctx, event, "content_delete_failed", true)
+	}
+	if _, err := content.CompleteShred(ctx, r.pool, event.OrgID, body.RegistryID,
+		body.LeaseID, body.Fence); err != nil {
+		return r.fail(ctx, event, "content_shred_complete_failed", true)
 	}
 	return r.ack(ctx, event)
 }

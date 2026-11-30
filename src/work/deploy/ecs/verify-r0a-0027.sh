@@ -232,7 +232,8 @@ psql_ro "select 'missing rows against the list this script ships: ' || coalesce(
   (97, '0097_active_execution_profile'),
   (98, '0098_resume_checkpoint_progress'),
   (99, '0099_task_delete_content_references'),
-  (100, '0100_egress_rejection_recovery')) expected(version, name)
+  (100, '0100_egress_rejection_recovery'),
+  (101, '0101_content_object_lifecycle')) expected(version, name)
   left join work.schema_migration m on m.version = expected.version and m.name = expected.name
   where m.version is null"
 psql_ro "select 'task_delete_content_references=' || case when
@@ -244,6 +245,23 @@ psql_ro "select 'egress_rejection_recovery=' || case when
       where n.nspname = 'work' and p.proname = 'stage_egress_output')) > 0
     and position('rejection_evidence_locator' in (select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'work' and p.proname = 'list_content_refs')) > 0
+    then 'true' else 'FALSE' end"
+psql_ro "select 'content_object_lifecycle=' || case when
+    to_regclass('work.content_object') is not null
+    and (select relrowsecurity and relforcerowsecurity from pg_class where oid = 'work.content_object'::regclass)
+    and has_function_privilege('work_worker', 'work.claim_content_shred(text,text,integer,integer)', 'EXECUTE')
+    and not has_function_privilege('work_api', 'work.claim_content_shred(text,text,integer,integer)', 'EXECUTE')
+    and position('content_shred_lifecycle' in pg_get_functiondef('work.claim_content_shred(text,text,integer,integer)'::regprocedure)) > 0
+    and position('work.content_object_has_live_shred_event' in pg_get_functiondef('work.claim_content_shred(text,text,integer,integer)'::regprocedure)) > 0
+    and position('work.audit_export' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.input_object' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.artifact_version' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.content_reference' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.runtime_execution' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.dispatch_delivery' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and position('work.operation' in pg_get_functiondef('work.content_object_has_live_holder(text,text)'::regprocedure)) > 0
+    and (select count(*) from pg_trigger where tgrelid = 'work.content_object'::regclass and tgname = 'content_object_validate_ref') = 1
+    and (select count(*) from pg_trigger where tgname = 'content_object_register_operation') = 1
     then 'true' else 'FALSE' end"
 psql_ro "select 'approval_proof_es256=' || case when
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace

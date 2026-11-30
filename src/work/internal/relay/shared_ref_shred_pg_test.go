@@ -22,7 +22,7 @@ import (
 // produces the "right" answer.
 
 const (
-	sharedRef      = "content://work/shared-bytes"
+	sharedRef      = "content://work/org_relay/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?v=1"
 	sharedInputA   = "55555555-1111-4111-8111-111111111111" // due immediately
 	sharedInputB   = "55555555-1111-4111-8111-222222222222" // due later
 	sharedArtfact  = "55555555-1111-4111-8111-333333333333"

@@ -204,7 +204,7 @@ func TestAuditExportTokenAndFileExpiry(t *testing.T) {
 	if swept := shredExpiredExports(t, dbName); swept != 1 {
 		t.Fatalf("shred sweep swept %d, want the one expired row", swept)
 	}
-	want := "1/[\"content://work/audit/gate-1\"]/" + exportID +
+	want := "1/[\"content://work/org_a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?v=1\"]/" + exportID +
 		" | expired/NULL/NULL/120/3 | 1/1"
 	if got := exportShredFacts(t, dbName, exportID); got != want {
 		t.Fatalf("shred facts = %q, want one hand-off carrying only the export's own ref, "+

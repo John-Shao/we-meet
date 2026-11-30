@@ -26,11 +26,11 @@ import (
 const (
 	sharedTaskE  = "11111111-1111-4111-8111-555555555555"
 	sharedInputE = "31111111-1111-4111-8111-555555555555"
-	sharedDocRef = "content://work/shared-doc"
+	sharedDocRef = "content://work/org_a/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee?v=1"
 
 	sharedArtifactB  = "91111111-1111-4111-8111-111111111111"
 	sharedArtifactE  = "91111111-1111-4111-8111-555555555555"
-	sharedVersionRef = "content://work/shared-report"
+	sharedVersionRef = "content://work/org_a/ffffffffffffffffffffffffffffffff?v=1"
 )
 
 // seedQuiescentTaskE adds a second task with no run, so a duty delete is legal for both

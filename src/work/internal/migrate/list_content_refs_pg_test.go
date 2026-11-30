@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,11 +13,12 @@ import (
 // refID builds the id part of a content_ref the way the store does; 0032 returns that id, not the
 // whole reference, so the assertions compare ids.
 func refID(org string, tag string) string {
-	return fmt.Sprintf("%s-%s", org, tag)
+	sum := sha256.Sum256([]byte(org + "\x00" + tag))
+	return fmt.Sprintf("%x", sum)[:32]
 }
 
 func contentRef(org string, tag string) string {
-	return fmt.Sprintf("content://work/%s/%s?v1", org, refID(org, tag))
+	return fmt.Sprintf("content://work/%s/%s?v=1", org, refID(org, tag))
 }
 
 // TestListContentRefsStaysInsideItsOwnOrg covers increment 0032 (#80 second half). The function is

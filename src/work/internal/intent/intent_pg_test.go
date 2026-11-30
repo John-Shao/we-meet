@@ -194,7 +194,7 @@ func seedPlanExecution(t *testing.T, org string) *fixture {
 		ON CONFLICT (org_id, subject_id) DO NOTHING;
 		INSERT INTO work.input_object
 		  (id, org_id, subject_id, content_ref, content_hash, bytes)
-		VALUES ('%[3]s', %[1]s, %[2]s, 'content://work/seed/object?v=1',
+		VALUES ('%[3]s', %[1]s, %[2]s, %[9]s,
 		        'sha256:%[8]s', 1);
 		INSERT INTO work.task
 		  (id, org_id, owner_subject_id, state, input_id, title)
@@ -218,7 +218,8 @@ func seedPlanExecution(t *testing.T, org string) *fixture {
 		VALUES ('%[7]s', %[1]s, '%[4]s', '%[6]s', 'plan', 1, 'pi-1',
 		        'registered', now() + interval '1 hour');
 	`, quote(f.org), quote(f.subject), f.inputID, f.taskID, f.snapshotID,
-		f.runID, f.execID, strings.Repeat("a", 64))
+		f.runID, f.execID, strings.Repeat("a", 64),
+		quote("content://work/"+f.org+"/"+strings.Repeat("a", 32)+"?v=1"))
 	if _, err := testAdmin.Exec(testContext(t), seed); err != nil {
 		t.Fatalf("seed fixture: %v", err)
 	}

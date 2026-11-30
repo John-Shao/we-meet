@@ -704,6 +704,42 @@ func TestLocalDeleteIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestLocalRefDecodingMatchesLifecycleRegistry(t *testing.T) {
+	store, err := NewLocal(bytes.Repeat([]byte{30}, 32), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := store.Put(context.Background(), "org_a", []byte("escaped org content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := parseRef("org_a", ref.ContentRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, contentRef := range []string{
+		"content://work/org%5fa/" + id + "?v=1",
+		"content://work/org%5Fa/" + id + "?v=1",
+	} {
+		got, err := store.Get(context.Background(), "org_a", contentRef)
+		if err != nil || !bytes.Equal(got, []byte("escaped org content")) {
+			t.Fatalf("decoded ref %q = %q, %v", contentRef, got, err)
+		}
+	}
+	unicodeRef, err := store.Put(context.Background(), "组织", []byte("unicode org content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unicodeID, _, err := parseRef("组织", unicodeRef.ContentRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(context.Background(), "组织", "content://work/组织/"+unicodeID+"?v=1")
+	if err != nil || !bytes.Equal(got, []byte("unicode org content")) {
+		t.Fatalf("raw UTF-8 org ref = %q, %v", got, err)
+	}
+}
+
 func TestLocalRejectsMalformedRefs(t *testing.T) {
 	validID := strings.Repeat("a", 32)
 	cases := []string{

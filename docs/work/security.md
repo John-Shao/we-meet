@@ -124,7 +124,9 @@
 **已实现但未接线**：本地 v2+ 认证信封与 `Local.Rekey` 已落地，legacy v1 保持兼容；当前所有调用点仍为 `keyVersion=1`，`?v=` 仅是引用元数据，DB 生命周期与生产/自动重加密驱动尚未接入；
 对象存储后端与规模化擦除（内容留存删除清扫）转 R0b。注意区分：输入 24h TTL 清扫
 与 content_shred 交接已实现并有测试（relay），那是输入留存，不是 Content Store
-对象级留存。
+对象级留存。2026-11-30 仓库新增 0101 稳定 object_id registry、七列 live-holder 检查与
+lease/fence 化 `content_shred_lifecycle` 闭环；该机制为 opt-in，未部署生产 timer，也不等于
+真实 bucket 的对象级擦除或备份内单条删除已经验证。
 
 **权威代码/测试**：`src/work/internal/content/local.go` + `local_test.go`；
 `src/work/internal/contentproxy/`（`contentproxy_pg_test.go`、`tls_test.go`）；

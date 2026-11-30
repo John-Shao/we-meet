@@ -39,7 +39,7 @@ func markExportReady(t *testing.T, dbName, exportID string) {
 		var completed []byte
 		return tx.QueryRow(ctx, `
 			SELECT work.complete_audit_export(
-			  $1::uuid, $2, 'content://work/audit/gate-1', 'sha256:0123456789abcdef',
+			  $1::uuid, $2, 'content://work/org_a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?v=1', 'sha256:0123456789abcdef',
 			  120, 3, 3600)`, exportID, "worker-ready",
 		).Scan(&completed)
 	})

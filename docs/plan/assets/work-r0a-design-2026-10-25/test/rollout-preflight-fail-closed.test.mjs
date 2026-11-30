@@ -74,14 +74,14 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'work-preflight-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const releases = join(root, 'releases')
-  const release = join(releases, 'work-release-0100')
+  const release = join(releases, 'work-release-0101')
   const installed = join(root, 'installed')
   const fakeBin = join(root, 'fake-bin')
   const backup = join(root, 'backup')
   for (const dir of [release, installed, fakeBin, backup]) mkdirSync(dir, { recursive: true })
 
   writeFileSync(join(release, 'RELEASE_COMMIT'), '0123456789abcdef\n')
-  writeFileSync(join(release, 'MIGRATION_TAIL'), '100\n')
+  writeFileSync(join(release, 'MIGRATION_TAIL'), '101\n')
   writeFileSync(join(release, 'RELEASE_DIRTY'), '0\n')
   writeFileSync(join(release, 'BINARIES'), `${BINARIES.join('\n')}\n`)
   writeFileSync(join(release, 'rollout-r0a-0027.sh'), '#!/usr/bin/env bash\nsystemctl restart work-api\n')
@@ -159,7 +159,7 @@ exec "$@"
   return { root, release, installed, hostPy, hostService, hostTimer, manifest, run }
 }
 
-test('ledger preflight passes the 62-to-100 starting state and tolerates a CRLF host backup', (t) => {
+test('ledger preflight passes the 62-to-101 starting state and tolerates a CRLF host backup', (t) => {
   const f = fixture(t)
   const ledger = f.run(LEDGER)
   assert.equal(ledger.status, 0, ledger.stderr)
@@ -170,7 +170,7 @@ test('ledger preflight passes the 62-to-100 starting state and tolerates a CRLF 
 
   const pkg = f.run(PACKAGE)
   assert.equal(pkg.status, 0, pkg.stderr)
-  assert.match(pkg.stdout, /MIGRATION_TAIL=100/)
+  assert.match(pkg.stdout, /MIGRATION_TAIL=101/)
   assert.match(pkg.stdout, new RegExp(`declared_binaries=${BINARIES.length}`))
   assert.match(pkg.stdout, /work-content-backup\.py host_sha256=[a-f0-9]{64} package_sha256=[a-f0-9]{64}/)
   assert.match(pkg.stdout, /PF RESULT=PASS/)
@@ -243,7 +243,7 @@ test('a dirty or wrong-tail package is rejected', (t) => {
   const result = f.run(PACKAGE)
   assert.equal(result.status, 1)
   assert.match(result.stderr, /RELEASE_DIRTY is 1, expected 0/)
-  assert.match(result.stderr, /package migration tail is 45, expected 100/)
+  assert.match(result.stderr, /package migration tail is 45, expected 101/)
 })
 
 test('a corrupted package checksum is rejected', (t) => {
