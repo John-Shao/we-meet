@@ -476,6 +476,8 @@ sudo WORK_BACKUP_IDENTITY=/root/work-backups/work-offsite-20261029.agekey \
 
 > **2026-11-29 TTFT 生产者仓库侧补齐**：OpenAI 兼容 egress 改为单次 `stream:true` 请求并增量读取 SSE；reasoning/tool-call 元数据不进入公开答案，`delta.content`、终止原因、request id 与最终 usage 聚合为原终态响应。`work_model_ttft_seconds{org_id,provider,model}` 只在首个非空公开 `delta.content` 到达时采样一次；JSON 回退、响应头、正文首字节、reasoning-only、空答案、拒绝与 `[DONE]` 本身均不冒充 token TTFT。SSE 必须收到完整终止事件与 `[DONE]`，未终止/缺 finish/缺 `[DONE]` 一律 unknown；`stream_options.include_usage` 只对已确认支持该扩展的 provider profile 启用，usage 仅接受终态块。响应体仍受原 raw-byte 上限约束，截断/超限/partial 保持 unknown，不重试、不改签收协议。本批未改生产 env/unit、未增加 egress scrape target、未重启服务；因此生产 TTFT 与 12 项 SLO 仍为 `not_measured`，30 天窗、真实 paging 与 bucket/对象验证结论不变。
 
+> **2026-11-30 C17 观测窗只读复核**：`work-c17-observation-probe.timer` 与 `work-api.service` 均 active，探针 60 秒周期持续运行；Prometheus `/-/ready` 返回 Ready，systemd drop-in 与进程 argv 均确认 `--storage.tsdb.retention.time=30d`。`work-api` 的 `NRestarts=0`，启动时间仍为 `2026-11-24 21:21:48 CST`；`work_api_requests_total{route="/work/v1/bootstrap",status_class="4xx"}` 当前累计 7912，证明合成 401 探针序列仍在积累。该读数只复核观测窗运行状态，不代表 demo/真实组织流量，也不把任何 SLO 标为 met/missed；窗口仍至 `2026-12-24T15:36:10Z`。
+
 ### 7.2 扫描 unit 退出码（值班读法）
 
 | Unit | rc=0 | rc=1 | rc=2 | rc=4 |
