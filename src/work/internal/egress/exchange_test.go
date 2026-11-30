@@ -320,6 +320,52 @@ func TestExecuteProviderRejectionAttachesZeroUsageReceipt(t *testing.T) {
 	}
 }
 
+func TestExecuteRejectionStagesOutputBeforeAttach(t *testing.T) {
+	store := newMemoryStore()
+	gate := newGate()
+	provider := newProvider(t, statusHandler(400, `{"error":{"message":"model not allowed"}}`))
+	exchange := newExchange(gate, provider.provider, store)
+	staged := 0
+	exchange.StageOutput = func(_ context.Context, result egress.ExchangeResult) error {
+		if gate.attachCount() != 0 {
+			t.Fatal("rejection attached before its output manifest was staged")
+		}
+		if result.RejectionEvidence == nil || result.RejectionEvidenceContentRef == "" || result.RejectionEvidenceBytes <= 0 ||
+			result.Receipt == nil || result.ReceiptContentRef == "" || result.ReceiptBytes <= 0 {
+			t.Fatalf("staged rejection lost coordinates: %+v", result)
+		}
+		staged++
+		return nil
+	}
+	result, err := exchange.Execute(context.Background(), newRequest(t))
+	if !errors.Is(err, egress.ErrRejectedNotExecuted) {
+		t.Fatalf("err = %v, want ErrRejectedNotExecuted", err)
+	}
+	if staged != 1 || gate.attachCount() != 1 || !result.Attached {
+		t.Fatalf("staged=%d attach=%d attached=%t, want 1/1/true", staged, gate.attachCount(), result.Attached)
+	}
+}
+
+func TestExecuteRejectionStageFailurePreventsAttach(t *testing.T) {
+	store := newMemoryStore()
+	gate := newGate()
+	provider := newProvider(t, statusHandler(400, `{"error":{"message":"model not allowed"}}`))
+	exchange := newExchange(gate, provider.provider, store)
+	exchange.StageOutput = func(context.Context, egress.ExchangeResult) error {
+		return errors.New("manifest store unavailable")
+	}
+	result, err := exchange.Execute(context.Background(), newRequest(t))
+	if !errors.Is(err, egress.ErrReceiptNotPersisted) {
+		t.Fatalf("err = %v, want ErrReceiptNotPersisted", err)
+	}
+	if result.Outcome != egress.OutcomeRejectedNotExecuted || result.Attached || gate.attachCount() != 0 {
+		t.Fatalf("result=%+v attach=%d, want rejected/not-attached/0", result, gate.attachCount())
+	}
+	if store.putCount() != 2 || provider.requests.Load() != 1 {
+		t.Fatalf("puts=%d provider=%d, want evidence+receipt and one provider call", store.putCount(), provider.requests.Load())
+	}
+}
+
 func TestExecuteRejectionWithoutEvidenceSlotStaysUnknown(t *testing.T) {
 	store := newMemoryStore()
 	gate := newGate()

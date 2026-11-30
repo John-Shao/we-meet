@@ -207,14 +207,25 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return s.outputs.Stage(ctx, presented.org, binding.OperationID, egress.OutputManifest{
+			manifest := egress.OutputManifest{
 				ExecutionID: binding.ExecutionID, AttemptID: binding.AttemptID, RequestHash: documentHash,
 				GatewayInvocationID: decision.GatewayInvocation, WriterGatewayID: s.config.GatewayID,
-				ReceiptSlotID: result.ReceiptSlotID, AnswerRefID: result.Content.RefID,
-				AnswerLocator: result.ContentRef, AnswerHash: result.Content.Hash, AnswerBytes: result.ContentBytes,
+				ReceiptSlotID:  result.ReceiptSlotID,
 				ReceiptLocator: result.ReceiptContentRef, ReceiptHash: result.Receipt.Reference.Hash,
 				ReceiptBodyHash: hash, ReceiptBytes: result.ReceiptBytes, LogicalKey: string(document.LogicalKey),
-			})
+			}
+			if result.Outcome == egress.OutcomeRejectedNotExecuted {
+				manifest.RejectionEvidenceRefID = result.RejectionEvidence.RefID
+				manifest.RejectionEvidenceLocator = result.RejectionEvidenceContentRef
+				manifest.RejectionEvidenceHash = result.RejectionEvidence.Hash
+				manifest.RejectionEvidenceBytes = result.RejectionEvidenceBytes
+			} else {
+				manifest.AnswerRefID = result.Content.RefID
+				manifest.AnswerLocator = result.ContentRef
+				manifest.AnswerHash = result.Content.Hash
+				manifest.AnswerBytes = result.ContentBytes
+			}
+			return s.outputs.Stage(ctx, presented.org, binding.OperationID, manifest)
 		},
 	}
 	result, executeErr := exchange.Execute(ctx, egress.ExchangeRequest{
@@ -231,16 +242,15 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 		RejectionEvidenceRefID: evidenceRefID,
 		Messages:               messages.Input,
 	})
-	if executeErr == nil {
-		// The receipt is attached by now. Register the egress-written answer
-		// and receipt references so the control plane can resolve them when it
-		// commits the canonical successor.
+	if result.Attached && result.Receipt != nil {
+		// The receipt is attached by now. Register every egress-written output
+		// reference so the control plane can resolve success or rejection evidence.
 		if err := s.registerOutputs(ctx, presented.org, binding, string(document.LogicalKey), result); err != nil {
 			stage("registration_failed")
 			writeExchangeResult(w, result, &egress.PersistenceError{Code: codeContentRegistrationFailed}, answerRefID, evidenceRefID)
 			return
 		}
-	} else {
+	} else if executeErr != nil {
 		// The code is a closed enumeration; never log the provider body.
 		log.Printf("work egress invoke execution=%s outcome=%s code=%s sent=%t max_output_tokens=%d",
 			presented.execution, result.Outcome, unknownReasonCode(executeErr),
@@ -257,26 +267,40 @@ func (s *Server) registerOutputs(
 	ctx context.Context, orgID string, binding ExecutionBinding,
 	logicalKey string, result egress.ExchangeResult,
 ) error {
-	if result.Content == nil || result.ContentRef == "" || result.ContentBytes <= 0 {
-		return nil
+	var refs []contentref.Reference
+	if result.Content != nil && result.ContentRef != "" && result.ContentBytes > 0 {
+		refs = append(refs, contentref.Reference{
+			RefID:         result.Content.RefID,
+			OrgID:         orgID,
+			TaskID:        binding.TaskID,
+			RunID:         binding.RunID,
+			ExecutionID:   binding.ExecutionID,
+			Kind:          contentref.KindAnswer,
+			LogicalSlot:   "answer:" + binding.ExecutionID + ":" + logicalKey,
+			ObjectVersion: "v1",
+			ContentRef:    result.ContentRef,
+			ContentHash:   result.Content.Hash,
+			Bytes:         result.ContentBytes,
+			WriterKind:    contentref.WriterEgress,
+			SlotState:     contentref.SlotCommitted,
+		})
 	}
-	answer := contentref.Reference{
-		RefID:         result.Content.RefID,
-		OrgID:         orgID,
-		TaskID:        binding.TaskID,
-		RunID:         binding.RunID,
-		ExecutionID:   binding.ExecutionID,
-		Kind:          contentref.KindAnswer,
-		LogicalSlot:   "answer:" + binding.ExecutionID + ":" + logicalKey,
-		ObjectVersion: "v1",
-		ContentRef:    result.ContentRef,
-		ContentHash:   result.Content.Hash,
-		Bytes:         result.ContentBytes,
-		WriterKind:    contentref.WriterEgress,
-		SlotState:     contentref.SlotCommitted,
-	}
-	if err := s.references.Register(ctx, answer); err != nil {
-		return err
+	if result.RejectionEvidence != nil && result.RejectionEvidenceContentRef != "" && result.RejectionEvidenceBytes > 0 {
+		refs = append(refs, contentref.Reference{
+			RefID:         result.RejectionEvidence.RefID,
+			OrgID:         orgID,
+			TaskID:        binding.TaskID,
+			RunID:         binding.RunID,
+			ExecutionID:   binding.ExecutionID,
+			Kind:          contentref.KindRejectionEvidence,
+			LogicalSlot:   "evidence:" + binding.ExecutionID + ":" + logicalKey,
+			ObjectVersion: "v1",
+			ContentRef:    result.RejectionEvidenceContentRef,
+			ContentHash:   result.RejectionEvidence.Hash,
+			Bytes:         result.RejectionEvidenceBytes,
+			WriterKind:    contentref.WriterEgress,
+			SlotState:     contentref.SlotCommitted,
+		})
 	}
 	if result.Receipt == nil || result.ReceiptContentRef == "" {
 		return nil
@@ -291,7 +315,7 @@ func (s *Server) registerOutputs(
 	if err != nil {
 		return errors.New("receipt_body_invalid")
 	}
-	receipt := contentref.Reference{
+	refs = append(refs, contentref.Reference{
 		RefID:         result.Receipt.Reference.RefID,
 		OrgID:         orgID,
 		TaskID:        binding.TaskID,
@@ -305,8 +329,13 @@ func (s *Server) registerOutputs(
 		Bytes:         result.ReceiptBytes,
 		WriterKind:    contentref.WriterEgress,
 		SlotState:     contentref.SlotCommitted,
+	})
+	for _, ref := range refs {
+		if err := s.references.Register(ctx, ref); err != nil {
+			return err
+		}
 	}
-	return s.references.Register(ctx, receipt)
+	return nil
 }
 
 func deliveryFromBinding(orgID string, binding ExecutionBinding) authz.DeliveryRequest {

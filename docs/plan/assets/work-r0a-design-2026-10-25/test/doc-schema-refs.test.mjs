@@ -152,7 +152,7 @@ for (const [relative, base] of DOC_SOURCES) {
 }
 
 test('the SQL-bearing operator documents and the catalog chain head are both real', () => {
-  assert.match(head, /^00\d\d_/, `unexpected catalog file name ${head}`);
+  assert.match(head, /^0\d\d\d_/, `unexpected catalog file name ${head}`);
   assert.ok(filesWithSql >= 3, `expected at least 3 of the ${DOC_SOURCES.length} sources to carry copy-pasteable SQL, found ${filesWithSql}`);
   assert.ok(scanned >= 40, `only ${scanned} table references scanned - a fence or pattern that stopped matching would silently pass every check below`);
 });

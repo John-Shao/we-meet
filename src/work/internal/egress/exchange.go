@@ -115,7 +115,11 @@ type ExchangeResult struct {
 	// ReceiptContentRef/ReceiptBytes locate and size the stored receipt object.
 	ReceiptContentRef string
 	ReceiptBytes      int64
-	Attached          bool
+	RejectionEvidence *canonical.Reference
+	// RejectionEvidenceContentRef/Bytes locate and size the stored provider evidence.
+	RejectionEvidenceContentRef string
+	RejectionEvidenceBytes      int64
+	Attached                    bool
 }
 
 // Exchange is the trusted send path. It is stateless and safe for concurrent
@@ -371,6 +375,9 @@ func (e *Exchange) recordRejection(
 		return result, &UnknownError{Reason: "rejection_evidence_not_persisted"}
 	}
 	evidence := canonical.Reference{RefID: request.RejectionEvidenceRefID, Hash: evidenceObject.Hash}
+	result.RejectionEvidence = &evidence
+	result.RejectionEvidenceContentRef = evidenceObject.ContentRef
+	result.RejectionEvidenceBytes = int64(len(rejection.Evidence))
 
 	receiptID, idErr := newUUID()
 	if idErr != nil {
@@ -419,6 +426,13 @@ func (e *Exchange) recordRejection(
 	result.Receipt = &StoredReceipt{
 		Reference:  canonical.Reference{RefID: decision.ReceiptSlotID, Hash: receiptHash},
 		ContentRef: receiptObject.ContentRef,
+	}
+	result.ReceiptContentRef = receiptObject.ContentRef
+	result.ReceiptBytes = int64(len(receiptBody))
+	if e.StageOutput != nil {
+		if err := e.StageOutput(ctx, result); err != nil {
+			return result, &PersistenceError{Step: stepReceipt, Code: "output_manifest_unavailable"}
+		}
 	}
 	attachRequest := ReceiptRequest{
 		OrgID:         request.Binding.OrgID,

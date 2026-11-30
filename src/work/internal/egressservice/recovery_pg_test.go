@@ -241,6 +241,86 @@ func TestOutputRecoveryAcrossProcessAfterCommitFailures(t *testing.T) {
 	}
 }
 
+func TestOutputRecoveryRejectionAcrossProcessAfterAttachFailure(t *testing.T) {
+	requirePG(t)
+	tenant := seedExecuteTenant(t, "org_output_rejection_recovery")
+	token, generation := issueEgressCapability(t, tenant)
+	h := newPGHarness(t, func(s *Server) {
+		s.commands = failedAttach{s.commands, false}
+	})
+	h.provider.err = &egress.ProviderRejection{
+		StatusCode: 400,
+		Code:       "invalid_request_error",
+		Evidence:   []byte(`{"error":{"message":"model not allowed"}}`),
+	}
+	requireOutcome(t, postInvoke(t, h.server.URL, tenant, token, generation, tenant.docRef, tenant.docHash), "rejected_not_executed")
+	m := recoveryManifest(t, tenant)
+	if m.RejectionEvidenceRefID == "" || m.RejectionEvidenceLocator == "" || m.RejectionEvidenceHash == "" ||
+		m.RejectionEvidenceBytes <= 0 || m.AnswerRefID != "" || m.ReceiptLocator == "" {
+		t.Fatalf("rejection manifest = %+v", m)
+	}
+	mixed, _ := json.Marshal(m)
+	var mixedDoc map[string]any
+	if err := json.Unmarshal(mixed, &mixedDoc); err != nil {
+		t.Fatal(err)
+	}
+	mixedDoc["answer_ref_id"] = pgUUID(t)
+	mixed, _ = json.Marshal(mixedDoc)
+	mixedErr := workdb.WithWorkerOrgContext(pgContext(t), pgPool, tenant.org, func(tx pgx.Tx) error {
+		_, err := tx.Exec(pgContext(t), `SELECT work.stage_egress_output($1,$2,$3::jsonb)`, tenant.org, tenant.opID, mixed)
+		return err
+	})
+	var mixedPG *pgconn.PgError
+	if !errors.As(mixedErr, &mixedPG) || (mixedPG.Code != "P0001" && mixedPG.Code != "22023") {
+		t.Fatalf("mixed success/rejection manifest accepted: %v", mixedErr)
+	}
+	u, err := url.Parse(m.RejectionEvidenceLocator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	evidenceID := parts[len(parts)-1]
+	var inventory int
+	if err := workdb.WithWorkerOrgContext(pgContext(t), pgPool, tenant.org, func(tx pgx.Tx) error {
+		return tx.QueryRow(pgContext(t), `SELECT count(*) FROM work.list_content_refs($1) id WHERE id=$2`, tenant.org, evidenceID).Scan(&inventory)
+	}); err != nil || inventory != 1 {
+		t.Fatalf("staged evidence inventory count=%d err=%v", inventory, err)
+	}
+	state, _, _, _ := gateFacts(t, tenant.org, tenant.opID)
+	if state != "consumed" {
+		t.Fatalf("gate before recovery = %s, want consumed", state)
+	}
+	h.server.Close()
+	runRecoveryProcess(t, tenant)
+	r := egress.OutputRecovery{Pool: pgPool, Content: pgContent}
+	if err := r.Restore(pgContext(t), tenant.org, tenant.opID); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := contentref.NewRegistry(pgPool).Resolve(pgContext(t), tenant.org, m.RejectionEvidenceRefID)
+	if err != nil || evidence.Kind != contentref.KindRejectionEvidence {
+		t.Fatalf("evidence reference = %+v, %v", evidence, err)
+	}
+	body, err := pgContent.Get(pgContext(t), tenant.org, evidence.ContentRef)
+	if err != nil || !bytes.Equal(body, h.provider.err.(*egress.ProviderRejection).Evidence) {
+		t.Fatalf("evidence body = %q, %v", body, err)
+	}
+	state, slot, _, hash := gateFacts(t, tenant.org, tenant.opID)
+	if state != "receipt_recorded" || slot != m.ReceiptSlotID || hash != m.ReceiptHash {
+		t.Fatalf("gate after recovery = %s/%s/%s", state, slot, hash)
+	}
+	var result string
+	if err := pgAdmin.QueryRow(pgContext(t), `SELECT receipt_result FROM work.dispatch_delivery WHERE org_id=$1 AND operation_id=$2`, tenant.org, tenant.opID).Scan(&result); err != nil || result != "rejected_not_executed" {
+		t.Fatalf("receipt result = %q, %v", result, err)
+	}
+	var count int
+	if err := pgAdmin.QueryRow(pgContext(t), `SELECT count(*) FROM work.content_reference WHERE org_id=$1 AND execution_id=$2 AND kind IN ('rejection_evidence','receipt')`, tenant.org, tenant.execID).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("reference count = %d, %v", count, err)
+	}
+	if h.provider.calls != 1 {
+		t.Fatalf("provider calls = %d, want 1", h.provider.calls)
+	}
+}
+
 func TestOutputRecoveryRefusesTamperingAndTombstones(t *testing.T) {
 	requirePG(t)
 	tenant := seedExecuteTenant(t, "org_output_reject")

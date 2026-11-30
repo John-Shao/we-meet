@@ -16,21 +16,25 @@ import (
 )
 
 type OutputManifest struct {
-	ExecutionID         string `json:"execution_id"`
-	AttemptID           string `json:"attempt_id"`
-	RequestHash         string `json:"request_hash"`
-	GatewayInvocationID string `json:"gateway_invocation_id"`
-	WriterGatewayID     string `json:"writer_gateway_id"`
-	ReceiptSlotID       string `json:"receipt_slot_id"`
-	AnswerRefID         string `json:"answer_ref_id"`
-	AnswerLocator       string `json:"answer_locator"`
-	AnswerHash          string `json:"answer_hash"`
-	AnswerBytes         int64  `json:"answer_bytes"`
-	ReceiptLocator      string `json:"receipt_locator"`
-	ReceiptHash         string `json:"receipt_hash"`
-	ReceiptBodyHash     string `json:"receipt_body_hash"`
-	ReceiptBytes        int64  `json:"receipt_bytes"`
-	LogicalKey          string `json:"logical_key"`
+	ExecutionID              string `json:"execution_id"`
+	AttemptID                string `json:"attempt_id"`
+	RequestHash              string `json:"request_hash"`
+	GatewayInvocationID      string `json:"gateway_invocation_id"`
+	WriterGatewayID          string `json:"writer_gateway_id"`
+	ReceiptSlotID            string `json:"receipt_slot_id"`
+	AnswerRefID              string `json:"answer_ref_id,omitempty"`
+	AnswerLocator            string `json:"answer_locator,omitempty"`
+	AnswerHash               string `json:"answer_hash,omitempty"`
+	AnswerBytes              int64  `json:"answer_bytes,omitempty"`
+	RejectionEvidenceRefID   string `json:"rejection_evidence_ref_id,omitempty"`
+	RejectionEvidenceLocator string `json:"rejection_evidence_locator,omitempty"`
+	RejectionEvidenceHash    string `json:"rejection_evidence_hash,omitempty"`
+	RejectionEvidenceBytes   int64  `json:"rejection_evidence_bytes,omitempty"`
+	ReceiptLocator           string `json:"receipt_locator"`
+	ReceiptHash              string `json:"receipt_hash"`
+	ReceiptBodyHash          string `json:"receipt_body_hash"`
+	ReceiptBytes             int64  `json:"receipt_bytes"`
+	LogicalKey               string `json:"logical_key"`
 }
 
 type OutputStager interface {
@@ -97,40 +101,73 @@ func (r *OutputRecovery) Restore(ctx context.Context, orgID, operationID string)
 		OrgID: orgID, TaskID: taskID, RunID: runID, OperationID: operationID,
 		AttemptID: m.AttemptID, ExecutionID: m.ExecutionID, RequestHash: m.RequestHash, ReceiptHash: m.ReceiptHash,
 	})
-	if err != nil || verified.Outcome != canonical.OutcomeSucceeded || verified.Content == nil ||
-		verified.Content.RefID != m.AnswerRefID || verified.Content.Hash != m.AnswerHash ||
-		verified.Receipt.ContentBytes != m.AnswerBytes || verified.Receipt.WriterGatewayID != m.WriterGatewayID ||
+	if err != nil || verified.Receipt.WriterGatewayID != m.WriterGatewayID ||
 		string(verified.Receipt.LogicalKey) != m.LogicalKey {
 		return ErrOutputRecoveryInvalid
 	}
-	answer, err := r.Content.Get(ctx, orgID, m.AnswerLocator)
-	if err != nil {
-		return classifyOutputRecoveryError(err)
+	type outputReference struct {
+		id, kind, locator, hash string
+		bytes                   int64
 	}
-	answerHash, err := canonical.BodyHash(answer)
-	if err != nil || answerHash != m.AnswerHash || int64(len(answer)) != m.AnswerBytes {
-		return ErrOutputRecoveryInvalid
+	var refs []outputReference
+	receiptResult := "success"
+	if m.RejectionEvidenceRefID != "" {
+		if m.AnswerRefID != "" || m.AnswerLocator != "" || m.AnswerHash != "" || m.AnswerBytes != 0 ||
+			verified.Outcome != canonical.OutcomeRejectedNotExec || verified.Content != nil ||
+			verified.Receipt.ContentBytes != 0 || !verified.Receipt.Usage.IsZeroBilled() ||
+			verified.Receipt.Usage.Source != canonical.UsageProvider ||
+			verified.Receipt.RejectionEvidence == nil ||
+			verified.Receipt.RejectionEvidence.RefID != m.RejectionEvidenceRefID ||
+			verified.Receipt.RejectionEvidence.Hash != m.RejectionEvidenceHash {
+			return ErrOutputRecoveryInvalid
+		}
+		evidence, err := r.Content.Get(ctx, orgID, m.RejectionEvidenceLocator)
+		if err != nil {
+			return classifyOutputRecoveryError(err)
+		}
+		evidenceHash, err := canonical.BodyHash(evidence)
+		if err != nil || evidenceHash != m.RejectionEvidenceHash || int64(len(evidence)) != m.RejectionEvidenceBytes {
+			return ErrOutputRecoveryInvalid
+		}
+		refs = append(refs,
+			outputReference{m.RejectionEvidenceRefID, "rejection_evidence", m.RejectionEvidenceLocator, m.RejectionEvidenceHash, m.RejectionEvidenceBytes},
+			outputReference{m.ReceiptSlotID, "receipt", m.ReceiptLocator, m.ReceiptBodyHash, m.ReceiptBytes},
+		)
+		receiptResult = "rejected_not_executed"
+	} else {
+		if m.RejectionEvidenceLocator != "" || m.RejectionEvidenceHash != "" || m.RejectionEvidenceBytes != 0 ||
+			verified.Outcome != canonical.OutcomeSucceeded || verified.Content == nil ||
+			verified.Content.RefID != m.AnswerRefID || verified.Content.Hash != m.AnswerHash ||
+			verified.Receipt.ContentBytes != m.AnswerBytes {
+			return ErrOutputRecoveryInvalid
+		}
+		answer, err := r.Content.Get(ctx, orgID, m.AnswerLocator)
+		if err != nil {
+			return classifyOutputRecoveryError(err)
+		}
+		answerHash, err := canonical.BodyHash(answer)
+		if err != nil || answerHash != m.AnswerHash || int64(len(answer)) != m.AnswerBytes {
+			return ErrOutputRecoveryInvalid
+		}
+		refs = append(refs,
+			outputReference{m.AnswerRefID, "answer", m.AnswerLocator, m.AnswerHash, m.AnswerBytes},
+			outputReference{m.ReceiptSlotID, "receipt", m.ReceiptLocator, m.ReceiptBodyHash, m.ReceiptBytes},
+		)
 	}
 	err = workdb.WithWorkerOrgContext(ctx, r.Pool, orgID, func(tx pgx.Tx) error {
 		// Revalidate the immutable manifest under the same locks as registration and attach.
 		if _, err := tx.Exec(ctx, `SELECT work.stage_egress_output($1,$2,$3::jsonb)`, orgID, operationID, raw); err != nil {
 			return err
 		}
-		for _, ref := range []struct {
-			id, kind, locator, hash string
-			bytes                   int64
-		}{
-			{m.AnswerRefID, "answer", m.AnswerLocator, m.AnswerHash, m.AnswerBytes},
-			{m.ReceiptSlotID, "receipt", m.ReceiptLocator, m.ReceiptBodyHash, m.ReceiptBytes},
-		} {
+		for _, ref := range refs {
 			if _, err := tx.Exec(ctx, `SELECT work.register_content_reference($1,$2,$3,$4,$5,$6,$7,'v1',$8,$9,$10,'egress')`,
 				orgID, ref.id, taskID, runID, m.ExecutionID, ref.kind, ref.kind+":"+m.ExecutionID+":"+m.LogicalKey,
 				ref.locator, ref.hash, ref.bytes); err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `SELECT work.attach_dispatch_receipt($1,$2,$3,$4,$5,'success',$6)`,
-			orgID, operationID, m.ReceiptSlotID, m.ReceiptLocator, m.ReceiptHash, verified.Receipt.ProviderRequestID)
+		_, err := tx.Exec(ctx, `SELECT work.attach_dispatch_receipt($1,$2,$3,$4,$5,$6,$7)`,
+			orgID, operationID, m.ReceiptSlotID, m.ReceiptLocator, m.ReceiptHash, receiptResult, deref(verified.Receipt.ProviderRequestID))
 		return err
 	})
 	if err != nil {

@@ -1099,6 +1099,17 @@
       "catalog_checksum": "sha256:548ced1ff89782e1c3e47cebee6182f7e91802451246ac1ed7c4bbab7dcb596f",
       "transactional": true,
       "executable": true
+    },
+    {
+      "version": 100,
+      "name": "0100_egress_rejection_recovery",
+      "kind": "increment",
+      "file": "increments/0100_egress_rejection_recovery.sql",
+      "checksum": "sha256:830bddc7e017158732dad7292d00979014887a6340ad06b4d37cc77aab2d6aaa",
+      "catalog": "catalogs/0100_egress_rejection_recovery.json",
+      "catalog_checksum": "sha256:f87e6c1480f2701033cb413dbe7d8af195ff7bfee11f053e3cc8d937e91aeaba",
+      "transactional": true,
+      "executable": true
     }
   ]
 }

@@ -262,6 +262,7 @@ type harness struct {
 	references *fakeReferences
 	bindings   *fakeBindings
 	store      *memoryStore
+	outputs    *fakeOutputStager
 	factory    *fakeFactory
 	provider   *fakeProvider
 	server     *httptest.Server
@@ -283,6 +284,7 @@ func newHarness(t *testing.T) *harness {
 		references: newFakeReferences(),
 		bindings:   &fakeBindings{},
 		store:      newMemoryStore(),
+		outputs:    &fakeOutputStager{},
 		provider: &fakeProvider{response: egress.ProviderResponse{
 			Answer:            []byte(testAnswer),
 			ProviderRequestID: "provider-request-1",
@@ -304,7 +306,7 @@ func newHarness(t *testing.T) *harness {
 		References: h.references,
 		Executions: h.bindings,
 		Content:    h.store,
-		Outputs:    &fakeOutputStager{},
+		Outputs:    h.outputs,
 		Factory:    h.factory.build,
 	})
 	if err != nil {
@@ -621,6 +623,40 @@ func TestInvokeSuccessCallsProviderOnceAndAttachesOnce(t *testing.T) {
 		t.Fatalf("code = %q on success", response.call.Code)
 	}
 	requireNoLeak(t, response.body)
+}
+
+func TestInvokeRejectionStagesEvidenceAndRegistersReceipt(t *testing.T) {
+	h := newHarness(t)
+	h.provider.err = &egress.ProviderRejection{
+		StatusCode: 400,
+		Code:       "invalid_request_error",
+		Evidence:   []byte(`{"error":{"message":"model not allowed"}}`),
+	}
+	response := h.postValid(t)
+	requireOutcome(t, response, egress.OutcomeRejectedNotExecuted)
+	if h.provider.calls != 1 || h.commands.attachCalls != 1 {
+		t.Fatalf("provider=%d attach=%d, want 1/1", h.provider.calls, h.commands.attachCalls)
+	}
+	if got := h.commands.attaches[0].ReceiptResult; got != authz.ReceiptRejectedNotExecuted {
+		t.Fatalf("attach result = %s, want rejected_not_executed", got)
+	}
+	if len(h.outputs.manifests) != 1 {
+		t.Fatalf("staged manifests = %d, want 1", len(h.outputs.manifests))
+	}
+	manifest := h.outputs.manifests[0]
+	if manifest.AnswerRefID != "" || manifest.AnswerLocator != "" || manifest.AnswerHash != "" || manifest.AnswerBytes != 0 ||
+		manifest.RejectionEvidenceRefID == "" || manifest.RejectionEvidenceLocator == "" ||
+		manifest.RejectionEvidenceHash == "" || manifest.RejectionEvidenceBytes <= 0 ||
+		manifest.ReceiptLocator == "" || manifest.ReceiptHash == "" || manifest.ReceiptBodyHash == "" {
+		t.Fatalf("rejection manifest = %+v", manifest)
+	}
+	if len(h.references.registered) != 2 {
+		t.Fatalf("registered references = %d, want evidence + receipt", len(h.references.registered))
+	}
+	if h.references.registered[0].Kind != contentref.KindRejectionEvidence ||
+		h.references.registered[1].Kind != contentref.KindReceipt {
+		t.Fatalf("registered kinds = %s/%s", h.references.registered[0].Kind, h.references.registered[1].Kind)
+	}
 }
 
 func TestRequestHashMismatchIsRefusedBeforeConsume(t *testing.T) {

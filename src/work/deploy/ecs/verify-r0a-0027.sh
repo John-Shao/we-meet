@@ -231,12 +231,19 @@ psql_ro "select 'missing rows against the list this script ships: ' || coalesce(
   (96, '0096_execution_profile_list'),
   (97, '0097_active_execution_profile'),
   (98, '0098_resume_checkpoint_progress'),
-  (99, '0099_task_delete_content_references')) expected(version, name)
+  (99, '0099_task_delete_content_references'),
+  (100, '0100_egress_rejection_recovery')) expected(version, name)
   left join work.schema_migration m on m.version = expected.version and m.name = expected.name
   where m.version is null"
 psql_ro "select 'task_delete_content_references=' || case when
     position('FROM work.content_reference cr' in (select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'work' and p.proname = 'delete_task_core')) > 0
+    then 'true' else 'FALSE' end"
+psql_ro "select 'egress_rejection_recovery=' || case when
+    position('rejection_evidence_locator' in (select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'work' and p.proname = 'stage_egress_output')) > 0
+    and position('rejection_evidence_locator' in (select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'work' and p.proname = 'list_content_refs')) > 0
     then 'true' else 'FALSE' end"
 psql_ro "select 'approval_proof_es256=' || case when
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
