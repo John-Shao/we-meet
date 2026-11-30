@@ -136,6 +136,33 @@ if [[ "$OPEN_RUNS" != "0" ]]; then
   echo "ERROR: refusing API swap while $OPEN_RUNS runs are in flight" >&2
   exit 1
 fi
+metrics_orgs="$(sed -n 's/^WORK_METRICS_ORGS=//p' /etc/work/work-api.env | tail -n 1)"
+if [[ -z "$metrics_orgs" ]]; then
+  echo "ERROR: WORK_METRICS_ORGS must list the exact organization roster before enabling work-api metrics" >&2
+  exit 1
+fi
+if [[ "$metrics_orgs" == \"*\" || "$metrics_orgs" == \'*\' ]]; then
+  metrics_orgs="${metrics_orgs:1:${#metrics_orgs}-2}"
+fi
+IFS=',' read -r -a configured_orgs <<< "$metrics_orgs"
+declare -A seen_orgs=()
+normalized_orgs=()
+for org in "${configured_orgs[@]}"; do
+  org="${org#"${org%%[![:space:]]*}"}"
+  org="${org%"${org##*[![:space:]]}"}"
+  if [[ -z "$org" || -n "${seen_orgs[$org]:-}" ]]; then
+    echo "ERROR: WORK_METRICS_ORGS contains an empty or duplicate organization" >&2
+    exit 1
+  fi
+  seen_orgs[$org]=1
+  normalized_orgs+=("$org")
+done
+normalized_csv="$(printf '%s\n' "${normalized_orgs[@]}" | LC_ALL=C sort | paste -sd, -)"
+database_csv="$(runuser -u postgres -- psql -d work -Atc "select coalesce(string_agg(id, ',' order by id collate \"C\"), '') from work.org")"
+if [[ "$normalized_csv" != "$database_csv" ]]; then
+  echo "ERROR: WORK_METRICS_ORGS does not exactly match work.org" >&2
+  exit 1
+fi
 API_TOUCHED=1
 systemctl stop work-api
 install -m 0755 -o root -g root "$RELEASE/bin/work-api" /usr/local/bin/work-api

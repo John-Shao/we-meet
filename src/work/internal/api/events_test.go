@@ -106,6 +106,7 @@ func TestTaskEventsMetricsCountDeliveredAndResync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	server.SetMetricsOrgIDs([]string{"org_a"})
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
 	token := bootstrapCSRF(t, httpServer.URL)

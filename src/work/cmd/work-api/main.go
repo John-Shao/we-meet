@@ -63,6 +63,7 @@ func run(ctx context.Context) error {
 	}
 	server.SetRuntimeVersion(requiredEnv("WORK_RUNTIME_VERSION"))
 	server.SetProviderMasterKey(contentKey)
+	server.SetMetricsOrgIDs(strings.Split(os.Getenv("WORK_METRICS_ORGS"), ","))
 	// The same mTLS Host client verifies the desktop Bearer plane over the v3
 	// access port; the device face fails closed until this is wired (§1.1).
 	server.SetBearerVerifier(hostClient)
@@ -123,8 +124,8 @@ func run(ctx context.Context) error {
 	}()
 	var metricsServer *http.Server
 	if metricsAddr := strings.TrimSpace(os.Getenv("WORK_METRICS_ADDR")); metricsAddr != "" {
-		if !loopbackListenAddr(metricsAddr) {
-			return fmt.Errorf("WORK_METRICS_ADDR must be a loopback address")
+		if err := validateMetricsListener(metricsAddr, server.HasMetricsOrgIDs()); err != nil {
+			return err
 		}
 		metricsServer = &http.Server{
 			Addr:              metricsAddr,
@@ -162,6 +163,16 @@ func loopbackListenAddr(address string) bool {
 	default:
 		return false
 	}
+}
+
+func validateMetricsListener(address string, hasOrgRoster bool) error {
+	if !loopbackListenAddr(address) {
+		return fmt.Errorf("WORK_METRICS_ADDR must be a loopback address")
+	}
+	if !hasOrgRoster {
+		return fmt.Errorf("WORK_METRICS_ORGS is required when WORK_METRICS_ADDR is enabled")
+	}
+	return nil
 }
 
 // shutdownGrace bounds how long an orderly drain waits for in-flight requests.

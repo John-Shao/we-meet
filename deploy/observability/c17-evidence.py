@@ -101,8 +101,9 @@ def load_specs(contract_path, source_jobs=None):
             "<=",
         ),
         "unknown_age_p95_min": (
-            "histogram_quantile(0.95, sum by (org_id, le) (rate(work_unknown_operation_age_minutes_bucket[7d])))",
-            None,
+            "(histogram_quantile(0.95, sum by (org_id, le) (rate(work_unknown_operation_age_minutes_bucket[7d]))) >= 0) "
+            'or (0 * sum by (org_id) (increase(work_unknown_operation_age_minutes_bucket{le="+Inf"}[7d])))',
+            "work-api",
             1,
             "<=",
         ),

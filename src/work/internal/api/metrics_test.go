@@ -268,6 +268,72 @@ func TestAPIMetricsHTTPScrapeCarriesBoundedSyntheticLabels(t *testing.T) {
 	}
 }
 
+func TestAPIMetricsRuntimeSnapshotUsesBoundedLabelsAndExplicitZeros(t *testing.T) {
+	metrics := newAPIMetrics()
+	metrics.applyRuntimeMetrics(map[string]runtimeOrgMetrics{
+		"org_a": {unknownAges: []float64{5, 20}, unsettledReservations: 2},
+		"org_b": {},
+	})
+
+	families, err := metrics.registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := labeledMetric(t, metricFamily(t, families, "work_unknown_operations"),
+		map[string]string{"org_id": "org_a"}).GetGauge().GetValue(); got != 2 {
+		t.Fatalf("org_a unknown operations = %v, want 2", got)
+	}
+	if got := labeledMetric(t, metricFamily(t, families, "work_unknown_operations"),
+		map[string]string{"org_id": "org_b"}).GetGauge().GetValue(); got != 0 {
+		t.Fatalf("org_b unknown operations = %v, want explicit zero", got)
+	}
+	if got := labeledMetric(t, metricFamily(t, families, "work_unknown_operation_age_minutes_max"),
+		map[string]string{"org_id": "org_a"}).GetGauge().GetValue(); got != 20 {
+		t.Fatalf("org_a max age = %v, want 20", got)
+	}
+	histogram := labeledMetric(t, metricFamily(t, families, "work_unknown_operation_age_minutes"),
+		map[string]string{"org_id": "org_a"}).GetHistogram()
+	if histogram.GetSampleCount() != 2 || histogram.GetSampleSum() != 25 {
+		t.Fatalf("org_a age histogram = count %d sum %v, want 2 and 25",
+			histogram.GetSampleCount(), histogram.GetSampleSum())
+	}
+	if got := labeledMetric(t, metricFamily(t, families, "work_unknown_operation_age_minutes"),
+		map[string]string{"org_id": "org_b"}).GetHistogram().GetSampleCount(); got != 0 {
+		t.Fatalf("org_b age histogram count = %d, want explicit zero", got)
+	}
+	if got := labeledMetric(t, metricFamily(t, families, "work_quota_unsettled_reservations"),
+		map[string]string{"org_id": "org_a"}).GetGauge().GetValue(); got != 2 {
+		t.Fatalf("org_a unsettled reservations = %v, want 2", got)
+	}
+}
+
+func TestMetricsOrgRosterIsNormalized(t *testing.T) {
+	server := &Server{metrics: newAPIMetrics()}
+	server.SetMetricsOrgIDs([]string{" org_b ", "", "org_a", "org_b"})
+	if got := strings.Join(server.metricsOrgIDs, ","); got != "org_a,org_b" {
+		t.Fatalf("metrics org roster = %q, want org_a,org_b", got)
+	}
+}
+
+func TestMetricsHandlerFailsClosedOnRuntimeCollectionError(t *testing.T) {
+	server := &Server{metrics: newAPIMetrics()}
+	response := httptest.NewRecorder()
+	server.MetricsHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured runtime metrics status = %d, want 503", response.Code)
+	}
+
+	server.SetMetricsOrgIDs([]string{"org_a"})
+	response = httptest.NewRecorder()
+	server.MetricsHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("failed runtime metrics status = %d, want 503", response.Code)
+	}
+	if strings.Contains(response.Body.String(), "work_unknown_operations") {
+		t.Fatal("failed runtime collection exposed stale runtime metrics")
+	}
+}
+
 func metricFamily(t *testing.T, families []*dto.MetricFamily, name string) *dto.MetricFamily {
 	t.Helper()
 	for _, family := range families {

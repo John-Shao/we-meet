@@ -363,7 +363,6 @@ services:
       WORK_HOST_CLIENT_KEY: /fixture/pki/parent.key
       WORK_HOST_CA: /fixture/ca/ca.crt
       WORK_LISTEN_ADDR: 127.0.0.1:8080
-      WORK_METRICS_ADDR: 127.0.0.1:19090
       WORK_EGRESS_URL: https://127.0.0.1:8445
       WORK_EGRESS_CA: /fixture/ca/ca.crt
       WORK_EGRESS_SERVER_NAME: 127.0.0.1

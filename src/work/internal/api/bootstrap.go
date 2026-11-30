@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 
@@ -83,6 +84,7 @@ type Server struct {
 	prober         ProviderProber
 	deviceCA       *deviceca.CA
 	metrics        *apiMetrics
+	metricsOrgIDs  []string
 	shutdown       chan struct{}
 	shutdownOnce   sync.Once
 }
@@ -170,8 +172,34 @@ func NewServerWithContent(
 	}, nil
 }
 
+func (s *Server) SetMetricsOrgIDs(orgIDs []string) {
+	seen := make(map[string]struct{}, len(orgIDs))
+	for _, orgID := range orgIDs {
+		if value := strings.TrimSpace(orgID); value != "" {
+			seen[value] = struct{}{}
+		}
+	}
+	s.metricsOrgIDs = s.metricsOrgIDs[:0]
+	for orgID := range seen {
+		s.metricsOrgIDs = append(s.metricsOrgIDs, orgID)
+	}
+	sort.Strings(s.metricsOrgIDs)
+}
+
+func (s *Server) HasMetricsOrgIDs() bool {
+	return len(s.metricsOrgIDs) > 0
+}
+
 func (s *Server) MetricsHandler() http.Handler {
-	return s.metrics.handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.metrics.runtimeMu.Lock()
+		defer s.metrics.runtimeMu.Unlock()
+		if err := s.collectRuntimeMetrics(r.Context()); err != nil {
+			http.Error(w, "runtime metrics unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		s.metrics.handler().ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) Handler() http.Handler {

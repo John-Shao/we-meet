@@ -178,6 +178,38 @@ class ObservabilityConfigTests(unittest.TestCase):
         self.assertIn('[[ "$api_active_enter" == "$WORK_C17_API_ACTIVE_ENTER" ]]', verify)
         self.assertIn('"$RELEASE"/systemd/work-observability-*.service', install)
 
+    def test_installer_roster_gate_rejects_partial_duplicate_and_unknown_orgs(self):
+        script = (ROOT / "install.sh").read_text()
+        start = script.index('metrics_orgs="$(sed')
+        end = script.index("API_TOUCHED=1", start)
+        gate = script[start:end]
+        cases = [
+            ("org_a", "org_a", 0, ""),
+            (" org_a , org_b ", "org_a,org_b", 0, ""),
+            ('"org_a,org_b"', "org_a,org_b", 0, ""),
+            ("'org_a,org_b'", "org_a,org_b", 0, ""),
+            ("org_a", "org_a,org_b", 1, "does not exactly match"),
+            ("org_a,org_a", "org_a", 1, "empty or duplicate"),
+            ("org_a,org_c", "org_a,org_b", 1, "does not exactly match"),
+            ("", "org_a", 1, "must list the exact organization roster"),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            env_file = Path(temp) / "work-api.env"
+            rendered = gate.replace("/etc/work/work-api.env", env_file.as_posix())
+            for configured, database, expected_rc, message in cases:
+                with self.subTest(configured=configured, database=database):
+                    env_file.write_text(f"WORK_METRICS_ORGS={configured}\n")
+                    mock = f'runuser() {{ printf "%s\\n" "{database}"; }}\n'
+                    result = subprocess.run(
+                        [bash_executable(), "-s"],
+                        input="set -euo pipefail\n" + mock + rendered,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, expected_rc, result.stdout + result.stderr)
+                    if message:
+                        self.assertIn(message, result.stderr)
+
     def test_install_failure_restores_api_and_removes_partial_stack(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "host"
@@ -210,7 +242,7 @@ class ObservabilityConfigTests(unittest.TestCase):
             api.chmod(0o755)
             env = root / "etc/work/work-api.env"
             env.parent.mkdir(parents=True)
-            env.write_text("WORK_LISTEN_ADDR=127.0.0.1:8080\n")
+            env.write_text("WORK_LISTEN_ADDR=127.0.0.1:8080\nWORK_METRICS_ORGS=org_a\n")
             (root / "etc/systemd/system").mkdir(parents=True)
             systemctl_log = Path(temp) / "systemctl.log"
 
@@ -223,7 +255,7 @@ class ObservabilityConfigTests(unittest.TestCase):
 id() { if [[ "$1" == "-u" ]]; then echo 0; fi; return 0; }
 getent() { return 0; }
 ss() { return 0; }
-runuser() { echo 0; }
+runuser() { if [[ "$*" == *string_agg* ]]; then printf 'org_a\n'; else echo 0; fi; }
 curl() { return 0; }
 openssl() { echo 000000000000000000000000000000000000000000000000; }
 systemd-analyze() { return 0; }
@@ -264,7 +296,7 @@ dpkg-deb() {
             )
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(api.read_text(), "old-api\n")
-            self.assertEqual(env.read_text(), "WORK_LISTEN_ADDR=127.0.0.1:8080\n")
+            self.assertEqual(env.read_text(), "WORK_LISTEN_ADDR=127.0.0.1:8080\nWORK_METRICS_ORGS=org_a\n")
             self.assertFalse((root / "etc/work-observability").exists())
             self.assertTrue(list((root / "etc").glob("work-observability.install-failed-*")), result.stdout + result.stderr + "\n" + repr(list((root / "etc").iterdir())))
             self.assertFalse((root / "opt/work-observability/current").exists())
@@ -284,6 +316,7 @@ dpkg-deb() {
         install = (ROOT / "install.sh").read_text()
         rollback = (ROOT / "rollback.sh").read_text()
         self.assertIn('refusing to install a dirty observability release', install)
+        self.assertIn('WORK_METRICS_ORGS must list the exact organization roster', install)
         self.assertIn('for binary in prometheus promtool alertmanager amtool', install)
         self.assertNotIn('tar -xzf "$RELEASE/third-party/$PROMETHEUS_ARCHIVE"', install)
         self.assertNotIn('tar -xzf "$RELEASE/third-party/$ALERTMANAGER_ARCHIVE"', install)

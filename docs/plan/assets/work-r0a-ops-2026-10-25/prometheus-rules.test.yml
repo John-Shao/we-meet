@@ -487,6 +487,35 @@ tests:
       - eval_time: 5m
         alertname: WorkUnknownOperationAgeHigh
         exp_alerts: []
+  # WorkUnknownOperationAgeHigh: a scraped zero-observation histogram is healthy, not NaN.
+  - interval: 1m
+    input_series:
+      - series: 'work_unknown_operation_age_minutes_max{org_id="org1"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="1"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="5"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="10"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="15"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="30"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="60"}'
+        values: '0+0x30'
+      - series: 'work_unknown_operation_age_minutes_bucket{org_id="org1",le="+Inf"}'
+        values: '0+0x30'
+    promql_expr_test:
+      - expr: work:slo_unknown_age:p95_5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'work:slo_unknown_age:p95_5m{mode="slo",org_id="org1",slo="unknown_age_p95_min"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WorkUnknownOperationAgeHigh
+        exp_alerts: []
   # WorkQuotaReconciliationDiff
   - interval: 1m
     input_series:
@@ -520,15 +549,16 @@ tests:
       - series: 'work_quota_unsettled_reservations{org_id="org1"}'
         values: '1+0x60'
     alert_rule_test:
-      - eval_time: 40m
+      - eval_time: 1m
         alertname: WorkQuotaUnsettledReservations
         exp_alerts:
           - exp_labels:
               alert_class: "operational"
+              org_id: "org1"
               severity: "ticket"
               slo: "quota_reconciliation_diff_tokens"
             exp_annotations:
-              org_id: ""
+              org_id: "org1"
               runbook: "work-r0a-data-design-2026-10-25.md#5-领域命令"
               summary: "存在超过 30 分钟未结算的配额预留"
   # WorkQuotaUnsettledReservations

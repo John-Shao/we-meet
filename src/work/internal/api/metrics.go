@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -12,10 +13,15 @@ import (
 )
 
 type apiMetrics struct {
-	registry        *prometheus.Registry
-	requests        *prometheus.CounterVec
-	requestDuration *prometheus.HistogramVec
-	sseEvents       *prometheus.CounterVec
+	registry               *prometheus.Registry
+	requests               *prometheus.CounterVec
+	requestDuration        *prometheus.HistogramVec
+	sseEvents              *prometheus.CounterVec
+	unknownOperations      *prometheus.GaugeVec
+	unknownOperationAge    *prometheus.HistogramVec
+	unknownOperationAgeMax *prometheus.GaugeVec
+	unsettledReservations  *prometheus.GaugeVec
+	runtimeMu              sync.Mutex
 }
 
 func newAPIMetrics() *apiMetrics {
@@ -35,8 +41,33 @@ func newAPIMetrics() *apiMetrics {
 			Name: "work_sse_events_total",
 			Help: "Work task event stream deliveries and resync requirements by organization.",
 		}, []string{"kind", "org_id"}),
+		unknownOperations: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "work_unknown_operations",
+			Help: "Current operations in the unknown state by organization.",
+		}, []string{"org_id"}),
+		unknownOperationAge: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "work_unknown_operation_age_minutes",
+			Help:    "Current unknown-operation ages sampled on each metrics scrape; persistent operations are observed repeatedly.",
+			Buckets: []float64{1, 5, 10, 15, 30, 60, 120, 240, 480, 1440},
+		}, []string{"org_id"}),
+		unknownOperationAgeMax: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "work_unknown_operation_age_minutes_max",
+			Help: "Maximum current unknown-operation age in minutes by organization.",
+		}, []string{"org_id"}),
+		unsettledReservations: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "work_quota_unsettled_reservations",
+			Help: "Held or unknown quota reservations older than 30 minutes by organization.",
+		}, []string{"org_id"}),
 	}
-	registry.MustRegister(metrics.requests, metrics.requestDuration, metrics.sseEvents)
+	registry.MustRegister(
+		metrics.requests,
+		metrics.requestDuration,
+		metrics.sseEvents,
+		metrics.unknownOperations,
+		metrics.unknownOperationAge,
+		metrics.unknownOperationAgeMax,
+		metrics.unsettledReservations,
+	)
 	return metrics
 }
 

@@ -452,7 +452,7 @@
       "recording": [
         {
           "record": "work:slo_unknown_age:p95_5m",
-          "expr": "histogram_quantile(0.95, sum by (org_id, le) (rate(work_unknown_operation_age_minutes_bucket[5m])))"
+          "expr": "(histogram_quantile(0.95, sum by (org_id, le) (rate(work_unknown_operation_age_minutes_bucket[5m]))) >= 0) or (0 * sum by (org_id) (rate(work_unknown_operation_age_minutes_bucket{le=\"+Inf\"}[5m])))"
         }
       ],
       "alerts": [
@@ -492,8 +492,8 @@
         },
         {
           "name": "WorkQuotaUnsettledReservations",
-          "expr": "sum(work_quota_unsettled_reservations) > 0",
-          "for": "30m",
+          "expr": "sum by (org_id) (work_quota_unsettled_reservations) > 0",
+          "for": "0s",
           "severity": "ticket",
           "slo_alert": false,
           "summary": "存在超过 30 分钟未结算的配额预留",

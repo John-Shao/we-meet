@@ -143,6 +143,18 @@ func WithWorkerOrgContext(
 	return withRoleContext(ctx, pool, RoleWorker, orgID, "", Options{}, fn)
 }
 
+func WithAPIOrgContext(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	orgID string,
+	fn func(pgx.Tx) error,
+) error {
+	if err := validateID("org_id", orgID); err != nil {
+		return err
+	}
+	return withRoleContext(ctx, pool, RoleAPI, orgID, "", Options{ReadOnly: true}, fn)
+}
+
 func withContext(
 	ctx context.Context,
 	pool *pgxpool.Pool,

@@ -233,7 +233,7 @@ class C17EvidenceTests(unittest.TestCase):
     def test_unmapped_sources_stay_unmeasured_and_partial_maps_are_refused(self):
         self.args.source_jobs = None
         report = EVIDENCE.collect(self.args)
-        self.assertEqual(report["measured_count"], 6)
+        self.assertEqual(report["measured_count"], 7)
         by_id = {metric["id"]: metric for metric in report["metrics"]}
         self.assertEqual(
             by_id["status_visible_p95_ms"]["reason"], "source_job_unmapped"
@@ -255,6 +255,16 @@ class C17EvidenceTests(unittest.TestCase):
         self.server.query_error = True
         with self.assertRaisesRegex(RuntimeError, "injected query failure"):
             EVIDENCE.collect(self.args)
+
+    def test_unknown_age_query_defines_zero_observation_as_zero(self):
+        metric = next(
+            item for item in self.server.specs if item["id"] == "unknown_age_p95_min"
+        )
+        self.assertIn(
+            'work_unknown_operation_age_minutes_bucket{le="+Inf"}', metric["query"]
+        )
+        self.assertIn(">= 0", metric["query"])
+        self.assertIn("or (0 *", metric["query"])
 
     def test_packaged_script_uses_its_sibling_contract(self):
         with tempfile.TemporaryDirectory() as temp:
