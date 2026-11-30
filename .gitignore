@@ -71,6 +71,8 @@ src/backend/core/templates/mail/
 # (drill-2026-11-15/README.md), so the carrier directory is excluded from the rule
 # above - otherwise verdict.json rows would name files git refuses to store.
 !docs/plan/assets/**/drill-*/attachments/*.log
+!docs/plan/assets/work-r0a-design-2026-10-25/os-evidence-2026-11-30/negative/acceptance-pipe.log
+!docs/plan/assets/work-r0a-design-2026-10-25/os-evidence-2026-11-30/positive/acceptance-pipe.log
 
 # Terraform
 .terraform
