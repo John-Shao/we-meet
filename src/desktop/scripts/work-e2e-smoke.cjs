@@ -21,6 +21,9 @@ const dbContainer = process.env.E2E_PG_CONTAINER || "work-pg16";
 const dbName = process.env.E2E_DB || "work_e2e";
 const output = path.join(project, "test-results", "work-e2e");
 fs.mkdirSync(output, { recursive: true });
+for (const name of ["acceptance-pipe.jsonl", "approval-pipe.jsonl"]) {
+  fs.writeFileSync(path.join(output, name), "");
+}
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let stopApprover = null;

@@ -86,3 +86,14 @@ test("Kernel-File traces use the write-focused keyword mask", () => {
   const source = fs.readFileSync(script, "utf8");
   assert.match(source, /Microsoft-Windows-Kernel-File'\) \{ '0x1EF0' \}/);
 });
+
+test("E2E clears persisted pipe logs before each run", () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, "../scripts/work-e2e-smoke.cjs"),
+    "utf8",
+  );
+  assert.match(
+    source,
+    /for \(const name of \["acceptance-pipe\.jsonl", "approval-pipe\.jsonl"\]\)[\s\S]*?fs\.writeFileSync\(path\.join\(output, name\), ""\)/,
+  );
+});

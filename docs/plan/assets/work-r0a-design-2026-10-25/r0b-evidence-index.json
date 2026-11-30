@@ -299,6 +299,7 @@
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight prefers Kernel-Pipe when it is registered" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "stop skips copying an in-place idle marker onto itself" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "Kernel-File traces use the write-focused keyword mask" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "E2E clears persisted pipe logs before each run" },
         { "path": "src/desktop/tests/work-viewer.test.cjs", "test": "viewer requests cannot escape the signed local scheme" }
       ]
     },
@@ -434,6 +435,7 @@
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "preflight prefers Kernel-Pipe when it is registered" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "stop skips copying an in-place idle marker onto itself" },
         { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "Kernel-File traces use the write-focused keyword mask" },
+        { "path": "src/desktop/tests/work-os-capture.test.cjs", "test": "E2E clears persisted pipe logs before each run" },
         { "path": "src/frontend/src/features/work/r0a/routes/ArtifactWorkspacePage.test.tsx", "test": "opens the secure local acceptance gesture instead of cookie-plane acceptance on desktop" },
         { "path": "src/frontend/src/features/work/r0a/routes/ArtifactWorkspacePage.test.tsx", "test": "never falls back to cookie-plane acceptance when desktop version proof metadata is missing" },
         { "path": "src/frontend/e2e/work-r0a-consistency.spec.ts", "test": "desktop acceptance opens the secure viewer instead of calling the cookie plane" },
