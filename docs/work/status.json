@@ -45,23 +45,25 @@
     "deployed_release": "work-release-0062-c73adea2a"
   },
   "runtime_verified": false,
-  "runtime_note": "0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-27 生产 Supervisor＋真实 Pi child 到本地 Gateway／隔离供应商 fixture 的全链回归通过；真实外部供应商 E2E 仍未跑，不能据此关闭生产前置条件。",
+  "runtime_note": "0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-30 DeepSeek 非生产 real E2E 已成功：HTTP 200、Run/Operation succeeded、receipt/usage/artifact/version 各 1；该证据不替代生产 Runtime 隔离或生产准入验收，生产前置条件仍未关闭。",
   "external_security_audit_done": false,
   "content_store": "local-pilot-deployed-zero-real-requests",
   "cloud_kms": "not-connected-scope-exception-D03B",
   "fact_evidence": {
     "runtime_verified": {
       "value": false,
-      "reason": "0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-27 生产 Supervisor＋真实 Pi child 到本地 Gateway／隔离供应商 fixture 的全链回归通过；真实外部供应商 E2E 仍未跑，不能据此关闭生产前置条件。",
+      "reason": "0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-30 DeepSeek 非生产 real E2E 已成功：HTTP 200、Run/Operation succeeded、receipt/usage/artifact/version 各 1；该证据不替代生产 Runtime 隔离或生产准入验收，生产前置条件仍未关闭。",
       "evidence": [
         "docs/plan/assets/work-r0a-runtime-2026-10-25/policy/sandbox-profile.json",
         "src/work/node/src/supervisor.mjs",
         "src/work/node/test/supervisor-provider.test.mjs",
         "docs/plan/assets/harness-lab/h02-supervisor.test.mjs",
+        "docs/plan/assets/work-r0a-design-2026-10-25/provider-real-2026-11-30/evidence.json",
+        "docs/plan/assets/work-r0a-design-2026-10-25/provider-real-2026-11-30/provenance.json",
         "docs/work/security.md",
         "docs/work/operations.md"
       ],
-      "verified_at": "2026-11-27"
+      "verified_at": "2026-11-30"
     },
     "external_security_audit_done": {
       "value": false,

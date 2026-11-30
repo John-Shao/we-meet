@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-11-30T15:58:17Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "48500f7ac3b7b4c46ae1f6fca943e894054c8565",
+  "mode": "real",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "region": "global",
+  "stack": {
+    "project": "work-provider-fixture-b685ffe7c0f6",
+    "org": "fixture_real_85d260740ee42e92",
+    "actor": "424cb2c6-051d-488b-a344-49e4eba1608c",
+    "network": "isolated bridge with external egress",
+    "loopbackTlsBypass": false
+  },
+  "result": {
+    "runId": "842bff33-bebc-42ec-ad40-587cb50780c2",
+    "taskId": "3823016b-11be-4bd3-9965-0eb273a3e671",
+    "operationId": "61870f54-3ddb-478c-a706-2dd85d280644",
+    "runState": "succeeded",
+    "operationState": "succeeded",
+    "receiptCount": 1,
+    "usageFactCount": 1,
+    "artifactCount": 1,
+    "artifactVersionCount": 1,
+    "reconciled": false,
+    "providerHits": 0
+  },
+  "metrics": {
+    "providerRequestsTotal": 1,
+    "providerHttpStatus": 200,
+    "providerStatusClass": "2xx",
+    "modelTtftSecondsCount": 1,
+    "outboxStartWorkflowCount": 1,
+    "outboxTaskEventCount": 6
+  },
+  "database": {
+    "runState": "succeeded",
+    "operationState": "succeeded",
+    "usageFacts": 1,
+    "artifacts": 1,
+    "artifactVersions": 1
+  },
+  "limitations": [
+    "This is an isolated nonproduction real-provider E2E, not a production rollout or production SLO measurement.",
+    "provider_hits is 0 by design because real mode does not claim an external hit counter; operation, receipt, usage, and artifact facts are authoritative.",
+    "The API key was injected through stdin into a 0600 container file and is not included in this archive.",
+    "The disposable stack was cleaned after evidence capture."
+  ]
+}

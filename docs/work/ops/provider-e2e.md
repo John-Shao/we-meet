@@ -95,6 +95,12 @@ go run ./cmd/work-e2e-provider \
 
 The real endpoint may be omitted for the provider default. Volcengine defaults to `https://ark.<region>.volces.com/api/v3/chat/completions`. Explicit real endpoints must be absolute HTTPS with no userinfo, query, or fragment. Receipt-loss in real mode has the same external injection requirement.
 
+## 2026-11-30 DeepSeek real result
+
+An isolated nonproduction stack ran `deepseek-chat` in real mode successfully: provider HTTP 200, `run_state=succeeded`, `operation_state=succeeded`, one receipt, one usage fact, one artifact, and one artifact version. The egress metrics recorded one provider request and one TTFT sample; relay recorded one `start_workflow` and six `task_event` lag observations. Sanitized evidence and provenance are archived in [provider-real-2026-11-30](../../plan/assets/work-r0a-design-2026-10-25/provider-real-2026-11-30/evidence.json).
+
+This was not a production rollout and does not close production Runtime isolation, production SLO, or customer-data admission requirements. Real mode intentionally reports `provider_hits=0`; operation/receipt/usage/artifact facts are authoritative.
+
 ## Evidence and failures
 
 Success writes exactly one sanitized JSON object to stdout:
