@@ -1,8 +1,8 @@
 {
   "$schema_note": "由 scripts/work-status.mjs 生成，勿手改。生产事实在 status.inputs.json（带证据引用）；动态门禁与仓库迁移 tip 现算。generated_at 是生成日期，facts_as_of 是事实核实日期，两者不同义。",
   "generated_by": "scripts/work-status.mjs",
-  "generated_at": "2026-11-30",
-  "facts_as_of": "2026-11-30",
+  "generated_at": "2026-12-02",
+  "facts_as_of": "2026-12-02",
   "product_stage": "r0a",
   "current_gate": "r0a-pilot-readiness",
   "implementation_tracks": {
@@ -47,7 +47,7 @@
   "runtime_verified": false,
   "runtime_note": "0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-30 DeepSeek 非生产 real E2E 已成功：HTTP 200、Run/Operation succeeded、receipt/usage/artifact/version 各 1；该证据不替代生产 Runtime 隔离或生产准入验收，生产前置条件仍未关闭。",
   "external_security_audit_done": false,
-  "content_store": "local-pilot-deployed-zero-real-requests",
+  "content_store": "nonprod-real-oss-verified-prod-local-pilot-zero-real-requests",
   "cloud_kms": "not-connected-scope-exception-D03B",
   "fact_evidence": {
     "runtime_verified": {
@@ -75,10 +75,14 @@
       "verified_at": "2026-11-16"
     },
     "content_store": {
-      "value": "local-pilot-deployed-zero-real-requests",
-      "reason": "Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级自动留存清扫与 key_version 自动重加密驱动尚未投入生产。2026-11-30 0101 已在仓库建立稳定 object_id registry、七列 holder 检查、注册触发器与 lease/fence 化 content_shred_lifecycle 闭环，真实 PostgreSQL 与 relay 回归通过；scanner 为 opt-in，未接生产 timer。2026-11-29 仓库新增独立只读 content-reconcile 对账（orphan/dangling/shared/tmp/invalid/shred_stuck），真实 PostgreSQL worker 权限与脚本回归通过；2026-11-30 备份改为目录排他 flock，Content Store 写/删获取共享锁，Linux 实测备份锁会阻塞写入，避免 live tar 非一致快照；本地 backend 新增 v2+ 认证信封/key_version、legacy v1 解密、版本域 KDF 与原子 Rekey，Linux 并发/崩溃临时文件/Windows fail-closed 测试通过；0102 已接入 DB lease/fence、content_rekey outbox、relay 与显式 repair retry，但尚未接入生产 timer 或自动轮换驱动。真实 bucket、对象级擦除/轮换与客户数据验证仍未闭合。",
+      "value": "nonprod-real-oss-verified-prod-local-pilot-zero-real-requests",
+      "reason": "生产 Content Store 是本地实现（internal/content/local.go），已上线但零真实请求；输入 24h TTL 清扫与 content_shred 投递已实现并有生产运行证据，但 Content Store 对象级自动留存清扫与 key_version 自动重加密驱动尚未投入生产。2026-11-30 0101 已在仓库建立稳定 object_id registry、七列 holder 检查、注册触发器与 lease/fence 化 content_shred_lifecycle 闭环，真实 PostgreSQL 与 relay 回归通过；scanner 为 opt-in，未接生产 timer。2026-11-29 仓库新增独立只读 content-reconcile 对账（orphan/dangling/shared/tmp/invalid/shred_stuck），真实 PostgreSQL worker 权限与脚本回归通过；2026-11-30 备份改为目录排他 flock，Content Store 写/删获取共享锁，Linux 实测备份锁会阻塞写入，避免 live tar 非一致快照；本地 backend 新增 v2+ 认证信封/key_version、legacy v1 解密、版本域 KDF 与原子 Rekey，Linux 并发/崩溃临时文件/Windows fail-closed 测试通过；0102 已接入 DB lease/fence、content_rekey outbox、relay 与显式 repair retry，但尚未接入生产 timer 或自动轮换驱动。2026-12-02 官方 Alibaba OSS SDK 后端已落在 `2c22b469f`，并在隔离非生产 bucket `we-meet-work-content-nonprod-a8f3c21d` 的真实前缀 `work-content-e2e/2c22b469f` 完成验收：未版本化 bucket、加密往返、租户隔离、create-only 覆盖拒绝与永久删除均通过，测试对象已清理；OSS Rekey 因缺少所需原子条件写语义保持 fail-closed。生产 Content Store 仍是 local pilot 且零真实请求，对象级擦除/轮换、生产接入与客户数据验证仍未闭合。",
       "evidence": [
         "src/work/internal/content/local.go",
+        "src/work/internal/content/oss.go",
+        "src/work/internal/content/oss_integration_test.go",
+        "docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/evidence.json",
+        "docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/provenance.json",
         "src/work/internal/content/lifecycle.go",
         "src/work/internal/content/rekey.go",
         "src/work/internal/content/snapshot_lock_unix.go",
@@ -89,7 +93,7 @@
         "docs/work/security.md",
         "docs/work/operations.md"
       ],
-      "verified_at": "2026-11-30"
+      "verified_at": "2026-12-02"
     },
     "cloud_kms": {
       "value": "not-connected-scope-exception-D03B",

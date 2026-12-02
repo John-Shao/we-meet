@@ -1,6 +1,6 @@
 # Work 当前状态
 
-> 本文由 `scripts/work-status.mjs` 生成，勿手改。生产事实记录在 [status.inputs.json](status.inputs.json)（每项带证据引用）；动态门禁与仓库迁移 tip 由脚本现算。人工改状态请改 inputs 后重跑脚本。最近核实：**2026-11-30**（生成日期另见 status.json 的 `generated_at`，两者不同义）。
+> 本文由 `scripts/work-status.mjs` 生成，勿手改。生产事实记录在 [status.inputs.json](status.inputs.json)（每项带证据引用）；动态门禁与仓库迁移 tip 由脚本现算。人工改状态请改 inputs 后重跑脚本。最近核实：**2026-12-02**（生成日期另见 status.json 的 `generated_at`，两者不同义）。
 
 ## 阶段
 
@@ -55,7 +55,7 @@ rollout 范围：已裁 rollout 包＝增量 0040–0062（整包一次，39→6
 
 Runtime 已验证：否。0062 runtime 已替换并完成 healthz／Host orgs 200、reconcile 空扫描与官方 verifier rc=0，但生产 Runtime 仍无容器隔离（裸 spawn）。2026-11-30 DeepSeek 非生产 real E2E 已成功：HTTP 200、Run/Operation succeeded、receipt/usage/artifact/version 各 1；该证据不替代生产 Runtime 隔离或生产准入验收，生产前置条件仍未关闭。
 
-Content Store：local-pilot-deployed-zero-real-requests。云 KMS：not-connected-scope-exception-D03B。外部安全审计已执行：否。
+Content Store：nonprod-real-oss-verified-prod-local-pilot-zero-real-requests。云 KMS：not-connected-scope-exception-D03B。外部安全审计已执行：否。
 
 ## 人工事实的证据引用
 
@@ -65,7 +65,7 @@ Content Store：local-pilot-deployed-zero-real-requests。云 KMS：not-connecte
 |---|---|---|
 | runtime_verified | 2026-11-30 | `docs/plan/assets/work-r0a-runtime-2026-10-25/policy/sandbox-profile.json`、`src/work/node/src/supervisor.mjs`、`src/work/node/test/supervisor-provider.test.mjs`、`docs/plan/assets/harness-lab/h02-supervisor.test.mjs`、`docs/plan/assets/work-r0a-design-2026-10-25/provider-real-2026-11-30/evidence.json`、`docs/plan/assets/work-r0a-design-2026-10-25/provider-real-2026-11-30/provenance.json`、`docs/work/security.md`、`docs/work/operations.md` |
 | external_security_audit_done | 2026-11-16 | `docs/work/security.md`、`docs/work/decisions/0023-static-single-layer-encryption.md` |
-| content_store | 2026-11-30 | `src/work/internal/content/local.go`、`src/work/internal/content/lifecycle.go`、`src/work/internal/content/rekey.go`、`src/work/internal/content/snapshot_lock_unix.go`、`src/work/internal/content/snapshot_lock_windows.go`、`src/work/deploy/ecs/work-content-backup.py`、`src/work/scripts/retention-scan.sql`、`src/work/scripts/run-retention-scan.sh`、`docs/work/security.md`、`docs/work/operations.md` |
+| content_store | 2026-12-02 | `src/work/internal/content/local.go`、`src/work/internal/content/oss.go`、`src/work/internal/content/oss_integration_test.go`、`docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/evidence.json`、`docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/provenance.json`、`src/work/internal/content/lifecycle.go`、`src/work/internal/content/rekey.go`、`src/work/internal/content/snapshot_lock_unix.go`、`src/work/internal/content/snapshot_lock_windows.go`、`src/work/deploy/ecs/work-content-backup.py`、`src/work/scripts/retention-scan.sql`、`src/work/scripts/run-retention-scan.sh`、`docs/work/security.md`、`docs/work/operations.md` |
 | cloud_kms | 2026-11-16 | `docs/work/decisions/0023-static-single-layer-encryption.md`、`docs/work/security.md` |
 | migration | 2026-11-30 | `docs/work/operations.md`、`src/work/deploy/ecs/verify-r0a-0027.sh` |
 

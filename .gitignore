@@ -73,6 +73,7 @@ src/backend/core/templates/mail/
 !docs/plan/assets/**/drill-*/attachments/*.log
 !docs/plan/assets/work-r0a-design-2026-10-25/os-evidence-2026-11-30/negative/acceptance-pipe.log
 !docs/plan/assets/work-r0a-design-2026-10-25/os-evidence-2026-11-30/positive/acceptance-pipe.log
+!docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/real-oss.log
 
 # Terraform
 .terraform

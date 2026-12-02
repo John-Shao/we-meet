@@ -1,0 +1,5 @@
+=== RUN   TestOSSRealBackend
+{"backend":"aliyun-oss","bucket":"we-meet-work-content-nonprod-a8f3c21d","create_only_verified":true,"delete_verified":true,"encrypted_at_rest":true,"mode":"real","prefix":"work-content-e2e/2c22b469f","rekey":"fail_closed_unsupported","round_trip":true,"tenant_isolation":true,"unversioned_bucket_verified":true}
+--- PASS: TestOSSRealBackend (0.36s)
+PASS
+ok  	github.com/we-meet/work/internal/content	5.478s

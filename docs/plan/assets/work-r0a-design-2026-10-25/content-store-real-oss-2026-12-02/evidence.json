@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T12:58:26Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "2c22b469f9fff73f9aa068c3413a643d1664f503",
+  "test": "TestOSSRealBackend",
+  "result": {
+    "mode": "real",
+    "backend": "aliyun-oss",
+    "bucket": "we-meet-work-content-nonprod-a8f3c21d",
+    "prefix": "work-content-e2e/2c22b469f",
+    "unversioned_bucket_verified": true,
+    "round_trip": true,
+    "encrypted_at_rest": true,
+    "tenant_isolation": true,
+    "create_only_verified": true,
+    "delete_verified": true,
+    "rekey": "fail_closed_unsupported"
+  },
+  "limitations": [
+    "This evidence covers an isolated nonproduction bucket and prefix only; no production resource was accessed or modified.",
+    "OSS Rekey/repair remains unsupported and fail-closed because OSS PutObject does not provide the required atomic conditional-write semantics.",
+    "This evidence does not close the C17 30-day observation window, production Content Store rollout, object-level retention rotation, or J39 external security audit."
+  ]
+}

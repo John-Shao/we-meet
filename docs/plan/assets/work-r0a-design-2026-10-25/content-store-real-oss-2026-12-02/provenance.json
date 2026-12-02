@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T12:58:26Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "2c22b469f9fff73f9aa068c3413a643d1664f503",
+  "command": "WORK_CONTENT_OSS_TEST=1 WORK_CONTENT_OSS_TEST_ENDPOINT=https://oss-cn-shenzhen.aliyuncs.com WORK_CONTENT_OSS_TEST_BUCKET=we-meet-work-content-nonprod-a8f3c21d WORK_CONTENT_OSS_TEST_REGION=cn-shenzhen WORK_CONTENT_OSS_TEST_CREDENTIALS_FILE=<restricted-file-outside-repository> WORK_CONTENT_OSS_TEST_PREFIX=work-content-e2e/2c22b469f go test ./internal/content -run '^TestOSSRealBackend$' -count=1 -v",
+  "exitCode": 0,
+  "sanitizedLog": {
+    "name": "real-oss.log",
+    "bytes": 437,
+    "sha256": "1b585d913fc61759ce4b3646a4ffcfd440fd839fe1153ded56e7ab51e8e73a7f",
+    "storage": "Archived in this directory; evidence.json contains the sanitized JSON result."
+  },
+  "credentialHandling": "Credentials were read from a restricted file outside the repository; no credential values were printed or committed.",
+  "cleanup": "The test deleted the created object before emitting evidence; the isolated prefix contained no test object after completion."
+}
