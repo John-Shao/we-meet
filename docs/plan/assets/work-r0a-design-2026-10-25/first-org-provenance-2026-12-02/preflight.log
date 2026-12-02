@@ -1,0 +1,59 @@
+captured_at=2026-12-02T14:55:13Z
+mode=read-only-production-investigation
+
+[host-organizations]
+4a2d3f28-38b9-4d6c-8614-70ef9a83960d|Default Organization
+
+[work-organizations]
+4a2d3f28-38b9-4d6c-8614-70ef9a83960d|active|t|f|cn-north|12|2026-10-28 19:42:58.555725+08|2026-11-09 10:50:52.644309+08|Default Organization|1
+first-org|active|t|f|cn-beijing|0|2026-11-10 16:11:41.022918+08|2026-11-10 16:11:41.022918+08|First Organization|0
+
+[first-org-nonzero-references]
+audit_event=5
+capability_snapshot=1
+input_object=1
+member=1
+operation=0
+org_policy=1
+outbox=3
+provider_access_config=1
+provider_credential=1
+quota_account=1
+quota_reservation=0
+run=1
+submission_dedup=2
+task=1
+task_event=2
+task_summary=1
+
+[first-org-task]
+task=17ea1853-1755-4855-a8ee-dee95ad486a6 state=open created_at=2026-11-10 16:17:38.579942+08 updated_at=2026-11-10 16:17:42.00669+08 deleted_at=null
+
+[first-org-run]
+run=58065980-66b7-4bae-a512-7d9b68498d7b state=failed terminal_reason=prepare_failed created_at=2026-11-10 16:17:38.579942+08 updated_at=2026-11-10 16:17:42.00669+08
+
+[first-org-member]
+member=30d5ae6c-9baf-43a0-b7e4-b9d33ffed8d4 subject_id=system:bootstrap status=active role=owner work_seat=t revision=0
+
+[first-org-provider-access]
+provider=aliyun model=qwen-plus region=cn-beijing credential_mode=managed_key state=active created_at=2026-11-10 16:12:41.080792+08 superseded_at=null revoked_at=null
+
+[first-org-audit]
+2026-11-10 16:11:41.022918+08 org.provisioned org first-org
+2026-11-10 16:12:34.479216+08 provider.credential_created provider_credential dd1ee9ab-db4a-4f3c-8cdf-f7bdbd9f6505
+2026-11-10 16:12:41.080792+08 provider.config_changed provider_access_config 8c655cfc-f9f2-47d6-82d1-f2e957af174c
+2026-11-10 16:17:38.571048+08 input.create input 7ba27f68-36c2-4e69-a2e2-e182f4f4d005
+2026-11-10 16:17:38.579942+08 task.submit task 17ea1853-1755-4855-a8ee-dee95ad486a6
+
+[first-org-outbox]
+start_workflow delivered_at=2026-11-10 16:17:38.930851+08 attempts=1 dead_lettered_at=null
+task_event delivered_at=2026-11-10 16:17:38.918896+08 attempts=1 dead_lettered_at=null
+task_event delivered_at=2026-11-10 16:17:42.937671+08 attempts=1 dead_lettered_at=null
+
+[first-org-input]
+input=7ba27f68-36c2-4e69-a2e2-e182f4f4d005 purpose=task_input bytes=82 status=active expires_at=2026-11-11 16:17:38.571048+08 deleted_at=null
+
+[conclusion]
+first-org is a provisioned Work-only organization with business and provider state, not an empty sentinel.
+Host has no corresponding organization; Host governance parses org_id as UUID.
+No production writes were performed; temporary SQL files were removed.

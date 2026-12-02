@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T14:55:13Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "392a2c0ba74927d5239787669fad160fcf437b2e",
+  "mode": "read-only-production-investigation",
+  "hostOrganizations": [
+    "4a2d3f28-38b9-4d6c-8614-70ef9a83960d"
+  ],
+  "workOrganizations": [
+    "4a2d3f28-38b9-4d6c-8614-70ef9a83960d",
+    "first-org"
+  ],
+  "firstOrg": {
+    "provisionedAt": "2026-11-10T08:11:41.022918Z",
+    "status": "active",
+    "revision": 0,
+    "accessEpoch": 0,
+    "member": "system:bootstrap owner",
+    "providerAccess": "active aliyun/qwen-plus managed_key",
+    "task": "open",
+    "run": "failed/prepare_failed",
+    "nonzeroReferences": {
+      "audit_event": 5,
+      "capability_snapshot": 1,
+      "input_object": 1,
+      "member": 1,
+      "org_policy": 1,
+      "outbox": 3,
+      "provider_access_config": 1,
+      "provider_credential": 1,
+      "quota_account": 1,
+      "run": 1,
+      "submission_dedup": 2,
+      "task": 1,
+      "task_event": 2,
+      "task_summary": 1
+    }
+  },
+  "conclusion": "first-org is a provisioned Work-only organization with business and provider state, not an empty sentinel. Host has no corresponding organization, and Host governance parses org_id as UUID.",
+  "requiresRuling": [
+    "Preserve first-org and design an explicit Host UUID mapping/onboarding path.",
+    "Authorize a controlled decommission/cleanup of first-org after retention and credential revocation review.",
+    "Allow an explicit non-Host governance exclusion, which weakens exact coverage and requires a separate scope decision."
+  ],
+  "writeOperations": []
+}

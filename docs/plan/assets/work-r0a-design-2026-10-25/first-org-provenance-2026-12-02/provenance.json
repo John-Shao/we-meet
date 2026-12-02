@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T14:55:13Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "392a2c0ba74927d5239787669fad160fcf437b2e",
+  "sources": [
+    "Work host PostgreSQL work database, read-only superuser queries",
+    "Meet host Kubernetes postgresql-0 pod, read-only psql queries"
+  ],
+  "log": {
+    "name": "preflight.log",
+    "bytes": 2584,
+    "sha256": "3791d72ef8e77ac7abf22238142bd90f5a64db57620eadf695651a36aa9ab91a"
+  },
+  "secretHandling": "No provider credential values, private keys, DSNs, passwords, or task content were read or archived.",
+  "cleanup": "Temporary SQL files under /var/tmp were removed and their absence was confirmed.",
+  "limitations": [
+    "This investigation does not authorize deletion, migration, credential revocation, or any production write.",
+    "The Host organization query proves only that no Host organization currently has the literal first-org identity; it does not infer a safe UUID mapping."
+  ]
+}
