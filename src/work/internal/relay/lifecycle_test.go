@@ -106,6 +106,9 @@ VALUES (gen_random_uuid(), $1, 'sub_relay', $2, $3, $4, now() - interval '1 hour
 			if _, err := admin.Exec(ctx, `UPDATE work.input_object SET deleted_at=now() WHERE org_id=$1 AND content_ref=$2`, relayOrg, ref.ContentRef); err != nil {
 				t.Fatal(err)
 			}
+			var state string
+			var delivered bool
+			var attempts int
 			claims, err := content.ClaimShreds(ctx, pool, relayOrg, "test", 10, 30)
 			if err != nil || len(claims) != 1 {
 				t.Fatalf("claims = %#v, %v", claims, err)
@@ -117,6 +120,21 @@ VALUES (gen_random_uuid(), $1, 'sub_relay', $2, $3, $4, now() - interval '1 hour
 				}
 				if _, err := store.Get(ctx, relayOrg, ref.ContentRef); err == nil {
 					t.Fatal("delete did not happen before the injected failure")
+				}
+				eventID := queryLifecycleEventID(t, dbName, claims[0].RegistryID)
+				if err := admin.QueryRow(ctx, `SELECT delivered_at IS NOT NULL, attempts FROM work.outbox WHERE event_id=$1`, eventID).
+					Scan(&delivered, &attempts); err != nil {
+					t.Fatal(err)
+				}
+				if delivered || attempts != 1 {
+					t.Fatalf("failed delete falsely acknowledged: delivered=%v attempts=%d", delivered, attempts)
+				}
+				if err := admin.QueryRow(ctx, `SELECT state FROM work.content_object WHERE org_id=$1 AND id=$2`,
+					relayOrg, claims[0].RegistryID).Scan(&state); err != nil {
+					t.Fatal(err)
+				}
+				if state != "shredding" {
+					t.Fatalf("registry after failed delete = %s, want shredding", state)
 				}
 				if _, err := admin.Exec(ctx, `UPDATE work.outbox SET available_at=now() WHERE payload->>'kind'='content_shred_lifecycle'`); err != nil {
 					t.Fatal(err)
@@ -133,7 +151,6 @@ VALUES (gen_random_uuid(), $1, 'sub_relay', $2, $3, $4, now() - interval '1 hour
 			if n, err := service.Once(ctx); err != nil || n != 1 {
 				t.Fatalf("recovery relay once = %d, %v", n, err)
 			}
-			var state string
 			if err := admin.QueryRow(ctx, `SELECT state FROM work.content_object WHERE org_id=$1 AND object_id=$2`,
 				relayOrg, claims[0].ObjectID).Scan(&state); err != nil {
 				t.Fatal(err)
@@ -142,8 +159,6 @@ VALUES (gen_random_uuid(), $1, 'sub_relay', $2, $3, $4, now() - interval '1 hour
 				t.Fatalf("registry state after %s = %s", phase, state)
 			}
 			eventID := queryLifecycleEventID(t, dbName, claims[0].RegistryID)
-			var delivered bool
-			var attempts int
 			if err := admin.QueryRow(ctx, `SELECT delivered_at IS NOT NULL, attempts FROM work.outbox WHERE event_id=$1`, eventID).
 				Scan(&delivered, &attempts); err != nil {
 				t.Fatal(err)
