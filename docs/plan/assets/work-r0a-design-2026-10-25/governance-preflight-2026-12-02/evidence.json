@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T14:01:39Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "92e17bd531256392d989cc37b660b5995aa279ca",
+  "host": "lavm-t7fmveau9b",
+  "mode": "read-only-production-preflight",
+  "checks": {
+    "migration_tip": 62,
+    "organizations": [
+      "4a2d3f28-38b9-4d6c-8614-70ef9a83960d",
+      "first-org"
+    ],
+    "cancel_unit_present": false,
+    "cancel_timer_present": false,
+    "cancel_env_present": false,
+    "governance_unit_present": false,
+    "governance_timer_present": false,
+    "governance_env_present": false,
+    "governance_binary_present": false,
+    "governance_client_cert_present": false,
+    "governance_client_key_present": false,
+    "governance_db_role_present": true,
+    "governance_db_login_present": true,
+    "scan_timers_active": true,
+    "scan_org_coverage_exact": false,
+    "scan_org_coverage_missing": [
+      "first-org"
+    ],
+    "alertmanager_config_valid": true,
+    "demo_alert_route": "demo-webhook",
+    "production_alert_route": "demo-discard",
+    "active_alert_count": 0
+  },
+  "blockers": [
+    "Production remains at migration tip 62; governance consumers are repo-side but not deployed.",
+    "work-cancel and work-governance-events unit/timer/env are absent; the governance binary and dedicated client certificate/key are absent.",
+    "All three scan inventories omit first-org, so the rollout exact-coverage preflight would fail before writing.",
+    "Host governance parses org_id as UUID in src/backend/core/api/work_host.py; the literal first-org cannot be added to a Host-consumer list without a separate provenance/design ruling.",
+    "Alertmanager routes production-labeled alerts to demo-discard; zero active alerts does not prove governance delivery."
+  ],
+  "writeOperations": []
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-02T14:01:39Z",
+  "repository": "John-Shao/we-meet",
+  "branch": "aliyun-dev",
+  "commit": "92e17bd531256392d989cc37b660b5995aa279ca",
+  "host": "lavm-t7fmveau9b",
+  "access": "SSH as johnshao; sudo used only for read-only file metadata, PostgreSQL reads, openssl public-certificate inspection, and amtool route tests.",
+  "collection": {
+    "script": "/var/tmp/work-governance-preflight-20261202.sh",
+    "script_removed": true,
+    "log": "preflight.log",
+    "bytes": 1879,
+    "sha256": "fca449007e48085dff379e4ccdf10d08f969de3f3ca80ad8308cddf76752c4ab",
+    "sanitization": "Removed one trailing space after the OpenSSL extended-key-usage heading; no values were changed.",
+    "exitCode": 0
+  },
+  "secretHandling": "No env values, DSNs, passwords, private keys, or token values were printed or archived; only org inventories and public certificate metadata were collected.",
+  "limitations": [
+    "This was a point-in-time read-only preflight, not a deployment or a production-write authorization.",
+    "The public Host URL was not used as proof of internal governance availability; the Host endpoint is intended to remain internal.",
+    "No governance event was produced, consumed, or acknowledged; alert delivery and post-deployment verifier evidence remain open."
+  ]
+}

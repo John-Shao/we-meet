@@ -1,0 +1,60 @@
+host=lavm-t7fmveau9b
+captured_at=2026-12-02T14:01:39Z
+
+[units]
+work-cancel.service enabled=not-found active=inactive
+work-cancel.timer enabled=not-found active=inactive
+work-governance-events.service enabled=not-found active=inactive
+work-governance-events.timer enabled=not-found active=inactive
+work-reconcile-scan.timer enabled=enabled active=active
+work-retention-scan.timer enabled=enabled active=active
+work-runstream-scan.timer enabled=enabled active=active
+
+[config-files]
+MISSING /etc/work/work-cancel.env
+MISSING /etc/work/work-governance-events.env
+-rw-r----- 1 root work-control 1035 Nov  4 16:25 /etc/work/work-reconcile-scan.env
+-rw-r----- 1 root work-control 2212 Nov  5 19:04 /etc/work/work-retention-scan.env
+-rw-r----- 1 root work-control 1496 Nov  4 21:58 /etc/work/work-runstream-scan.env
+
+[scan-org-inventories]
+/etc/work/work-reconcile-scan.env
+WORK_RECONCILE_ORGS=4a2d3f28-38b9-4d6c-8614-70ef9a83960d
+/etc/work/work-retention-scan.env
+WORK_RETENTION_ORGS=4a2d3f28-38b9-4d6c-8614-70ef9a83960d
+/etc/work/work-runstream-scan.env
+WORK_RUNSTREAM_ORGS=4a2d3f28-38b9-4d6c-8614-70ef9a83960d
+
+[binaries]
+-rwxr-xr-x 1 root root 9978016 Nov 24 12:31 /usr/local/bin/work-cancel
+MISSING /usr/local/bin/work-governance-events
+
+[certificates]
+MISSING /etc/work/certs/work-governance-events.crt
+MISSING /etc/work/certs/work-governance-events.key
+subject=CN = work-control-plane
+issuer=CN = WeMeet Work Host CA
+X509v3 Extended Key Usage:
+    TLS Web Client Authentication
+
+[database]
+62
+4a2d3f28-38b9-4d6c-8614-70ef9a83960d|active
+first-org|active
+work_governance_events|f|t
+work_governance_events_login|t|t
+
+[alertmanager]
+Checking '/etc/work-observability/alertmanager/alertmanager.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 0 inhibit rules
+ - 2 receivers
+ - 0 templates
+
+demo_route=demo-webhook
+production_route=demo-discard
+active_alerts=[]
+
+TEMP_SCRIPT_REMOVED
