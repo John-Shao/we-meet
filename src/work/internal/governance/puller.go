@@ -34,6 +34,12 @@ type Puller struct {
 	logger *log.Logger
 }
 
+type UnmappedOrg struct {
+	WorkOrgID string `json:"work_org_id"`
+	Status    string `json:"status"`
+	Reason    string `json:"reason"`
+}
+
 type ItemError struct {
 	OrgID   string `json:"org_id"`
 	Code    string `json:"code"`
@@ -41,13 +47,15 @@ type ItemError struct {
 }
 
 type Report struct {
-	OrgsTotal      int         `json:"orgs_total"`
-	OrgsApplied    int         `json:"orgs_applied"`
-	OrgsGapped     int         `json:"orgs_gapped"`
-	OrgsFailed     int         `json:"orgs_failed"`
-	EventsConsumed int64       `json:"events_consumed"`
-	DenysReleased  int64       `json:"denys_released"`
-	Errors         []ItemError `json:"errors"`
+	OrgsTotal      int           `json:"orgs_total"`
+	OrgsApplied    int           `json:"orgs_applied"`
+	OrgsGapped     int           `json:"orgs_gapped"`
+	OrgsFailed     int           `json:"orgs_failed"`
+	OrgsUnmapped   int           `json:"orgs_unmapped"`
+	Unmapped       []UnmappedOrg `json:"unmapped"`
+	EventsConsumed int64         `json:"events_consumed"`
+	DenysReleased  int64         `json:"denys_released"`
+	Errors         []ItemError   `json:"errors"`
 }
 
 func (r Report) Failed() bool { return r.OrgsGapped > 0 || r.OrgsFailed > 0 }
@@ -60,6 +68,7 @@ func New(source Source, store Store, config Config, logger *log.Logger) (*Puller
 		return nil, errors.New("governance organization list is empty")
 	}
 	seen := make(map[string]bool)
+	orgs := make([]string, 0, len(config.Orgs))
 	for _, orgID := range config.Orgs {
 		orgID = strings.TrimSpace(orgID)
 		if orgID == "" || len(orgID) > 128 || strings.ContainsRune(orgID, '\x00') {
@@ -69,7 +78,9 @@ func New(source Source, store Store, config Config, logger *log.Logger) (*Puller
 			return nil, fmt.Errorf("duplicate governance organization id %q", orgID)
 		}
 		seen[orgID] = true
+		orgs = append(orgs, orgID)
 	}
+	config.Orgs = orgs
 	if config.PageLimit <= 0 {
 		config.PageLimit = host.GovernancePageLimit
 	}
@@ -86,13 +97,33 @@ func New(source Source, store Store, config Config, logger *log.Logger) (*Puller
 }
 
 func (p *Puller) Pass(ctx context.Context) (Report, error) {
-	report := Report{Errors: []ItemError{}}
+	report := Report{Errors: []ItemError{}, Unmapped: []UnmappedOrg{}}
+	report.OrgsTotal = len(p.config.Orgs)
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
+	snapshot, err := p.store.LoadHostBindings(ctx)
+	if err != nil {
+		return report, p.failBindingSnapshot(&report, fmt.Errorf("load Host binding snapshot: %w", err))
+	}
+	resolver, err := resolveHostBindings(p.config.Orgs, snapshot)
+	if err != nil {
+		return report, p.failBindingSnapshot(&report, fmt.Errorf("validate Host binding snapshot: %w", err))
+	}
+	boundary := &hostBoundary{source: p.source, resolver: resolver}
 	for _, orgID := range p.config.Orgs {
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		report.OrgsTotal++
-		if err := p.syncOrg(ctx, orgID, &report); err != nil {
+		binding := resolver.bindings[orgID]
+		if binding.Scope == "unmapped" {
+			report.OrgsUnmapped++
+			report.Unmapped = append(report.Unmapped, UnmappedOrg{
+				WorkOrgID: orgID, Status: "unmapped", Reason: "operator has not mapped this Work org to a Host UUID",
+			})
+			continue
+		}
+		if err := p.syncOrg(ctx, boundary, orgID, *binding.Revision, &report); err != nil {
 			if ctx.Err() != nil {
 				return report, ctx.Err()
 			}
@@ -108,18 +139,29 @@ func (p *Puller) Pass(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
-func (p *Puller) syncOrg(ctx context.Context, orgID string, report *Report) error {
+func (p *Puller) failBindingSnapshot(report *Report, err error) error {
+	report.OrgsFailed = len(p.config.Orgs)
+	for _, orgID := range p.config.Orgs {
+		report.Errors = append(report.Errors, ItemError{
+			OrgID: orgID, Code: "governance_binding_snapshot_invalid", Message: err.Error(),
+		})
+	}
+	p.logger.Printf("governance pass failed closed: %v", err)
+	return &StoreError{Code: "governance_binding_snapshot_invalid", Message: err.Error(), Err: err}
+}
+
+func (p *Puller) syncOrg(ctx context.Context, boundary HostBoundary, orgID string, expectedBindingRevision int64, report *Report) error {
 	cursor, exists, err := p.store.Cursor(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("read governance cursor: %w", err)
 	}
 	if !exists {
-		probe, err := p.source.ListGovernanceEvents(ctx, orgID, 0, 1, "")
+		probe, err := boundary.ListGovernanceEvents(ctx, orgID, 0, 1, "")
 		if err != nil {
 			return fmt.Errorf("probe Host governance watermark: %w", err)
 		}
 		latest := probe.LatestEventSeq
-		cursorResult, err := p.store.Consume(ctx, orgID, nil, nil, &latest)
+		cursorResult, err := p.store.Consume(ctx, orgID, expectedBindingRevision, nil, nil, &latest)
 		if err != nil {
 			return fmt.Errorf("initialize governance cursor: %w", err)
 		}
@@ -129,7 +171,7 @@ func (p *Puller) syncOrg(ctx context.Context, orgID string, report *Report) erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		page, err := p.source.ListGovernanceEvents(ctx, orgID, cursor, p.config.PageLimit, "")
+		page, err := boundary.ListGovernanceEvents(ctx, orgID, cursor, p.config.PageLimit, "")
 		if err != nil {
 			return fmt.Errorf("list Host governance events: %w", err)
 		}
@@ -143,7 +185,7 @@ func (p *Puller) syncOrg(ctx context.Context, orgID string, report *Report) erro
 		}
 		if len(page.Events) == 0 {
 			if page.Gap != nil {
-				gapResult, err := p.store.RecordGap(ctx, orgID, page.Gap, page.LatestEventSeq)
+				gapResult, err := p.store.RecordGap(ctx, orgID, expectedBindingRevision, page.Gap, page.LatestEventSeq)
 				if err != nil {
 					return fmt.Errorf("record trailing governance gap: %w", err)
 				}
@@ -160,7 +202,7 @@ func (p *Puller) syncOrg(ctx context.Context, orgID string, report *Report) erro
 		if page.Gap != nil {
 			gap = page.Gap
 		}
-		result, err := p.store.Consume(ctx, orgID, page.Events, gap, nil)
+		result, err := p.store.Consume(ctx, orgID, expectedBindingRevision, page.Events, gap, nil)
 		if err != nil {
 			return fmt.Errorf("consume Host governance events: %w", err)
 		}

@@ -10,22 +10,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/we-meet/work/internal/host"
 )
 
 type fakeSource struct {
-	pages map[int64]host.GovernancePage
-	calls []int64
+	pages    map[int64]host.GovernancePage
+	calls    []int64
+	orgCalls []string
 }
 
 func (f *fakeSource) ListGovernanceEvents(
 	_ context.Context,
-	_ string,
+	orgID string,
 	after int64,
 	_ int,
 	_ string,
 ) (host.GovernancePage, error) {
 	f.calls = append(f.calls, after)
+	f.orgCalls = append(f.orgCalls, orgID)
 	page, ok := f.pages[after]
 	if !ok {
 		return host.GovernancePage{}, errors.New("unexpected cursor")
@@ -40,30 +43,46 @@ type consumeCall struct {
 }
 
 type fakeStore struct {
-	calls     []consumeCall
-	gapCalls  int
-	result    Result
-	gapResult Result
-	cursor    int64
-	hasCursor bool
+	calls        []consumeCall
+	orgCalls     []string
+	gapCalls     int
+	gapOrgCalls  []string
+	result       Result
+	gapResult    Result
+	cursor       int64
+	hasCursor    bool
+	bindings     []HostBinding
+	bindingErr   error
+	bindingLoads int
+	cursorReads  int
 }
 
-func (f *fakeStore) Cursor(context.Context, string) (int64, bool, error) {
+func (f *fakeStore) LoadHostBindings(context.Context) ([]HostBinding, error) {
+	f.bindingLoads++
+	return f.bindings, f.bindingErr
+}
+
+func (f *fakeStore) Cursor(_ context.Context, orgID string) (int64, bool, error) {
+	f.cursorReads++
+	f.orgCalls = append(f.orgCalls, orgID)
 	return f.cursor, f.hasCursor, nil
 }
 
-func (f *fakeStore) RecordGap(context.Context, string, *host.GovernanceGap, int64) (Result, error) {
+func (f *fakeStore) RecordGap(_ context.Context, orgID string, _ int64, _ *host.GovernanceGap, _ int64) (Result, error) {
 	f.gapCalls++
+	f.gapOrgCalls = append(f.gapOrgCalls, orgID)
 	return f.gapResult, nil
 }
 
 func (f *fakeStore) Consume(
 	_ context.Context,
-	_ string,
+	orgID string,
+	_ int64,
 	events []host.GovernanceEvent,
 	gap *host.GovernanceGap,
 	initializeFrom *int64,
 ) (Result, error) {
+	f.orgCalls = append(f.orgCalls, orgID)
 	f.calls = append(f.calls, consumeCall{events: events, gap: gap, initializeFrom: initializeFrom})
 	result := f.result
 	if initializeFrom != nil && !f.hasCursor {
@@ -83,8 +102,17 @@ func testEvent(seq int64) host.GovernanceEvent {
 	}
 }
 
+func mappedBinding(workOrgID string, hostOrgID uuid.UUID) HostBinding {
+	revision := int64(1)
+	return HostBinding{WorkOrgID: workOrgID, HostOrgID: &hostOrgID, Scope: "mapped", Provenance: "operator:test", Revision: &revision}
+}
+
 func newTestPuller(t *testing.T, source Source, store Store) *Puller {
 	t.Helper()
+	if fake, ok := store.(*fakeStore); ok {
+		hostOrgID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
+		fake.bindings = []HostBinding{mappedBinding("org_1", hostOrgID)}
+	}
 	puller, err := New(source, store, Config{Orgs: []string{"org_1"}, PageLimit: 100, MaxPages: 10}, log.New(io.Discard, "", 0))
 	if err != nil {
 		t.Fatal(err)

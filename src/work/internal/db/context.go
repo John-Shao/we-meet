@@ -123,6 +123,18 @@ func WithGovernanceContext(
 	return withRoleContext(ctx, pool, RoleGovernance, orgID, "", Options{}, fn)
 }
 
+// WithGovernanceSnapshotContext loads the cross-tenant Host-boundary snapshot
+// through the security-definer work.governance_host_bindings function. It must
+// not set app.org_id: governance RLS otherwise restricts the snapshot to one org.
+func WithGovernanceSnapshotContext(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	fn func(pgx.Tx) error,
+) error {
+	return withRoleContext(ctx, pool, RoleGovernance, "", "",
+		Options{ReadOnly: true, IsoLevel: pgx.RepeatableRead}, fn)
+}
+
 func WithRelayContext(
 	ctx context.Context,
 	pool *pgxpool.Pool,

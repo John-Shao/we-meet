@@ -74,14 +74,14 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'work-preflight-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const releases = join(root, 'releases')
-  const release = join(releases, 'work-release-0102')
+  const release = join(releases, 'work-release-0103')
   const installed = join(root, 'installed')
   const fakeBin = join(root, 'fake-bin')
   const backup = join(root, 'backup')
   for (const dir of [release, installed, fakeBin, backup]) mkdirSync(dir, { recursive: true })
 
   writeFileSync(join(release, 'RELEASE_COMMIT'), '0123456789abcdef\n')
-  writeFileSync(join(release, 'MIGRATION_TAIL'), '102\n')
+  writeFileSync(join(release, 'MIGRATION_TAIL'), '103\n')
   writeFileSync(join(release, 'RELEASE_DIRTY'), '0\n')
   writeFileSync(join(release, 'BINARIES'), `${BINARIES.join('\n')}\n`)
   writeFileSync(join(release, 'rollout-r0a-0027.sh'), '#!/usr/bin/env bash\nsystemctl restart work-api\n')
@@ -159,7 +159,7 @@ exec "$@"
   return { root, release, installed, hostPy, hostService, hostTimer, manifest, run }
 }
 
-test('ledger preflight passes the 62-to-102 starting state and tolerates a CRLF host backup', (t) => {
+test('ledger preflight passes the 62-to-103 starting state and tolerates a CRLF host backup', (t) => {
   const f = fixture(t)
   const ledger = f.run(LEDGER)
   assert.equal(ledger.status, 0, ledger.stderr)
@@ -170,7 +170,7 @@ test('ledger preflight passes the 62-to-102 starting state and tolerates a CRLF 
 
   const pkg = f.run(PACKAGE)
   assert.equal(pkg.status, 0, pkg.stderr)
-  assert.match(pkg.stdout, /MIGRATION_TAIL=102/)
+  assert.match(pkg.stdout, /MIGRATION_TAIL=103/)
   assert.match(pkg.stdout, new RegExp(`declared_binaries=${BINARIES.length}`))
   assert.match(pkg.stdout, /work-content-backup\.py host_sha256=[a-f0-9]{64} package_sha256=[a-f0-9]{64}/)
   assert.match(pkg.stdout, /PF RESULT=PASS/)
@@ -243,7 +243,7 @@ test('a dirty or wrong-tail package is rejected', (t) => {
   const result = f.run(PACKAGE)
   assert.equal(result.status, 1)
   assert.match(result.stderr, /RELEASE_DIRTY is 1, expected 0/)
-  assert.match(result.stderr, /package migration tail is 45, expected 102/)
+  assert.match(result.stderr, /package migration tail is 45, expected 103/)
 })
 
 test('a corrupted package checksum is rejected', (t) => {
@@ -303,11 +303,19 @@ function consumerPreflightFixture(t) {
 sql="\${@: -1}"
 case "$sql" in
   *"select id from work.org"*) printf '%s\\n' "$FAKE_ORGS" ;;
+  *"work.verify_host_org_bindings("*) printf '%s\\n' "\${FAKE_BINDING_PROBE:-}" ;;
   *"pg_roles"*) echo work_governance_events_login ;;
   *) exit 1 ;;
 esac
 `)
   chmodSync(join(fakeBin, 'runuser'), 0o755)
+  writeFileSync(join(fakeBin, 'python3'), `#!/usr/bin/env bash
+if command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+  exec python "$@"
+fi
+exec python3 "$@"
+`)
+  chmodSync(join(fakeBin, 'python3'), 0o755)
 
   const rollout = readFileSync(ROLLOUT, 'utf8')
   const start = rollout.indexOf('read_env_exact() {')
@@ -326,15 +334,28 @@ esac
     ...process.env,
     PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
     FAKE_ORGS: 'org-a\norg-b',
+    FAKE_BINDING_PROBE: JSON.stringify({
+      complete: true, org_count: 2, binding_count: 2, mapped_count: 1, unmapped_count: 1,
+      duplicate_host_count: 0, missing_binding_count: 0, invalid_shape_count: 0,
+      bindings: [
+        { work_org_id: 'org-a', host_org_id: '11111111-1111-4111-8111-111111111111' },
+        { work_org_id: 'org-b', host_org_id: null },
+      ],
+    }),
   }
-  const run = (call, overrides = {}) => spawnSync('bash', ['-c', `set -euo pipefail\nRELEASE=${shellQuote(bashPath(release))}\n${functions}\n${call}`], {
-    cwd: ROOT,
-    env: { ...env, ...overrides },
-    encoding: 'utf8',
-    timeout: 30_000,
-  })
+  const run = (call, overrides = {}) => {
+    const script = join(root, 'preflight.sh')
+    writeFileSync(script, `set -euo pipefail\nRELEASE=${shellQuote(bashPath(release))}\n${functions}\n${call}\n`)
+    return spawnSync('bash', [script], {
+      cwd: ROOT,
+      env: { ...env, ...overrides },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+  }
   const governance = [
     'WORK_GOVERNANCE_ORGS=org-a org-b',
+    'WORK_GOVERNANCE_HOST_ORGS=11111111-1111-4111-8111-111111111111',
     'WORK_DATABASE_URL=postgresql://work_governance_events_login:secret@127.0.0.1:5432/work?sslmode=disable',
     `WORK_GOVERNANCE_HOST_BASE_URL=${bashPath(cert)}`,
     `WORK_GOVERNANCE_CLIENT_CERT=${bashPath(cert)}`,
@@ -356,6 +377,7 @@ esac
     governanceEnv: governance,
     runCancel: () => run('verify_cancel_org_coverage'),
     runGovernance: () => run('verify_governance_consumer'),
+    runPostMigrationBindings: () => run('verify_governance_post_migration_bindings'),
     runScans: (overrides = {}) => run('verify_scan_org_inventories', overrides),
   }
 }
@@ -421,6 +443,45 @@ test('governance consumer preflight accepts exact config and rejects duplicate o
   assert.equal(duplicate.status, 1)
   assert.match(duplicate.stderr, /duplicate configured ids:/)
   assert.match(duplicate.stderr, /WORK_GOVERNANCE_ORGS must exactly cover every work\.org id/)
+})
+
+test('governance Host inventory is required, exact, UUID-only and binding-aware', (t) => {
+  const f = consumerPreflightFixture(t)
+  const hostKey = 'WORK_GOVERNANCE_HOST_ORGS'
+  const replaceHosts = (value) => f.governanceEnv.replace(new RegExp(`^${hostKey}=.*$`, 'm'), `${hostKey}=${value}`)
+  f.setGovernanceEnv(f.governanceEnv.split('\n').filter((line) => !line.startsWith(hostKey + '=')).join('\n'))
+  const missing = f.runGovernance()
+  assert.equal(missing.status, 1, missing.stderr)
+  assert.match(missing.stderr, /WORK_GOVERNANCE_HOST_ORGS must appear exactly once .*found 0/)
+  f.setGovernanceEnv(f.governanceEnv)
+
+  for (const [replacement, message] of [
+    ['', /empty or placeholder required values/],
+    ['org-a', /not UUIDs/],
+    ['11111111-1111-4111-8111-111111111111 11111111-1111-4111-8111-111111111111', /duplicate configured Host UUIDs/],
+  ]) {
+    f.setGovernanceEnv(replaceHosts(replacement))
+    const result = f.runGovernance()
+    assert.equal(result.status, 1, `${replacement || '<empty>'}: ${result.stdout}\n${result.stderr}`)
+    assert.match(result.stderr, message)
+    f.setGovernanceEnv(f.governanceEnv)
+  }
+
+  f.setGovernanceEnv(replaceHosts('22222222-2222-4222-8222-222222222222'))
+  const mismatch = f.runPostMigrationBindings()
+  assert.equal(mismatch.status, 1, mismatch.stderr)
+  assert.match(mismatch.stderr, /mapped Host UUIDs must exactly match/)
+  f.setGovernanceEnv(f.governanceEnv)
+  const pass = f.runPostMigrationBindings()
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /mapped=1 unmapped=1 exact match/)
+
+  const duplicateKey = f.runGovernance()
+  assert.equal(duplicateKey.status, 0, duplicateKey.stderr)
+  f.setGovernanceEnv(f.governanceEnv + `${hostKey}=11111111-1111-4111-8111-111111111111\n`)
+  const duplicate = f.runGovernance()
+  assert.equal(duplicate.status, 1, duplicate.stderr)
+  assert.match(duplicate.stderr, /WORK_GOVERNANCE_HOST_ORGS must appear exactly once .*found 2/)
 })
 
 test('consumer preflight rejects duplicate required env keys instead of taking the last value', (t) => {

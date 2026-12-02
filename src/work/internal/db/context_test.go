@@ -34,6 +34,58 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestWithGovernanceSnapshotContextClearsTenantAndUsesGovernanceRole(t *testing.T) {
+	if testpg.AdminURL() == "" {
+		t.Skip("WORK_TEST_PG_URL is not set")
+	}
+	ctx := testContext(t)
+	admin, err := testpg.Open(ctx, testpg.AdminURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbName, err := testpg.CreateBaselineDB(ctx, admin, "governance_snapshot_context")
+	_ = admin.Close(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cleanupAdmin, err := testpg.Open(cleanupCtx, testpg.AdminURL())
+		if err == nil {
+			_ = testpg.DropDatabase(cleanupCtx, cleanupAdmin, dbName)
+			_ = cleanupAdmin.Close(cleanupCtx)
+		}
+	})
+	pool, err := workdb.OpenPool(ctx, testpg.GovernanceURL(dbName), "governance-snapshot-context-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	err = workdb.WithGovernanceSnapshotContext(ctx, pool, func(tx pgx.Tx) error {
+		var user, orgID, subjectID, readOnly, isolation string
+		if err := tx.QueryRow(ctx, `SELECT current_user, current_setting('app.org_id'), current_setting('app.subject_id'),
+			current_setting('transaction_read_only'), current_setting('transaction_isolation')`).
+			Scan(&user, &orgID, &subjectID, &readOnly, &isolation); err != nil {
+			return err
+		}
+		if user != "work_governance_events" || orgID != "" || subjectID != "" || readOnly != "on" || isolation != "repeatable read" {
+			return fmt.Errorf("snapshot context = %q/%q/%q/%q/%q", user, orgID, subjectID, readOnly, isolation)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	if err := pool.QueryRow(ctx, `SELECT current_user`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if user != "work_governance_test_login" {
+		t.Fatalf("pooled role leaked: %q", user)
+	}
+}
+
 func TestWithWorkContextScopesTenant(t *testing.T) {
 	pool := newRLSPool(t)
 	ctx := testContext(t)

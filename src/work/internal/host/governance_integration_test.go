@@ -20,12 +20,13 @@ func TestGovernanceHTTPPullerConsumesThroughDedicatedIdentity(t *testing.T) {
 		t.Skip("WORK_TEST_PG_URL is required")
 	}
 	pki := newTestPKIWithIdentity(t, "work-governance-events")
+	const hostOrgID = "11111111-1111-1111-1111-111111111111"
 	server := startHostServerWithPKI(t, pki, func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 ||
 			r.TLS.PeerCertificates[0].Subject.CommonName != "work-governance-events" {
 			t.Errorf("governance client certificate identity = %#v", r.TLS)
 		}
-		if r.URL.Path != "/work-host/v3/governance-events" || r.URL.Query().Get("org_id") != "org_gov_http" {
+		if r.URL.Path != "/work-host/v3/governance-events" || r.URL.Query().Get("org_id") != hostOrgID {
 			t.Errorf("request = %s", r.URL.String())
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -66,6 +67,10 @@ func TestGovernanceHTTPPullerConsumesThroughDedicatedIdentity(t *testing.T) {
 		`INSERT INTO work.access_restriction
 		   (org_id, scope, subject_id, source, reason, epoch, host_revision, release_floor_revision)
 		 VALUES ($1, 'member', 'sub_a', 'host_seat', 'seat_dropped', 1, 0, 0)`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbAdmin.Exec(ctx,
+		`SELECT work.bind_host_org($1, $2, 'test:host-boundary', 1)`, orgID, hostOrgID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := dbAdmin.Exec(ctx,

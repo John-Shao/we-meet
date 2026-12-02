@@ -77,6 +77,10 @@ func TestCrossOrgWritesAreRefusedOnEveryTenantTable(t *testing.T) {
 	var moved, deleted []string
 	for _, login := range workloadLogins(dbName) {
 		for _, table := range tables {
+			tenantColumn := opsScalar(t, dbName, `
+				SELECT a.attname FROM pg_attribute a
+				WHERE a.attrelid = 'work.`+table+`'::regclass
+				  AND a.attname IN ('org_id', 'work_org_id') AND a.attnum > 0`)
 			// How many rows this login can actually see in this tenant: a refusal on an empty
 			// table would prove nothing, so the population is measured before the attempt.
 			seen := 0
@@ -103,7 +107,8 @@ func TestCrossOrgWritesAreRefusedOnEveryTenantTable(t *testing.T) {
 			conn.Close(ctx)
 
 			rows, kind := classifyWrite(t, login.url, "org_a",
-				fmt.Sprintf("UPDATE work.%s SET org_id = 'org_other' WHERE org_id = 'org_a'", table))
+				fmt.Sprintf("UPDATE work.%s SET %s = 'org_other' WHERE %s = 'org_a'",
+					table, tenantColumn, tenantColumn))
 			label := kind
 			if kind == "executed" {
 				label = fmt.Sprintf("executed/%d", rows)
@@ -114,7 +119,7 @@ func TestCrossOrgWritesAreRefusedOnEveryTenantTable(t *testing.T) {
 			attempts = append(attempts, writeAttempt{table, login.name, seen, label})
 
 			rows, kind = classifyWrite(t, login.url, "org_a",
-				fmt.Sprintf("DELETE FROM work.%s WHERE org_id = 'org_other'", table))
+				fmt.Sprintf("DELETE FROM work.%s WHERE %s = 'org_other'", table, tenantColumn))
 			if kind == "executed" && rows > 0 {
 				deleted = append(deleted, fmt.Sprintf("%s(%s)=%d", table, login.name, rows))
 			}
@@ -163,12 +168,13 @@ func TestCrossOrgWritesAreRefusedOnEveryTenantTable(t *testing.T) {
 	// 0081 adds local_submission_intent on the same rule, so the named set is thirty-seven.
 	// 0085 adds execution_profile_revision, device_model_binding and model_profile_probe, making forty.
 	// 0101 adds content_object on the same rule, making forty-one.
+	// 0103 adds host_org_binding on the same rule, making forty-two.
 	wantUnattempted := "access_restriction,artifact_replica,audit_export,cancellation_intent," +
 		"consumed_governance_command,consumed_possession_nonce," +
 		"content_object,content_reference,device,device_checkpoint,device_dispatch,device_model_binding,device_model_result,device_pairing,device_receipt," +
 		"device_run_binding,device_run_finish,device_session,device_session_ticket,directory_sync_state," +
 		"execution_entitlement,execution_lease,execution_profile_revision,governance_change,governance_event_cursor," +
-		"governance_gap_report,local_action,local_execution_policy,local_submission_intent," +
+		"governance_gap_report,host_org_binding,local_action,local_execution_policy,local_submission_intent," +
 		"model_profile_probe,operation_resolution,operation_usage_fact,provider_access_config,provider_credential," +
 		"provider_probe_grant,readonly_approval_grant,runtime_capability,runtime_checkpoint_head," +
 		"usage_daily,workspace_grant,workspace_grant_succession"

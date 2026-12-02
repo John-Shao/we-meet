@@ -28,7 +28,8 @@ import (
 //     table, so the only thing standing between it and another organization's rows is the
 //     policy's USING clause, and current_setting(..., true) yields NULL rather than an error.
 
-// tenantTables lists the work tables that carry an org_id column, in catalog order.
+// tenantTables lists the work tables that carry a tenant key, in catalog order.
+// Most use org_id; host_org_binding deliberately calls its key work_org_id.
 func tenantTables(t *testing.T, dbName string) []string {
 	t.Helper()
 	raw := opsScalar(t, dbName, `
@@ -36,7 +37,8 @@ func tenantTables(t *testing.T, dbName string) []string {
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'work' AND c.relkind = 'r'
 		  AND EXISTS (SELECT 1 FROM pg_attribute a
-		              WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND a.attnum > 0)`)
+		              WHERE a.attrelid = c.oid AND a.attname IN ('org_id', 'work_org_id')
+		                AND a.attnum > 0)`)
 	if raw == "-" {
 		t.Fatal("the work schema has no tenant tables")
 	}
@@ -135,15 +137,16 @@ func TestEveryWorkTableCarriesForcedTenantIsolation(t *testing.T) {
 	}
 
 	// The same three-way distinction on columns: only the organization row itself and the two
-	// global dictionaries have no org_id to bind to.
+	// global dictionaries have no tenant key to bind to.
 	noOrg := opsScalar(t, dbName, `
 		SELECT coalesce(string_agg(c.relname, ',' ORDER BY c.relname), '-')
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'work' AND c.relkind = 'r'
 		  AND NOT EXISTS (SELECT 1 FROM pg_attribute a
-		                  WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND a.attnum > 0)`)
+		                  WHERE a.attrelid = c.oid
+		                    AND a.attname IN ('org_id', 'work_org_id') AND a.attnum > 0)`)
 	if want := "org,resolution_state_map,state_transition"; noOrg != want {
-		t.Fatalf("tables without an org_id column = [%s], want [%s]", noOrg, want)
+		t.Fatalf("tables without a tenant key column = [%s], want [%s]", noOrg, want)
 	}
 }
 
@@ -187,12 +190,13 @@ func TestTenantTablesAreEmptyToEveryLoginWhenTheOrgGUCIsUnset(t *testing.T) {
 	// 0081 adds local_submission_intent on the same rule, so the named set is thirty-seven.
 	// 0085 adds execution_profile_revision, device_model_binding and model_profile_probe, making forty.
 	// 0101 adds content_object on the same rule, making forty-one.
+	// 0103 adds host_org_binding on the same rule, making forty-two.
 	wantUncovered := "access_restriction,artifact_replica,audit_export,cancellation_intent," +
 		"consumed_governance_command,consumed_possession_nonce," +
 		"content_object,content_reference,device,device_checkpoint,device_dispatch,device_model_binding,device_model_result,device_pairing,device_receipt," +
 		"device_run_binding,device_run_finish,device_session,device_session_ticket,directory_sync_state," +
 		"execution_entitlement,execution_lease,execution_profile_revision,governance_change,governance_event_cursor," +
-		"governance_gap_report,local_action,local_execution_policy,local_submission_intent," +
+		"governance_gap_report,host_org_binding,local_action,local_execution_policy,local_submission_intent," +
 		"model_profile_probe,operation_resolution,operation_usage_fact,provider_access_config,provider_credential," +
 		"provider_probe_grant,readonly_approval_grant,runtime_capability,runtime_checkpoint_head," +
 		"usage_daily,workspace_grant,workspace_grant_succession"

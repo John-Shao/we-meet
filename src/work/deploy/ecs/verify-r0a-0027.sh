@@ -119,6 +119,112 @@ verify_scan_org_coverage() {
   fi
 }
 
+read_env_exact() {
+  local env_file="$1" key="$2" lines value
+  lines="$(grep -c "^${key}=" "$env_file" || true)"
+  if [[ "$lines" != "1" ]]; then
+    echo "  $key must appear exactly once in $env_file (found $lines)" >&2
+    return 1
+  fi
+  value="$(grep "^${key}=" "$env_file" | tail -1 | cut -d= -f2-)"
+  value="${value#"${value%%[![:space:]\"\']*}"}"
+  value="${value%"${value##*[![:space:]\"\']}"}"
+  printf '%s' "$value"
+}
+
+verify_governance_bindings() {
+  local env_file="$1" orgs="$2" configured_hosts="$3"
+  local configured_sorted duplicates invalid probe valid=true
+  configured_sorted="$(printf '%s\n' "$configured_hosts" | tr '[:space:]' '\n' | sed '/^$/d' | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort)"
+  duplicates="$(printf '%s\n' "$configured_sorted" | uniq -d)"
+  invalid="$(printf '%s\n' "$configured_sorted" | grep -Eiv '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || true)"
+  if [[ -z "$configured_sorted" || -n "$duplicates" || -n "$invalid" ]]; then
+    echo "  WORK_GOVERNANCE_HOST_ORGS must be a non-empty list of distinct Host organization UUIDs" >&2
+    echo "  Work organization ids are not Host ids; unmapped Work orgs are not inferred into this list" >&2
+    [[ -z "$duplicates" ]] || { echo "  duplicate configured Host UUIDs: $duplicates" >&2; }
+    [[ -z "$invalid" ]] || { echo "  configured values that are not UUIDs: $invalid" >&2; }
+    valid=false
+  fi
+  if ! probe="$(runuser -u postgres -- psql -d work -X -At -v ON_ERROR_STOP=1 -c "select json_build_object(
+    'complete', v.complete, 'org_count', v.org_count, 'binding_count', v.binding_count,
+    'mapped_count', v.mapped_count, 'unmapped_count', v.unmapped_count,
+    'duplicate_host_count', v.duplicate_host_count, 'missing_binding_count', v.missing_binding_count,
+    'invalid_shape_count', v.invalid_shape_count,
+    'bindings', coalesce((select json_agg(json_build_object('work_org_id', b.work_org_id, 'host_org_id', b.host_org_id)
+      order by b.work_org_id, b.host_org_id) from work.governance_host_bindings() b), '[]'::json)) -- schema-ref-exempt: set-returning binding snapshot
+    from work.verify_host_org_bindings((SELECT array_agg(id ORDER BY id) FROM work.org)) v -- schema-ref-exempt: set-returning verifier
+" 2>/dev/null)"; then
+    echo "  could not verify Work org <-> Host UUID bindings" >&2
+    valid=false
+  fi
+  if [[ "$valid" == true ]]; then
+    if ! WORK_GOVERNANCE_BINDING_PROBE="$probe" WORK_GOVERNANCE_CONFIGURED_HOSTS="$configured_sorted" \
+      WORK_GOVERNANCE_CONFIGURED_WORKS="$(printf '%s\n' "$orgs" | tr '[:space:]' '\n' | sed '/^$/d' | LC_ALL=C sort)" python3 - <<'PYEOF'
+import json, os, sys
+
+def fail(message):
+    print('  ' + message, file=sys.stderr)
+    sys.exit(1)
+
+try:
+    probe = json.loads(os.environ['WORK_GOVERNANCE_BINDING_PROBE'])
+except (ValueError, TypeError):
+    fail('Work org <-> Host UUID binding probe did not return valid JSON')
+if not isinstance(probe, dict):
+    fail('Work org <-> Host UUID binding probe must return a JSON object')
+for key in ('complete', 'org_count', 'binding_count', 'mapped_count', 'unmapped_count',
+            'duplicate_host_count', 'missing_binding_count', 'invalid_shape_count', 'bindings'):
+    if key not in probe:
+        fail('Work org <-> Host UUID binding probe is missing ' + key)
+if probe['complete'] is not True:
+    fail('work.verify_host_org_bindings(text[]) must report complete=true')
+for key in ('org_count', 'binding_count', 'mapped_count', 'unmapped_count',
+            'duplicate_host_count', 'missing_binding_count', 'invalid_shape_count'):
+    if type(probe[key]) is not int or probe[key] < 0:
+        fail('Work org <-> Host UUID binding count is invalid: ' + key)
+for key in ('duplicate_host_count', 'missing_binding_count', 'invalid_shape_count'):
+    if probe[key] != 0:
+        fail('work.verify_host_org_bindings(text[]) reported ' + key + '=' + str(probe[key]))
+if probe['binding_count'] != probe['org_count']:
+    fail('binding_count must equal org_count; every Work org must have an explicit mapping row (possibly unmapped)')
+if probe['mapped_count'] + probe['unmapped_count'] != probe['org_count']:
+    fail('mapped_count plus unmapped_count must equal org_count')
+bindings = probe['bindings']
+if not isinstance(bindings, list) or len(bindings) != probe['binding_count']:
+    fail('binding projection row count does not equal binding_count')
+work_ids, host_ids = [], []
+for binding in bindings:
+    if not isinstance(binding, dict) or not isinstance(binding.get('work_org_id'), str) or not binding['work_org_id']:
+        fail('binding projection contains an invalid Work org id')
+    work_ids.append(binding['work_org_id'])
+    host_id = binding.get('host_org_id')
+    if host_id is not None and not isinstance(host_id, str):
+        fail('binding projection contains an invalid Host org id')
+    if host_id:
+        host_ids.append(host_id.lower())
+if len(work_ids) != len(set(work_ids)):
+    fail('binding projection contains duplicate Work org ids')
+if sorted(work_ids) != sorted(os.environ['WORK_GOVERNANCE_CONFIGURED_WORKS'].splitlines()):
+    fail('binding Work org ids must exactly match WORK_GOVERNANCE_ORGS')
+if len(host_ids) != len(set(host_ids)):
+    fail('binding projection contains duplicate Host org UUIDs')
+if len(host_ids) != probe['mapped_count'] or sorted(host_ids) != sorted(os.environ['WORK_GOVERNANCE_CONFIGURED_HOSTS'].splitlines()):
+    fail('mapped Host UUIDs must exactly match WORK_GOVERNANCE_HOST_ORGS')
+print('governance Host binding coverage: orgs=%d bindings=%d mapped=%d unmapped=%d exact match' % (
+    probe['org_count'], probe['binding_count'], probe['mapped_count'], probe['unmapped_count']))
+PYEOF
+    then
+      valid=false
+    fi
+  fi
+  if [[ "$valid" == true ]]; then
+    echo "work_governance_host_bindings=true"
+  else
+    echo "work_governance_host_bindings=FALSE"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
 psql_ro() {
   # ON_ERROR_STOP turns a SQL error into a non-zero exit: without it a broken check printed
   # its ERROR line and the script went on looking green (found 2026-11-05 - the parity query
@@ -234,7 +340,8 @@ psql_ro "select 'missing rows against the list this script ships: ' || coalesce(
   (99, '0099_task_delete_content_references'),
   (100, '0100_egress_rejection_recovery'),
   (101, '0101_content_object_lifecycle'),
-  (102, '0102_content_object_rekey')) expected(version, name)
+  (102, '0102_content_object_rekey'),
+  (103, '0103_host_org_binding')) expected(version, name)
   left join work.schema_migration m on m.version = expected.version and m.name = expected.name
   where m.version is null"
 psql_ro "select 'task_delete_content_references=' || case when
@@ -272,6 +379,24 @@ psql_ro "select 'content_object_rekey=' || case when
     and position('GREATEST(key_version, p_target_version)' in pg_get_functiondef('work.complete_content_rekey(text,uuid,uuid,bigint,integer)'::regprocedure)) > 0
     and has_function_privilege('work_worker', 'work.retry_content_rekeys(text,text,integer)', 'EXECUTE')
     and has_function_privilege('work_worker', 'work.content_object_rekey_in_progress(text,text)', 'EXECUTE')
+    then 'true' else 'FALSE' end"
+psql_ro "select 'host_org_binding=' || case when
+    to_regclass('work.host_org_binding') is not null
+    and (select relrowsecurity and relforcerowsecurity from pg_class where oid = 'work.host_org_binding'::regclass)
+    and (select count(*) from pg_policy where polrelid = 'work.host_org_binding'::regclass
+      and polname in ('tenant_isolation', 'host_org_binding_owner_read')) = 2
+    and not has_table_privilege('work_api', 'work.host_org_binding', 'SELECT')
+    and not has_table_privilege('work_worker', 'work.host_org_binding', 'SELECT')
+    and not has_table_privilege('work_ops', 'work.host_org_binding', 'SELECT')
+    and not exists (select 1 from pg_policy where polrelid = 'work.org'::regclass and polname = 'org_owner_read')
+    and has_function_privilege('work_governance_events', 'work.governance_host_bindings()', 'EXECUTE')
+    and has_function_privilege('work_governance_events', 'work.lock_governance_host_binding(text,bigint)', 'EXECUTE')
+    and has_function_privilege('work_ops', 'work.governance_host_bindings()', 'EXECUTE')
+    and has_function_privilege('work_ops', 'work.bind_host_org(text,uuid,text,bigint)', 'EXECUTE')
+    and has_function_privilege('work_ops', 'work.mark_host_org_unmapped(text,text,bigint)', 'EXECUTE')
+    and has_function_privilege('work_governance_events', 'work.verify_host_org_bindings(text[])', 'EXECUTE')
+    and has_function_privilege('work_ops', 'work.verify_host_org_bindings(text[])', 'EXECUTE')
+    and position('provisioned_unmapped' in pg_get_functiondef('work.provision_org_defaults(text,text)'::regprocedure)) > 0
     then 'true' else 'FALSE' end"
 psql_ro "select 'approval_proof_es256=' || case when
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -808,7 +933,7 @@ echo "== operator binaries (#54) =="
 # drill prerequisite had no source commit, no checksum and no install path. Reported, not asserted -
 # MISSING means the host has not run a rollout that installs them yet, which is a deployment state,
 # not a defect in the package.
-for b in work-e2e-seed work-e2e-provider work-replay; do
+for b in work-e2e-seed work-e2e-provider work-replay work-org-host-map; do
   if [[ -x /usr/local/bin/$b ]]; then
     printf '  %s installed sha16=%s\n' "$b" "$(sha256sum /usr/local/bin/$b | cut -c1-16)"
   else
@@ -890,6 +1015,7 @@ echo
 echo "== governance event consumer (0068) =="
 governance_env="/etc/work/work-governance-events.env"
 governance_orgs=""
+governance_host_orgs=""
 governance_database=""
 governance_dsn=""
 governance_host=""
@@ -899,23 +1025,32 @@ governance_ca=""
 governance_client_ca=""
 governance_role=""
 governance_subject=""
+governance_env_shape_valid=true
 if [[ -r "$governance_env" ]]; then
-  governance_orgs="$(grep '^WORK_GOVERNANCE_ORGS=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_dsn="$(grep '^WORK_DATABASE_URL=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_host="$(grep '^WORK_GOVERNANCE_HOST_BASE_URL=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_cert="$(grep '^WORK_GOVERNANCE_CLIENT_CERT=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_key="$(grep '^WORK_GOVERNANCE_CLIENT_KEY=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_ca="$(grep '^WORK_GOVERNANCE_CA=' "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
-  governance_client_ca_key='WORK_GOVERNANCE_CLIENT_CA'
-  governance_client_ca="$(grep "^${governance_client_ca_key}=" "$governance_env" | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
+  # Every key must occur exactly once; taking the last duplicate could report an inventory the
+  # running consumer does not use. Keep secrets out of the verifier's output.
+  governance_orgs="$(read_env_exact "$governance_env" WORK_GOVERNANCE_ORGS)" || governance_env_shape_valid=false
+  governance_host_orgs="$(read_env_exact "$governance_env" WORK_GOVERNANCE_HOST_ORGS)" || governance_env_shape_valid=false
+  governance_dsn="$(read_env_exact "$governance_env" WORK_DATABASE_URL)" || governance_env_shape_valid=false
+  governance_host="$(read_env_exact "$governance_env" WORK_GOVERNANCE_HOST_BASE_URL)" || governance_env_shape_valid=false
+  governance_cert="$(read_env_exact "$governance_env" WORK_GOVERNANCE_CLIENT_CERT)" || governance_env_shape_valid=false
+  governance_key="$(read_env_exact "$governance_env" WORK_GOVERNANCE_CLIENT_KEY)" || governance_env_shape_valid=false
+  governance_ca="$(read_env_exact "$governance_env" WORK_GOVERNANCE_CA)" || governance_env_shape_valid=false
+  governance_client_ca="$(read_env_exact "$governance_env" "WORK_GOVERNANCE_CLIENT_CA")" || governance_env_shape_valid=false
   governance_role="$(runuser -u postgres -- psql -d work -X -At -v ON_ERROR_STOP=1 -c "select rolname from pg_roles where rolname='work_governance_events_login'" 2>/dev/null || true)"
   governance_subject="$(openssl x509 -in "$governance_cert" -noout -subject -nameopt RFC2253 2>/dev/null || true)"
 fi
 if ! governance_database="$(runuser -u postgres -- psql -d work -X -At -v ON_ERROR_STOP=1 -c 'select id from work.org' 2>/dev/null)"; then
   governance_database=""
 fi
-governance_configured_sorted="$(printf '%s\n' "$governance_orgs" | tr '[:space:]' '\n' | sed '/^$/d' | sort -u)"
-governance_database_sorted="$(printf '%s\n' "$governance_database" | sed '/^$/d' | sort -u)"
+governance_configured_sorted="$(printf '%s\n' "$governance_orgs" | tr '[:space:]' '\n' | sed '/^$/d' | LC_ALL=C sort)"
+governance_database_sorted="$(printf '%s\n' "$governance_database" | sed '/^$/d' | LC_ALL=C sort)"
+governance_org_coverage_valid=true
+governance_duplicates="$(printf '%s\n' "$governance_configured_sorted" | uniq -d)"
+if [[ -z "$governance_configured_sorted" || -n "$governance_duplicates" || "$governance_configured_sorted" != "$governance_database_sorted" ]]; then
+  governance_org_coverage_valid=false
+fi
+verify_governance_bindings "$governance_env" "$governance_orgs" "$governance_host_orgs"
 governance_timer_enabled="$(systemctl is-enabled work-governance-events.timer 2>/dev/null || true)"
 governance_timer_active="$(systemctl is-active work-governance-events.timer 2>/dev/null || true)"
 governance_dsn_valid=0
@@ -935,6 +1070,7 @@ printf 'work_governance_client_cert=%s\n' "$([[ "$governance_cert_valid" -eq 1 ]
 if [[ -x /usr/local/bin/work-governance-events && -r "$governance_env" && \
       -f /etc/systemd/system/work-governance-events.service && -f /etc/systemd/system/work-governance-events.timer && \
       -n "$governance_configured_sorted" && "$governance_configured_sorted" == "$governance_database_sorted" && \
+      "$governance_env_shape_valid" == true && "$governance_org_coverage_valid" == true && \
       -n "$governance_host" && -r "$governance_cert" && -r "$governance_key" && -r "$governance_ca" && -r "$governance_client_ca" && \
       "$governance_dsn" != *CHANGE_ME* && "$governance_dsn_valid" -eq 1 && \
       "$governance_role" == "work_governance_events_login" && "$governance_cn_valid" -eq 1 && "$governance_cert_valid" -eq 1 && \

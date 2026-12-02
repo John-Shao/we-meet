@@ -36,7 +36,8 @@ test('governance timer drives the bounded oneshot with the dedicated identity', 
   assert.match(service, /^Type=oneshot$/m);
   assert.match(service, /^EnvironmentFile=\/etc\/work\/work-governance-events\.env$/m);
   assert.match(service, /^ExecStart=\/usr\/local\/bin\/work-governance-events$/m);
-  assert.match(env, /^WORK_GOVERNANCE_ORGS=$/m, 'the template must not ship a partial org list');
+  assert.match(env, /^WORK_GOVERNANCE_ORGS=$/m, 'the template must not ship a partial Work org list');
+  assert.match(env, /^WORK_GOVERNANCE_HOST_ORGS=$/m, 'the template must not infer a Host mapping');
   assert.match(env, /^WORK_DATABASE_URL=postgresql:\/\/work_governance_events_login:CHANGE_ME@127\.0\.0\.1:5432\/work\?sslmode=disable$/m,
     'the dedicated DSN must match the loopback PostgreSQL sslmode used by the role provisioner');
   assert.match(env, /^WORK_GOVERNANCE_CLIENT_CERT=\/etc\/work\/certs\/work-governance-events\.crt$/m);
@@ -62,8 +63,31 @@ test('full rollout proves role, mTLS and org coverage before installing the time
   assert.match(rollout, /select id from work\.org/);
   assert.match(rollout, /verify_org_coverage WORK_GOVERNANCE_ORGS "\$orgs" "\$database"/);
   assert.match(rollout, /must exactly cover every work\.org id; duplicate, empty, unknown or missing entries are not allowed/);
+  assert.match(rollout, /verify_governance_post_migration_bindings\(\)/);
+  const migrateStep = rollout.indexOf('echo "== 4. migrate =="');
+  const apiRecovery = rollout.indexOf('run systemctl restart work-api', migrateStep);
+  const bindingGate = rollout.indexOf('if ! (verify_governance_post_migration_bindings)', migrateStep);
+  assert.ok(migrateStep >= 0 && apiRecovery > migrateStep && bindingGate > apiRecovery,
+    'the post-migration binding gate must run after API recovery and before timer installation');
+  assert.match(rollout, /if ! \(verify_governance_post_migration_bindings\); then\n\s+restore_stopped_workloads\n\s+exit 1/);
+  assert.match(rollout, /run systemctl restart work-api work-relay work-export work-worker/);
+  assert.match(rollout, /verify_governance_bindings WORK_GOVERNANCE_HOST_ORGS "\$host_orgs"/);
+  assert.match(rollout, /0103 creates these functions, so this hard check belongs after apply/);
+  assert.match(rollout, /work\.verify_host_org_bindings\(\(SELECT array_agg/);
+  assert.match(rollout, /work\.governance_host_bindings\(\)/);
+  assert.match(rollout, /binding_count must equal org_count/);
+  assert.match(rollout, /mapped Host UUIDs must exactly match/i);
+  assert.match(rollout, /non-empty list of distinct Host organization UUIDs/);
+  assert.match(rollout, /unmapped_count/);
+  assert.match(verify, /work\.verify_host_org_bindings\(\(SELECT array_agg/);
+  assert.match(verify, /work\.governance_host_bindings\(\)/);
+  assert.match(verify, /work\.lock_governance_host_binding\(text,bigint\)/);
+  assert.match(verify, /work_governance_host_bindings=true/);
+  assert.match(verify, /work_governance_host_bindings=FALSE/);
+  assert.match(verify, /mapped Host UUIDs must exactly match WORK_GOVERNANCE_HOST_ORGS/);
   for (const key of [
     'WORK_GOVERNANCE_ORGS',
+    'WORK_GOVERNANCE_HOST_ORGS',
     'WORK_DATABASE_URL',
     'WORK_GOVERNANCE_HOST_BASE_URL',
     'WORK_GOVERNANCE_CLIENT_CERT',
@@ -71,7 +95,7 @@ test('full rollout proves role, mTLS and org coverage before installing the time
     'WORK_GOVERNANCE_CA',
     'WORK_GOVERNANCE_CLIENT_CA',
   ]) {
-    assert.ok(rollout.includes(`read_env_exact "$env_file" ${key}`), `${key} must appear exactly once`);
+    assert.match(rollout, new RegExp(`read_env_exact "\\$env_file" "?${key}"?`), `${key} must be read from the env file`);
   }
   assert.match(rollout, /verify_org_coverage WORK_GOVERNANCE_ORGS "\$orgs" "\$database"/);
   assert.doesNotMatch(rollout, /configured_sorted=.*sort -u/,
@@ -83,6 +107,8 @@ test('full rollout proves role, mTLS and org coverage before installing the time
   }
   assert.match(rollout, /run systemctl enable work-cancel\.timer work-governance-events\.timer/);
   assert.match(rollout, /run systemctl start work-cancel\.timer work-governance-events\.timer/);
+  assert.doesNotMatch(rollout, /run env WORK_DATABASE_URL=/);
+  assert.match(rollout, /WORK_DATABASE_URL="\$MIGRATOR_URL" run \/usr\/local\/bin\/work-migrate/);
   assert.ok(!/^install_env work-governance-events$/m.test(rollout),
     'the placeholder template must never become a running consumer configuration');
   assert.match(verify, /work_governance_consumer=true/);

@@ -49,7 +49,7 @@ rollout 范围：已裁 rollout 包＝增量 0040–0062（整包一次，39→6
 
 | 项 | 值 |
 |---|---|
-| 仓库迁移 tip | 102 |
+| 仓库迁移 tip | 103 |
 | 现网迁移 tip | 62 |
 | 现网发布包 | work-release-0062-c73adea2a |
 
@@ -67,7 +67,7 @@ Content Store：nonprod-real-oss-verified-prod-local-pilot-zero-real-requests。
 | external_security_audit_done | 2026-11-16 | `docs/work/security.md`、`docs/work/decisions/0023-static-single-layer-encryption.md` |
 | content_store | 2026-12-02 | `src/work/internal/content/local.go`、`src/work/internal/content/oss.go`、`src/work/internal/content/oss_integration_test.go`、`docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/evidence.json`、`docs/plan/assets/work-r0a-design-2026-10-25/content-store-real-oss-2026-12-02/provenance.json`、`src/work/internal/content/lifecycle.go`、`src/work/internal/content/rekey.go`、`src/work/internal/content/snapshot_lock_unix.go`、`src/work/internal/content/snapshot_lock_windows.go`、`src/work/deploy/ecs/work-content-backup.py`、`src/work/scripts/retention-scan.sql`、`src/work/scripts/run-retention-scan.sh`、`docs/work/security.md`、`docs/work/operations.md` |
 | cloud_kms | 2026-11-16 | `docs/work/decisions/0023-static-single-layer-encryption.md`、`docs/work/security.md` |
-| migration | 2026-11-30 | `docs/work/operations.md`、`src/work/deploy/ecs/verify-r0a-0027.sh` |
+| migration | 2026-12-02 | `docs/work/operations.md`、`src/work/deploy/ecs/verify-r0a-0027.sh` |
 
 ## 入口
 

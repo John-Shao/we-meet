@@ -10,7 +10,8 @@
 #
 # Usage (as root on the Work host):
 #   WORK_GOVERNANCE_EVENTS_PASSWORD=... \
-#   [WORK_OPERATOR_PASSWORD=...] ./provision-r0b-roles.sh [--db work] [--dry-run]
+#   [WORK_OPERATOR_PASSWORD=...] [WORK_OPS_PASSWORD=...] \
+#   ./provision-r0b-roles.sh [--db work] [--dry-run]
 #
 # Idempotent. Nothing here prints a password. Each login role is only ever a
 # member of the one NOLOGIN group role it needs; it gets no table privileges of
@@ -22,6 +23,9 @@
 # an operator proves who it is at the edge - is task #27 (PKI client certificate
 # plus a per-endpoint allowlist). Minting a login with no consumer would create an
 # idle credential; the group role alone is what the migration requires.
+#
+# The work_ops login is also optional. 0103 grants the work-org-host-map operator
+# CLI to work_ops; create work_ops_login only when an operator will use that CLI.
 #
 # SeedWorkMemberState is deliberately absent: it is a Host-side one-time
 # workload credential (an mTLS client identity on the Host port, see
@@ -57,10 +61,16 @@ run() {
     # prints the secret. Quoting the pattern makes bash treat it literally, and
     # there is no external process to leak it into argv either.
     local stmt="$1"
-    echo "psql: ${stmt//"${PASSWORD:-__no_password__}"/__redacted__}"
+    local secret="${PASSWORD:-__no_password__}"
+    local escaped="${secret//\'/\'\'}"
+    local redacted="$stmt"
+    redacted="${redacted//"$escaped"/__redacted__}"
+    redacted="${redacted//"$secret"/__redacted__}"
+    echo "psql: $redacted"
     return 0
   fi
-  runuser -u postgres -- psql -d "$DB" -v ON_ERROR_STOP=1 -Atc "$1"
+  # Role DDL can contain a password; keep the SQL off psql/runuser argv.
+  printf '%s\n' "$1" | runuser -u postgres -- psql -d "$DB" -v ON_ERROR_STOP=1 -At -f -
 }
 
 exists() {
@@ -143,3 +153,5 @@ ensure_pair work_governance_events work_governance_events_login \
   "${WORK_GOVERNANCE_EVENTS_PASSWORD:-}" required WORK_GOVERNANCE_EVENTS_PASSWORD
 ensure_pair work_operator work_operator_login \
   "${WORK_OPERATOR_PASSWORD:-}" optional WORK_OPERATOR_PASSWORD
+ensure_pair work_ops work_ops_login \
+  "${WORK_OPS_PASSWORD:-}" optional WORK_OPS_PASSWORD

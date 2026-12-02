@@ -305,24 +305,138 @@ verify_scan_org_inventories() {
   verify_scan_org_inventory /etc/work/work-runstream-scan.env WORK_RUNSTREAM_ORGS "$database"
 }
 
+verify_governance_host_inventory() {
+  local label="$1" configured_hosts="$2" configured_sorted duplicates invalid
+  configured_sorted="$(printf '%s\n' "$configured_hosts" | tr '[:space:]' '\n' | sed '/^$/d' | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort)"
+  duplicates="$(printf '%s\n' "$configured_sorted" | uniq -d)"
+  invalid="$(printf '%s\n' "$configured_sorted" | grep -Eiv '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || true)"
+  if [[ -z "$configured_sorted" || -n "$duplicates" || -n "$invalid" ]]; then
+    echo "aborting: $label must be a non-empty list of distinct Host organization UUIDs." >&2
+    echo "  Work organization ids are not Host ids; unmapped Work orgs are not inferred into this list." >&2
+    if [[ -n "$duplicates" ]]; then
+      echo "duplicate configured Host UUIDs:" >&2; printf '%s\n' "$duplicates" >&2
+    fi
+    if [[ -n "$invalid" ]]; then
+      echo "configured values that are not UUIDs:" >&2; printf '%s\n' "$invalid" >&2
+    fi
+    exit 1
+  fi
+}
+
+verify_governance_bindings() {
+  local label="$1" configured_hosts="$2" probe configured_sorted
+  verify_governance_host_inventory "$label" "$configured_hosts"
+  configured_sorted="$(printf '%s\n' "$configured_hosts" | tr '[:space:]' '\n' | sed '/^$/d' | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort)"
+  # The verifier function and the binding projection must describe the same database snapshot.
+  # JSON is parsed with fail-closed type checks: a missing function, SQL error, empty answer or
+  # malformed shape can never be mistaken for an empty-but-valid binding inventory.
+  if ! probe="$(runuser -u postgres -- psql -d work -X -At -v ON_ERROR_STOP=1 -c "select json_build_object(
+    'complete', v.complete, 'org_count', v.org_count, 'binding_count', v.binding_count,
+    'mapped_count', v.mapped_count, 'unmapped_count', v.unmapped_count,
+    'duplicate_host_count', v.duplicate_host_count, 'missing_binding_count', v.missing_binding_count,
+    'invalid_shape_count', v.invalid_shape_count,
+    'bindings', coalesce((select json_agg(json_build_object('work_org_id', b.work_org_id, 'host_org_id', b.host_org_id)
+      order by b.work_org_id, b.host_org_id) from work.governance_host_bindings() b), '[]'::json)) -- schema-ref-exempt: set-returning binding snapshot
+    from work.verify_host_org_bindings((SELECT array_agg(id ORDER BY id) FROM work.org)) v -- schema-ref-exempt: set-returning verifier
+")"; then
+    echo "aborting: could not verify Work org <-> Host UUID bindings; no timer was enabled." >&2
+    exit 1
+  fi
+  if ! WORK_GOVERNANCE_BINDING_PROBE="$probe" WORK_GOVERNANCE_CONFIGURED_HOSTS="$configured_sorted" python3 - <<'PYEOF'
+import json, os, sys
+
+def fail(message):
+    print('aborting: ' + message, file=sys.stderr)
+    sys.exit(1)
+
+try:
+    probe = json.loads(os.environ['WORK_GOVERNANCE_BINDING_PROBE'])
+except (ValueError, TypeError):
+    fail('Work org <-> Host UUID binding probe did not return valid JSON')
+if not isinstance(probe, dict):
+    fail('Work org <-> Host UUID binding probe must return a JSON object')
+for key in ('complete', 'org_count', 'binding_count', 'mapped_count', 'unmapped_count',
+            'duplicate_host_count', 'missing_binding_count', 'invalid_shape_count', 'bindings'):
+    if key not in probe:
+        fail('Work org <-> Host UUID binding probe is missing ' + key)
+if probe['complete'] is not True:
+    fail('work.verify_host_org_bindings(text[]) must report complete=true')
+for key in ('org_count', 'binding_count', 'mapped_count', 'unmapped_count',
+            'duplicate_host_count', 'missing_binding_count', 'invalid_shape_count'):
+    if type(probe[key]) is not int or probe[key] < 0:
+        fail('Work org <-> Host UUID binding count is invalid: ' + key)
+for key in ('duplicate_host_count', 'missing_binding_count', 'invalid_shape_count'):
+    if probe[key] != 0:
+        fail('work.verify_host_org_bindings(text[]) reported ' + key + '=' + str(probe[key]))
+if probe['binding_count'] != probe['org_count']:
+    fail('binding_count must equal org_count; every Work org must have an explicit mapping row (possibly unmapped)')
+if probe['mapped_count'] + probe['unmapped_count'] != probe['org_count']:
+    fail('mapped_count plus unmapped_count must equal org_count')
+bindings = probe['bindings']
+if not isinstance(bindings, list) or len(bindings) != probe['binding_count']:
+    fail('binding projection row count does not equal binding_count')
+work_ids = []
+host_ids = []
+for binding in bindings:
+    if not isinstance(binding, dict) or not isinstance(binding.get('work_org_id'), str) or not binding['work_org_id']:
+        fail('binding projection contains an invalid Work org id')
+    work_ids.append(binding['work_org_id'])
+    host_id = binding.get('host_org_id')
+    if host_id is not None and not isinstance(host_id, str):
+        fail('binding projection contains an invalid Host org id')
+    if host_id:
+        host_ids.append(host_id.lower())
+if len(work_ids) != len(set(work_ids)):
+    fail('binding projection contains duplicate Work org ids')
+if len(host_ids) != len(set(host_ids)):
+    fail('binding projection contains duplicate Host org UUIDs')
+configured = os.environ['WORK_GOVERNANCE_CONFIGURED_HOSTS'].splitlines()
+if len(host_ids) != probe['mapped_count'] or sorted(host_ids) != sorted(configured):
+    fail('mapped Host UUIDs must exactly match ' + os.environ.get('WORK_GOVERNANCE_LABEL', 'WORK_GOVERNANCE_HOST_ORGS'))
+print('governance Host binding coverage: orgs=%d bindings=%d mapped=%d unmapped=%d exact match' % (
+    probe['org_count'], probe['binding_count'], probe['mapped_count'], probe['unmapped_count']))
+PYEOF
+  then
+    exit 1
+  fi
+}
+
+verify_governance_post_migration_bindings() {
+  local env_file="/etc/work/work-governance-events.env" host_orgs
+  # 0103 creates these functions, so this hard check belongs after apply, never in step 1.
+  # It still runs before any governance timer is installed or started.
+  host_orgs="$(read_env_exact "$env_file" WORK_GOVERNANCE_HOST_ORGS)"
+  verify_governance_bindings WORK_GOVERNANCE_HOST_ORGS "$host_orgs"
+}
+
+restore_stopped_workloads() {
+  echo "restoring workloads stopped before the failed governance binding gate" >&2
+  run systemctl restart work-api work-relay work-export work-worker || true
+  run systemctl start work-directory-sync.timer work-directory-sync-full.timer || true
+  run systemctl start work-directory-sync.service || true
+}
+
 verify_governance_consumer() {
   local env_file="/etc/work/work-governance-events.env"
   local database role
-  local orgs dsn host_url cert key ca client_ca
+  local orgs host_orgs dsn host_url cert key ca client_ca
   if [[ ! -r "$env_file" ]]; then
     echo "aborting: $env_file is required before enabling work-governance-events; copy the packaged" >&2
-    echo "  template and provision the dedicated DB role, Host mTLS identity and complete org list." >&2
+    echo "  template and provision the dedicated DB role, Host mTLS identity, complete Work org list" >&2
+    echo "  and explicit mapped Host UUID inventory. Never infer a first-org/demo Host mapping." >&2
     exit 1
   fi
   orgs="$(read_env_exact "$env_file" WORK_GOVERNANCE_ORGS)"
+  host_orgs="$(read_env_exact "$env_file" WORK_GOVERNANCE_HOST_ORGS)"
   dsn="$(read_env_exact "$env_file" WORK_DATABASE_URL)"
   host_url="$(read_env_exact "$env_file" WORK_GOVERNANCE_HOST_BASE_URL)"
   cert="$(read_env_exact "$env_file" WORK_GOVERNANCE_CLIENT_CERT)"
   key="$(read_env_exact "$env_file" WORK_GOVERNANCE_CLIENT_KEY)"
   ca="$(read_env_exact "$env_file" WORK_GOVERNANCE_CA)"
-  client_ca="$(read_env_exact "$env_file" WORK_GOVERNANCE_CLIENT_CA)"
-  if [[ -z "$orgs" || -z "$dsn" || -z "$host_url" || -z "$cert" || -z "$key" || -z "$ca" || -z "$client_ca" || "$dsn" == *CHANGE_ME* ]]; then
+  client_ca="$(read_env_exact "$env_file" "WORK_GOVERNANCE_CLIENT_CA")"
+  if [[ -z "$orgs" || -z "$host_orgs" || -z "$dsn" || -z "$host_url" || -z "$cert" || -z "$key" || -z "$ca" || -z "$client_ca" || "$dsn" == *CHANGE_ME* ]]; then
     echo "aborting: work-governance-events.env has empty or placeholder required values; secrets are not printed." >&2
+    echo "  WORK_GOVERNANCE_HOST_ORGS must list the explicit mapped Host UUIDs; never use Work ids." >&2
     exit 1
   fi
   if [[ ! "$dsn" =~ ^postgresql://work_governance_events_login:[^@]+@ ]]; then
@@ -350,6 +464,7 @@ verify_governance_consumer() {
     exit 1
   fi
   verify_org_coverage WORK_GOVERNANCE_ORGS "$orgs" "$database"
+  verify_governance_host_inventory WORK_GOVERNANCE_HOST_ORGS "$host_orgs"
   echo "governance consumer preflight: dedicated role/mTLS identity and $(printf '%s\n' "$database" | sed '/^$/d' | wc -l) organization(s) verified"
 }
 
@@ -447,7 +562,8 @@ if [[ -f "$RELEASE/work-chain-check.service" ]] && [[ ! -r /root/work-secrets.en
 fi
 if [[ "$MIGRATIONS_ONLY" -eq 0 ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "WARN: a real full rollout would require exact scan inventories plus work-cancel and work-governance-events env/org/mTLS preflight"
+    echo "WARN: a real full rollout would require exact scan inventories plus work-cancel and work-governance-events"
+    echo "      env/Work-org/Host-UUID-binding/mTLS preflight"
   else
     verify_scan_org_inventories
     verify_cancel_org_coverage
@@ -481,8 +597,8 @@ if [[ "$MIGRATIONS_ONLY" -eq 1 ]]; then
   # inside work-migrate (migrations/embed.go), so exactly one binary must be installed here.
   echo "== 3m. migrations-only: apply the chain, touch no running unit =="
   install_binary work-migrate
-  run env WORK_DATABASE_URL="$MIGRATOR_URL" /usr/local/bin/work-migrate apply --legacy-migrator-disabled
-  run env WORK_DATABASE_URL="$MIGRATOR_URL" /usr/local/bin/work-migrate status
+  WORK_DATABASE_URL="$MIGRATOR_URL" run /usr/local/bin/work-migrate apply --legacy-migrator-disabled
+  WORK_DATABASE_URL="$MIGRATOR_URL" run /usr/local/bin/work-migrate status
   # 0032's read-only orphan reading needs the wrapper AND the SQL, installed as a pair into the same
   # directory: the wrapper looks for the SQL by dirname $0, and only one of them is a silent no-op.
   run install -m 0755 -o root -g root "$RELEASE/run-retention-scan.sh" /usr/local/bin/run-retention-scan.sh
@@ -516,11 +632,17 @@ run systemctl stop work-api
 
 echo "== 4. migrate =="
 install_binary work-migrate
-run env WORK_DATABASE_URL="$MIGRATOR_URL" /usr/local/bin/work-migrate apply --legacy-migrator-disabled
-run env WORK_DATABASE_URL="$MIGRATOR_URL" /usr/local/bin/work-migrate status
+WORK_DATABASE_URL="$MIGRATOR_URL" run /usr/local/bin/work-migrate apply --legacy-migrator-disabled
+WORK_DATABASE_URL="$MIGRATOR_URL" run /usr/local/bin/work-migrate status
 # Migration is done: bring the API back now, still on the old binary, so the outage lasts
 # only the migration window. Step 9 restarts it again to load the freshly installed binary.
 run systemctl restart work-api
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  if ! (verify_governance_post_migration_bindings); then
+    restore_stopped_workloads
+    exit 1
+  fi
+fi
 
 echo "== 5. binaries =="
 # work-gateway (R0b GW3) is installed like the other resident binaries but has no systemd unit
@@ -538,7 +660,7 @@ done
 # a drill prerequisite ended up with no source commit and no checksum. Replacing that file is a
 # production write, so it happens here, under a rollout, and the sha goes into the log - not
 # silently at build time. Nothing in this step runs them.
-for bin in work-e2e-seed work-e2e-provider work-replay; do
+for bin in work-e2e-seed work-e2e-provider work-replay work-org-host-map; do
   if [[ -f "$RELEASE/$bin" ]]; then
     install_binary "$bin"
   else

@@ -10,12 +10,12 @@
   "migration": {
     "tip_deployed": 62,
     "deployed_release": "work-release-0062-c73adea2a",
-    "reason": "现网台账 tip_version=62／rows=62；0040–0062 已于 2026-11-24 分两步执行，migrations-only 与 runtime swap 均 rc=0；c73adea2a 重建包的官方 verifier rc=0。2026-11-27 复核仍为 tip62；当前 HEAD verifier 期望 MIGRATION_TAIL=100，因此对 62 主机 rc=1，不能把 0062 exact 包的历史 rc=0 外推为当前 HEAD 验收通过。",
+    "reason": "现网台账 tip_version=62／rows=62；0040–0062 已于 2026-11-24 分两步执行，migrations-only 与 runtime swap 均 rc=0；c73adea2a 重建包的官方 verifier rc=0。2026-11-27 与 2026-12-02 只读复核仍为 tip62；当前 HEAD verifier/package preflight 期望 MIGRATION_TAIL=103，因此对 62 主机会失败，不能把 0062 exact 包的历史 rc=0 外推为当前 HEAD 验收通过。",
     "evidence": [
       "docs/work/operations.md",
       "src/work/deploy/ecs/verify-r0a-0027.sh"
     ],
-    "verified_at": "2026-11-30"
+    "verified_at": "2026-12-02"
   },
   "runtime_verified": {
     "value": false,

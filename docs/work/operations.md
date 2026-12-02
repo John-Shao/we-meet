@@ -52,7 +52,7 @@ unit 权威＝`src/work/deploy/ecs/*.service`（directory-sync 两个 unit 为�
 
 - `work-chain-check` 由 `work-api.service` 的 `Requires=` 拉起（卡片 V）；2026-11-24 第二步 rollout 已安装并在 `work-api` 启动时执行成功，2026-11-27 只读复审仍为 active 链尾闸。
 - `work-cancel`（0057／GW16）：一次 oneshot＝对 `WORK_CANCEL_ORGS` 里每个 org 跑一轮有界消费（≤100 Task、≤500 意图），超量保持 pending 且 next_attempt 不变，下一轮继续。它是 work_worker，逐 org 设租户上下文，**没有跨组织 claim**；不发帧、不写 Run 终态，只进已登记的 cancel_requested 路径并写 relay 的 cancel_signal 交接。**安装链**：full rollout 在任何写入前要求 `/etc/work/work-cancel.env` 的 `WORK_CANCEL_ORGS` 与 `work.org` 全集逐项相等，随后安装 unit/timer、收紧 env 权限并 enable/start timer；空模板不会自动启用消费者。2026-11-27 现网仍缺这三件，须在下一场获授权的 full rollout 中部署。死信告警＝`cancellation_intent.dead_lettered` 审计行（照 outbox 先例），**无 gauge**；重放只能由 work_ops 调 `requeue_cancellation_dead_letter`，consumed 不可重开。
-- `work-governance-events`（0068）：一次 oneshot 按 `WORK_GOVERNANCE_ORGS` 分页拉取 Host 治理命令事件，写本地 consumed/cursor 并执行已授权的席位恢复链。full rollout 写前要求 env 非空且无占位值、专用 `work_governance_events_login` 角色存在、客户端证书 CN 为 `work-governance-events`、cert/key/CA 可读、组织清单精确覆盖 `work.org` 全集；证书还必须是 `WORK_GOVERNANCE_CLIENT_CA` 直接签发、当前有效、带 clientAuth EKU 且与私钥匹配。随后安装 unit/timer、收紧 env 权限并 enable/start timer。官方 verifier 的 `work_governance_consumer` 在缺任一项时为 FALSE。2026-11-27 现网尚未安装该 unit/timer/env，部署仍须逐项授权。
+- `work-governance-events`（0068）：一次 oneshot 按 `WORK_GOVERNANCE_ORGS` 分页拉取 Host 治理命令事件，写本地 consumed/cursor 并执行已授权的席位恢复链。full rollout 写前要求 env 非空且无占位值、专用 `work_governance_events_login` 角色存在、客户端证书 CN 为 `work-governance-events`、cert/key/CA 可读、组织清单精确覆盖 `work.org` 全集；证书还必须是 `WORK_GOVERNANCE_CLIENT_CA` 直接签发、当前有效、带 clientAuth EKU 且与私钥匹配。`WORK_GOVERNANCE_ORGS` 仍是完整 Work 组织清单；新增必填 `WORK_GOVERNANCE_HOST_ORGS` 是**已映射 Host 组织 UUID** 的精确清单，不能填 Work id，也不能用 first-org/demo 推断映射。env 与 UUID 形态在写前校验；由于 0103 才创建绑定函数，迁移后、启用 timer 前强制要求 `work.verify_host_org_bindings(text[])`（入参为当次 `work.org` 全集）的 `complete=true`、`binding_count=org_count`、无重复/缺失/畸形绑定，且 `work.governance_host_bindings()` 中非空 Host UUID 集合与 `WORK_GOVERNANCE_HOST_ORGS` 完全相等。未映射 Work 组织允许保留在 `WORK_GOVERNANCE_ORGS` 中并由验证明确报告 `unmapped_count`，但不进入 Host 清单；消费者启用前 Host 清单必须非空且每项都是合法 UUID。随后安装 unit/timer、收紧 env 权限并 enable/start timer。官方 verifier 输出 `work_governance_host_bindings` 读数，任一绑定条件不满足时 `work_governance_consumer=FALSE`。2026-11-27 现网尚未安装该 unit/timer/env，部署仍须逐项授权。
 - Temporal 在 k8s 侧（资产 `deploy/aliyun/temporal/`），worker/relay 经 mTLS 连 `WORK_TEMPORAL_ADDRESS`（模板值 10.43.147.249:7233，namespace `work-r0a`）。
 
 Timer 清单（周期以 `systemctl list-timers` 现读为准）：
@@ -100,11 +100,34 @@ rollout 内置闸（任一命中即中止，**不要绕过**）：账本探针�
 # [生产写] 每集群一次：7 个 NOLOGIN 角色，幂等、从不 drop/alter 已有角色
 DATABASE_URL=postgresql://… bash deploy/aliyun/apply-work-roles.sh
 # [生产写] 0018/0023 之前：在解压后的发布目录创建 work_governance_events / work_operator 组角色（＋可选 login）
-WORK_GOVERNANCE_EVENTS_PASSWORD=… [WORK_OPERATOR_PASSWORD=…] \
+WORK_GOVERNANCE_EVENTS_PASSWORD=… [WORK_OPERATOR_PASSWORD=…] [WORK_OPS_PASSWORD=…] \
   ./provision-r0b-roles.sh [--dry-run]
 ```
 
 workload PKI 由 `init-workload-pki.sh` 生成（/etc/work/runtime-ca，幂等不覆盖；rollout 在 CA 缺失时自动跑）。治理消费者使用独立 Host mTLS 客户端身份；其 PostgreSQL DSN 仍是 127.0.0.1 回环、`sslmode=disable`，与现有 Work 服务及 `provision-r0b-roles.sh` 输出一致，不能套用 Host 的 HTTPS/mTLS 参数。`WORK_GOVERNANCE_CA` 只验 Host HTTPS 服务端；`WORK_GOVERNANCE_CLIENT_CA` 才是客户端证书的签发 CA，供 rollout/verify 做链、有效期、EKU 与私钥匹配预检。
+
+### 1.4 Work org ↔ Host UUID 绑定（0103）
+
+0103 为每个 Work org 建立一条显式绑定；存量组织先回填为 `unmapped`，**不猜测** `first-org` 或任何 Work id 对应的 Host UUID。首次从现网 tip62 升级时，先另取授权执行 `--migrations-only` 到 103，再创建 `work_ops_login`、完成绑定与 governance env，最后才执行 full rollout；full rollout 写前只检查 env/角色/mTLS/Work org 清单，迁移后才硬校验 0103 绑定。`work-org-host-map` 使用 `work_ops` login（由 `provision-r0b-roles.sh` 的可选 `WORK_OPS_PASSWORD` 创建 `work_ops_login`）；`plan`、`list`、`verify` 只读，`bind` 和 `mark-unmapped` 是生产写，必须另取授权。`plan`/`verify` 还需要完整的 `WORK_GOVERNANCE_ORGS`，用于检测缺失、额外和重复绑定。
+
+```bash
+export WORK_DATABASE_URL='postgresql://work_ops_login:…@127.0.0.1:5432/work?sslmode=disable'
+export WORK_GOVERNANCE_ORGS='<完整 Work org 清单，空格分隔>'
+work-org-host-map plan
+work-org-host-map list
+
+# [生产写，需授权] 先在 Host 目录核实 UUID 存在，再绑定；revision 从 list/plan 读取。
+work-org-host-map bind --org '<work-org-id>' --host-org '<host-org-uuid>' \
+  --provenance 'ticket:<reference>' --expected-revision 1
+
+# [生产写，需授权] 明确保留为未映射，不进入 Host 治理拉取。
+work-org-host-map mark-unmapped --org '<work-org-id>' \
+  --provenance 'ticket:<reference>' --expected-revision 2
+
+work-org-host-map verify
+```
+
+绑定一旦对应 org 存在 `governance_event_cursor` 行（包括 `last_event_seq = 0`）就拒绝改写；需要换绑时先按治理缺口/游标程序处理，不能直接改表。消费事务先锁定绑定行并校验本轮快照 revision，再写 cursor/gap，与改绑串行，首次同步不会把旧 Host 流错记到新绑定。`WORK_GOVERNANCE_HOST_ORGS` 只列已映射 UUID，rollout 在迁移后、timer 启用前将其与绑定投影精确比较。消费者每轮只在 Host 边界翻译 UUID，cursor、dedup、gap 和审计身份始终使用 Work org id。
 
 ## 2. 环境变量
 
@@ -122,6 +145,8 @@ workload PKI 由 `init-workload-pki.sh` 生成（/etc/work/runtime-ca，幂等�
 | WORK_DIRECTORY_MODE / _TIMEOUT / _ORG_ID / _ALLOW_MASS_ABSENCE | directory-sync | full/incremental；ALLOW_MASS_ABSENCE=1 是一次性放行决定，用完归 0 |
 | WORK_EXPORT_ORG / WORK_EXPORT_ID | export | 导出组织 |
 | WORK_RECONCILE_ORGS / WORK_RUNSTREAM_ORGS / WORK_RETENTION_ORGS | 三个扫描 unit | 空格分隔；**新增组织必须三处同时追加**，漏列＝静默不巡检/不清扫 |
+| WORK_GOVERNANCE_ORGS | work-governance-events / work-org-host-map plan、verify | 完整 Work 组织清单（含 unmapped），空格分隔；必须精确覆盖 `work.org` |
+| WORK_GOVERNANCE_HOST_ORGS | rollout / verify | 已映射 Host 组织 UUID 的精确非空清单；不能填 Work id，未映射组织不推断 |
 | WORK_RUNSTREAM_STALE_MINUTES=5 / WORK_RUNSTREAM_MAX_HELD_ON_TERMINAL=0 / WORK_RETENTION_GRACE_MINUTES=15 | 扫描阈值 | 容差 0 是裁定值，重装后核对，勿回 2 |
 | WORK_LISTEN_ADDR | api | 缺省 127.0.0.1:8080 |
 

@@ -1132,6 +1132,17 @@
       "catalog_checksum": "sha256:2c74f16dbdea9e012146bf0e0c8fe1e9cd21c93c4bcf7e6f891149eb1b66c5ad",
       "transactional": true,
       "executable": true
+    },
+    {
+      "version": 103,
+      "name": "0103_host_org_binding",
+      "kind": "increment",
+      "file": "increments/0103_host_org_binding.sql",
+      "checksum": "sha256:f0d59054726e1da343e4c27a48d2ae2491ff8f8b1ceaaeba9ece1b073c951c13",
+      "catalog": "catalogs/0103_host_org_binding.json",
+      "catalog_checksum": "sha256:e8e56f6e5a7a7764f76d22216efcb7cacc5f5f906f5291e339d6f0eac20af51b",
+      "transactional": true,
+      "executable": true
     }
   ]
 }

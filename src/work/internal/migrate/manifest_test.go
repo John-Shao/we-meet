@@ -115,6 +115,7 @@ var publishedIncrements = []string{
 	"0100_egress_rejection_recovery",
 	"0101_content_object_lifecycle",
 	"0102_content_object_rekey",
+	"0103_host_org_binding",
 }
 
 func TestEmbeddedManifestLoads(t *testing.T) {
