@@ -476,18 +476,18 @@ def test_docs_my_documents_proxies_and_ignores_param_sub(settings):
     with mock.patch(
         "core.services.docs_client.DocsClient.list_for_user",
         return_value=[
-            DocsSearchHit(id="d1", title="巨思相机产品设计", updated_at="2026-07-18T00:00:00Z")
+            DocsSearchHit(id="d1", title="duo", updated_at="2026-07-18T00:00:00Z")
         ],
     ) as spy:
         # 客户端试图伪造 ?sub=evil-victim 越权拉他人文档 —— 必须被无视。
-        resp = client.get("/api/v1.0/docs/my-documents/?sub=evil-victim&q=巨思")
+        resp = client.get("/api/v1.0/docs/my-documents/?sub=evil-victim&q=duo")
     assert resp.status_code == 200
     rows = resp.json()["results"]
-    assert rows[0]["title"] == "巨思相机产品设计"
+    assert rows[0]["title"] == ""
     assert rows[0]["url"] == "https://docs.example.com/docs/d1/"
     # sub 严格取调用者本人,q 透传;?sub= 参数不进入 s2s 调用(IDOR 防护)。
     assert spy.call_args.kwargs["sub"] == "sub-abc"
-    assert spy.call_args.kwargs["query"] == "巨思"
+    assert spy.call_args.kwargs["query"] == "duo"
 
 
 def test_docs_my_documents_unreachable_returns_empty(settings):

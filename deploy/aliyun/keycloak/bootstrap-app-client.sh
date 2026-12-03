@@ -14,7 +14,7 @@
 #
 # Run(在本目录,需先 cp .env.dist .env 填好 KC_ADMIN_*;或纯环境变量):
 #   bash bootstrap-app-client.sh
-#   # 换域名:KC_URL=https://id.jusiai.com bash bootstrap-app-client.sh
+#   # 换域名:KC_URL=https://id.we-meet.com bash bootstrap-app-client.sh
 
 set -euo pipefail
 
