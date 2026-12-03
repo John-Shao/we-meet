@@ -155,7 +155,7 @@ export const GroupInfoPanel = ({
     onSave: async (draft) => {
       const next = draft.trim()
       if (!next || next === conversation.name) return
-      // Send full meta (preserve description) — jusi replaces meta wholesale.
+      // Send full meta (preserve description) — duo-im-server replaces meta wholesale.
       await updateGroupMeta(cid, { name: next, description, kind: 'rename' })
       await qc.invalidateQueries({ queryKey: ['im', 'conversations'] })
     },
@@ -634,7 +634,7 @@ export const GroupInfoPanel = ({
 
       {/* 群成员 —— 放在机器人**上面**:人优先于工具。计数用
             `conversation.members` 而不是花名册,省掉 root 对 roster 长度的
-            依赖(jusi P23 已把机器人排除在 members 之外,与 listMembers 同值)。 */}
+            依赖(duo-im-server P23 已把机器人排除在 members 之外,与 listMembers 同值)。 */}
       <SettingRow
         label={t('manage.members')}
         value={String(conversation.members.length)}

@@ -40,7 +40,7 @@ we-meet 现在是 **LaSuite Meet fork**,外壳是 Meet 自带的**顶部 Header*
 
 | 顺序 | 模块 | 路由 / 行为 | 来源 |
 |---|---|---|---|
-| 1 | 消息 | `/im` | IM(jusi-light-im) |
+| 1 | 消息 | `/im` | IM(duo-im-server) |
 | 2 | 视频会议 | `/`(发起/加入会议首页) | Meet 核心 |
 | 3 | 日历 | `/calendar` | P2 |
 | 4 | 云文档 | 外链 `config.docs.url`(新标签) | P3,gated |

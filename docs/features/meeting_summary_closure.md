@@ -5,7 +5,7 @@
 带「已编辑」标,App 不做编辑);私聊路由按拍板②并入 P1-5 AI 助手入口,不在本文档内。
 拍板落定(2026-07-18,按建议通过):①编辑权限首期仅房间 OWNER/ADMIN;②无群多人
 会议推送等 P1-5 AI 助手入口统一承接;③章节→转写时间点跳转随 M2 落地;④不为纪要
-卡片加 jusi 原生消息类型(纯文本排版够用)。
+卡片加 duo-im-server 原生消息类型(纯文本排版够用)。
 对标:飞书 AI Notes(自评 M4)、钉钉 AI听记 8.1.5 图文纪要
 调研依据:`docs/research/competitor-gap-feishu-wecom-dingtalk-2026-07.md` §五 P0-3
 
@@ -104,7 +104,7 @@ edited_at = models.DateTimeField(null=True, blank=True)
 
 ### D4 IM 推送升级(G3)
 
-**卡片式正文**(纯文本协议内做卡片化排版,不依赖 jusi 服务端新消息类型):
+**卡片式正文**(纯文本协议内做卡片化排版,不依赖 duo-im-server 服务端新消息类型):
 
 ```
 📋 「{room.name}」会议纪要
@@ -117,8 +117,8 @@ edited_at = models.DateTimeField(null=True, blank=True)
 
 **路由**(扩展 `_push_summary_to_im`,新增私有方法,不改现有幂等字段):
 1. `MeetingConversation` 存在 → 推会议群(现状,正文升级为卡片)。
-2. 无会议群 **且** 会议实际参会人恰为 2 人(按 Transcript speaker / ResourceAccess 判定)→ 走 jusi admin 建/取 direct 会话推私聊。
-   - ⚠️ 必须先 resolve `sub → jusi uid`(直接传裸 sub 会撞 FK 报 500,复用 `jusi_im.py` 现有 resolve 路径)。
+2. 无会议群 **且** 会议实际参会人恰为 2 人(按 Transcript speaker / ResourceAccess 判定)→ 走 duo-im-server admin 建/取 direct 会话推私聊。
+   - ⚠️ 必须先 resolve `sub → duo-im-server uid`(直接传裸 sub 会撞 FK 报 500,复用 `duo_im.py` 现有 resolve 路径)。
    - 该路由挂 settings 开关 `SUMMARY_IM_DM_PUSH_ENABLE`(默认 False),灰度验证后再放开。
 3. 其余(无群多人会议)→ 本期不推(避免多人私聊轰炸;飞书此场景由 Assistant 单聊承接,等我方「AI 助手 IM 入口」P1-5 落地后合并)。
 
@@ -150,7 +150,7 @@ edited_at = models.DateTimeField(null=True, blank=True)
 |---|---|---|
 | M1 | D1 章节 + D2 Web 三板块 + D4 卡片正文(群路由) | 无 |
 | M2 | D3 可编辑 + 审计 | M1 |
-| M3 | D4 私聊路由(灰度开关)+ Android 章节渲染 | M1;jusi direct 会话 admin 建会话能力确认 |
+| M3 | D4 私聊路由(灰度开关)+ Android 章节渲染 | M1;duo-im-server direct 会话 admin 建会话能力确认 |
 
 **M2 实施注记(2026-07-18)**:Summary +edited_content/edited_by/edited_at/
 content_generated_at(迁移 0060,附 auditlog.action 加 summary.edit 选项);regen 的
@@ -174,4 +174,4 @@ Tabs 受控,章节点击切转写 Tab 并滚动到首条不早于章节起点的
 1. 编辑权限首期只给 OWNER/ADMIN,还是放开到全体参会者(飞书默认全员可编、组织者可收紧)?
 2. 无群多人会议的推送,是等 P1-5「AI 助手 IM 入口」统一承接,还是先给会议 OWNER 单发私聊?
 3. 章节是否要在字幕/转写页做时间点跳转联动(本期仅展示)?
-4. jusi-light-im 侧是否值得为「纪要卡片」加原生卡片消息类型(现方案纯文本排版)?若加,归入 jusi-light-im 的 P 阶段流程单独出设计。
+4. duo-im-server 侧是否值得为「纪要卡片」加原生卡片消息类型(现方案纯文本排版)?若加,归入 duo-im-server 的 P 阶段流程单独出设计。

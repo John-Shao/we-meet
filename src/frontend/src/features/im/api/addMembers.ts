@@ -5,7 +5,7 @@ import type { ImAddMembersResponse } from './ApiIm'
 /**
  * POST /api/v1.0/im/conversations/add-members (P9 拉人).
  * Adds org members to an existing group; the backend resolves user ids → IM
- * uids, calls jusi admin add-members, and posts a system message. Any current
+ * uids, calls duo-im-server admin add-members, and posts a system message. Any current
  * member may add.
  */
 export const addMembers = (

@@ -1,5 +1,5 @@
 """API tests for P5 approvals: submit, list (mine / pending-on-me), act, cancel,
-and the authorization boundaries. JusiImAdminClient is mocked (submit triggers the
+and the authorization boundaries. DuoImAdminClient is mocked (submit triggers the
 notification path)."""
 
 # pylint: disable=redefined-outer-name,unused-argument
@@ -18,10 +18,10 @@ from core.models import (
     MembershipStatusChoices,
     OrgRoleChoices,
 )
-from core.services.jusi_im import (
-    JusiImConversationResponse,
-    JusiImMessageResponse,
-    JusiImTokenResponse,
+from core.services.duo_im import (
+    DuoImConversationResponse,
+    DuoImMessageResponse,
+    DuoImTokenResponse,
 )
 
 pytestmark = pytest.mark.django_db
@@ -32,16 +32,16 @@ BASE = "/api/v1.0/approvals/"
 @pytest.fixture(autouse=True)
 def mock_im():
     """Mute the notification IM path for all API tests."""
-    with mock.patch("core.services.jusi_im.JusiImAdminClient") as ctor:
+    with mock.patch("core.services.duo_im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
         instance.issue_token.side_effect = lambda external_id, ttl_seconds: (
-            JusiImTokenResponse(uid=f"imuid-{external_id}", token="t", expires_at=0)
+            DuoImTokenResponse(uid=f"imuid-{external_id}", token="t", expires_at=0)
         )
-        instance.create_direct.return_value = JusiImConversationResponse(
+        instance.create_direct.return_value = DuoImConversationResponse(
             cid="x", type="direct", owner_uid="x", members=[], created_at=0
         )
-        instance.post_message.return_value = JusiImMessageResponse(
+        instance.post_message.return_value = DuoImMessageResponse(
             mid=1, cid="x", sender_uid="sys", seq=1, ts=0
         )
         yield instance

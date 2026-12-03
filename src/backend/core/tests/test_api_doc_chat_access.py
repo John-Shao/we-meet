@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from core.factories import UserFactory
 from core.services.docs_client import DocsBadResponseError, DocsClient
-from core.services.jusi_im import JusiImTokenResponse
+from core.services.duo_im import DuoImTokenResponse
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1.0/im/doc-chat-access/"
@@ -22,8 +22,8 @@ def setup(settings):
     actor, member = UserFactory(sub="actor"), UserFactory(im_uid="recipient")
     client = APIClient()
     client.force_login(actor)
-    with mock.patch("core.api.im.JusiImAdminClient") as im:
-        im.return_value.issue_token.return_value = JusiImTokenResponse(
+    with mock.patch("core.api.im.DuoImAdminClient") as im:
+        im.return_value.issue_token.return_value = DuoImTokenResponse(
             uid="sender", token="test", expires_at=1
         )
         im.return_value.get_members.return_value = [

@@ -119,7 +119,7 @@
 - SIP/PSTN 电话**拨入会议**——已上线(Beta,单 trunk,`core/services/telephony.py`)。
 - 录制——代码在、生产禁用(`RECORDING_ENABLE=False`,策略性)。
 
-### 3.2 IM(对接 jusi-light-im)
+### 3.2 IM(对接 duo-im-server)
 
 - 单聊/群聊/建群拉人退群、文本/图片/文件/语音、引用回复、合并转发(飞书式)、撤回墓碑、表情回应、已读回执、@所有人、多选删除、未读 badge、会话列表飞书式顶栏——已上线。表情回应/撤回为客户端控制消息约定(非服务端原生)。
 - **【修正】消息全文搜索:旧报告写「缺失」→ 后端 search 端点已上线**(`core/api/im.py` `url_path="search"` + `tests/test_api_im_search.py`),待客户端接入。

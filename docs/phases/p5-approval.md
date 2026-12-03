@@ -11,7 +11,7 @@
 
 **地基已就位**（无需新建）：
 - `Department.head`（FK User）、`Membership`（`org_role` ∈ MEMBER/DEPT_ADMIN/ADMIN/OWNER、`is_primary`、`status`）、`Department.parent`/`path`（向上找主管）、`get_caller_organization`、`User.get_teams()`。
-- `JusiImAdminClient`（`create_direct` + `post_message`）+ `im_provisioning.resolve_uid`（P3 修复时抽出，sub→jusi uid）。
+- `DuoImAdminClient`（`create_direct` + `post_message`）+ `im_provisioning.resolve_uid`（P3 修复时抽出，sub→duo-im-server uid）。
 - BaseModel / org-scoped queryset / Pagination / UserLightSerializer 等既有 pattern。
 
 ## 二、关键决策
@@ -59,7 +59,7 @@ resolve_approver(instance, node) -> User | None
 **Later**：条件分支、会签（并签/或签）、抄送、委托/代理、可视化表单设计器、定时催办（CronJob）、**审批结果归档成 Doc（联动 P3）**、in-app 通知中心。
 
 ## 五、触点（文件级）
-后端：`core/models.py` 加 ApprovalTemplate/Instance/Task + choices + 迁移；新建 `core/api/approval.py`(viewset) + `core/services/approval.py`(状态机推进 + 解析 + 通知)；复用 `jusi_im` + `im_provisioning` 发 DM；`core/urls.py` 注册。
+后端：`core/models.py` 加 ApprovalTemplate/Instance/Task + choices + 迁移；新建 `core/api/approval.py`(viewset) + `core/services/approval.py`(状态机推进 + 解析 + 通知)；复用 `duo_im` + `im_provisioning` 发 DM；`core/urls.py` 注册。
 前端：`src/features/approval`（待办/发起/详情）+ `Header.tsx` 入口 + `locales/{zh,en,fr,de,nl}/approval.json`。
 **无新基建**（IM / org 都现成）。
 

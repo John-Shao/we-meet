@@ -47,7 +47,7 @@
 > freebusy 加可选 ``exclude_event_id`` 剔除正在编辑的日程,编辑对话框传之。顺带修
 > recurrence 测试时间炸弹(系列基准日/UNTIL 硬编码 2026-07-20,过期后 edit/delete
 > 按真实 now 划分历史场次致 4 例假失败;改「当前+30 天」动态基准),38 测试全过。
-> 性质:**只扩展不修改**。日历本体(P2)与 IM 富消息管线(P7)全部复用,不动 jusi-light-im 服务端。
+> 性质:**只扩展不修改**。日历本体(P2)与 IM 富消息管线(P7)全部复用,不动 duo-im-server 服务端。
 > P1-7 邀请—回复—变更通知闭环(2026-08-11):来源会话继续承载上下文卡片；
 > 日程助手固定私聊补齐个人邀请、RSVP 回复、变更、移除与取消通知。无来源日程
 > 同样具备个人生命周期通知，但提醒仍只进入消息列表的聚合入口，不发送私聊。
@@ -79,7 +79,7 @@
 | 忙闲端点 | ✅ 已有 `GET /calendar-events/freebusy/?attendee_ids&start&end`,组织隔离、31 天上限、**仅重叠**区间合并(首尾相接保留边界,`4a204e8f`)、跨组织 id 静默丢弃、不泄露标题 | `calendar.py` freebusy action |
 | IM uid → we-meet 用户 | ✅ `im/users/resolve` 返回 `{id(UUID), name, avatar}`;Web `resolveImUsers`、App `ImUserInfo.id`/`GroupMemberUi.userId`/`peerUserId` 均已解析好 | `core/api/im.py` resolve_users |
 | IM 自定义消息类型 | ✅ `content_type` 透传(P7),已有 image/quote/file/recall/reaction/call-log/group-call 等先例 | `docs/phases/p7-im-rich-messages.md` |
-| 后端向会话发消息 | ✅ jusi admin client + `_post_system_message` 基建 | `core/api/im.py` |
+| 后端向会话发消息 | ✅ duo-im-server admin client + `_post_system_message` 基建 | `core/api/im.py` |
 | Web 日历页 | ✅ react-big-calendar,默认周视图且始终显示周末,点格建日程;CreateEventDialog 支持 initialStart/End | `features/calendar/` |
 | App 日历 | ✅ 日程/日/三日/月视图、时间轴与忙闲对比 | `ui/calendar/` |
 | IM 会话内日历入口 | ❌ 双端均无 | — |
@@ -123,7 +123,7 @@
 
 **发送者身份规则(P8-UX)**:
 1. 组织者仍在会话内 → 提醒、变更和取消卡以**组织者 IM 身份**严格发送;
-2. jusi 明确返回 `sender_not_member` → 由内置「日程助手」加入来源会话并补位发送;
+2. duo-im-server 明确返回 `sender_not_member` → 由内置「日程助手」加入来源会话并补位发送;
 3. 日程助手失败或组织者 UID 无法解析 → 最终以 **SYSTEM** 发送。普通网络/5xx 不当作退群，不冒充日程助手；提醒保留未处理状态供下轮重试。
 
 **提醒投递收敛(P8-UX)**:提醒任务只扫描带 `source_conversation_id` 的日程并回原会话发送，
@@ -207,7 +207,7 @@ i18n:`locales/{de,en,fr,nl,zh}/im.json`。
 
 > 通用背景与踩坑详解见 [../extensions/移动端扩展功能部署步骤.md](../extensions/移动端扩展功能部署步骤.md)。
 > 拓扑:`aliyun-sjy`(K3s 主节点,meet 全栈)。本次 **Keycloak(aliyun-zlm)、
-> jusi-light-im 服务端、summary/agents 镜像、values 均零改动**,不用碰。
+> duo-im-server 服务端、summary/agents 镜像、values 均零改动**,不用碰。
 
 ### 改动面
 
@@ -216,7 +216,7 @@ i18n:`locales/{de,en,fr,nl,zh}/im.json`。
 | backend(M3 代码 + 迁移 **0062** + 第 0 步 bugfix) | 重建 **backend 镜像** + rollout + **migrate** |
 | frontend(M1 会话日历抽屉/日程卡片) | 重建 **frontend 镜像** + rollout |
 | Android(M2/M3,we-meet-android `6fc0b23`+`f2a40e3`) | 走既有发包流程出新包 |
-| values.meet.yaml / values.secrets.yaml | **无变更**(JUSI_IM_CONFIGURATION 已有,无新 env) |
+| values.meet.yaml / values.secrets.yaml | **无变更**(DUO_IM_CONFIGURATION 已有,无新 env) |
 
 ### 步骤 0 — 推送代码(本机)
 

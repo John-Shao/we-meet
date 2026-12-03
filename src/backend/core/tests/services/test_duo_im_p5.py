@@ -1,7 +1,7 @@
-"""Unit tests for the P5 admin extensions to core.services.jusi_im —
+"""Unit tests for the P5 admin extensions to core.services.duo_im —
 create_group / add_members / post_message.
 
-Sibling to test_jusi_im.py (which covers token + transport). Kept in a separate file
+Sibling to test_duo_im.py (which covers token + transport). Kept in a separate file
 to keep each test module readable as P5 grows.
 """
 
@@ -12,21 +12,21 @@ from unittest import mock
 import pytest
 import requests
 
-from ...services.jusi_im import (
-    JusiImAdminClient,
-    JusiImAddMembersResponse,
-    JusiImBadResponseError,
-    JusiImConversationResponse,
-    JusiImMessageResponse,
-    JusiImUnreachableError,
+from ...services.duo_im import (
+    DuoImAdminClient,
+    DuoImAddMembersResponse,
+    DuoImBadResponseError,
+    DuoImConversationResponse,
+    DuoImMessageResponse,
+    DuoImUnreachableError,
 )
 
-SECRET = "test-jusi-im-hmac-secret-padded-to-32!"
+SECRET = "test-duo_im-hmac-secret-padded-to-32!"
 API_URL = "http://127.0.0.1.nip.io:8080"
 
 
-def _client() -> JusiImAdminClient:
-    return JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+def _client() -> DuoImAdminClient:
+    return DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
 
 
 def _ok_response(json_body):
@@ -70,7 +70,7 @@ def test_create_group_happy_path(monkeypatch):
         members=["uid-2"],
         meta={"meeting_id": "room-xyz"},
     )
-    assert isinstance(result, JusiImConversationResponse)
+    assert isinstance(result, DuoImConversationResponse)
     assert result.cid == "cid-A"
     assert result.members == ["owner-1", "uid-2"]
 
@@ -101,7 +101,7 @@ def test_create_group_maps_5xx_to_unreachable(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    with pytest.raises(JusiImUnreachableError):
+    with pytest.raises(DuoImUnreachableError):
         _client().create_group(cid="cid-A", owner_uid="owner-1")
 
 
@@ -113,7 +113,7 @@ def test_create_group_maps_4xx_to_bad_response(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    with pytest.raises(JusiImBadResponseError):
+    with pytest.raises(DuoImBadResponseError):
         _client().create_group(cid="cid-A", owner_uid="owner-1")
 
 
@@ -122,14 +122,14 @@ def test_create_group_maps_connection_failure(monkeypatch):
         requests, "post",
         mock.Mock(side_effect=requests.ConnectionError("refused")),
     )
-    with pytest.raises(JusiImUnreachableError):
+    with pytest.raises(DuoImUnreachableError):
         _client().create_group(cid="cid-A", owner_uid="owner-1")
 
 
 def test_create_group_bad_response_shape(monkeypatch):
     _, fake_post = _capture_post(monkeypatch)
     fake_post.response = _ok_response({"unexpected": "shape"})  # missing cid
-    with pytest.raises(JusiImBadResponseError):
+    with pytest.raises(DuoImBadResponseError):
         _client().create_group(cid="cid-A", owner_uid="owner-1")
 
 
@@ -143,7 +143,7 @@ def test_add_members_happy_path(monkeypatch):
     )
 
     result = _client().add_members(cid="cid-A", uids=["uid-2", "uid-3"])
-    assert isinstance(result, JusiImAddMembersResponse)
+    assert isinstance(result, DuoImAddMembersResponse)
     assert result.added == 2
     assert "uid-3" in result.members
 
@@ -174,7 +174,7 @@ def test_post_message_happy_path_with_explicit_sender(monkeypatch):
     )
 
     result = _client().post_message(cid="cid-A", body="hi", sender_uid="bot-1")
-    assert isinstance(result, JusiImMessageResponse)
+    assert isinstance(result, DuoImMessageResponse)
     assert result.mid == 42
     assert result.seq == 7
     assert result.sender_uid == "bot-1"
@@ -213,13 +213,13 @@ def test_post_message_maps_5xx_to_unreachable(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    with pytest.raises(JusiImUnreachableError):
+    with pytest.raises(DuoImUnreachableError):
         _client().post_message(cid="cid-A", body="hi")
 
 
 def test_post_message_404_is_bad_response(monkeypatch):
-    """When the conversation isn't found jusi returns 404; we surface it as
-    JusiImBadResponseError (not Unreachable), so callers can distinguish 'service
+    """When the conversation isn't found duo_im returns 404; we surface it as
+    DuoImBadResponseError (not Unreachable), so callers can distinguish 'service
     misconfigured / cid stale' from 'service down'."""
     def fake_post(*_a, **_kw):
         resp = mock.Mock()
@@ -228,5 +228,5 @@ def test_post_message_404_is_bad_response(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    with pytest.raises(JusiImBadResponseError):
+    with pytest.raises(DuoImBadResponseError):
         _client().post_message(cid="missing", body="hi")

@@ -111,7 +111,7 @@ S1–S8 按本次消息中的图片顺序编号，界面左上角均显示版本
 | 协作文档服务 | [we-meet-docs 架构](../../../../we-meet-docs/documentation/architecture.md) | 对接文档 API 与现有身份映射，不直接写另一服务的数据库 |
 | 会中 AI Agent | [ai_agent.py](../../../src/backend/core/services/ai_agent.py) | 现有职责为 LiveKit 房间内调度；Work Runtime 单独建设，两者共享模型基础设施而非执行生命周期 |
 
-特别注意：`jusi-light-im` 早期架构说明称单租户，不能由 Django 中存在 Organization 就推断整个 IM 链路已经支持租户隔离。多组织试点前，需要验证组织、群成员、搜索、机器人和对象存储的端到端隔离。
+特别注意：`duo-im-server` 早期架构说明称单租户，不能由 Django 中存在 Organization 就推断整个 IM 链路已经支持租户隔离。多组织试点前，需要验证组织、群成员、搜索、机器人和对象存储的端到端隔离。
 
 ## 4. 产品对象与模块边界
 

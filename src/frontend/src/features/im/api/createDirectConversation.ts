@@ -5,7 +5,7 @@ import type { ImDirectConversationResponse } from './ApiIm'
 /**
  * Calls POST /api/v1.0/im/conversations/direct. The backend resolves the caller's
  * own uid, computes a deterministic cid over the sorted (self_uid, peer_uid) pair,
- * and asks jusi-light-im admin to create-or-get the direct conversation.
+ * and asks duo-im-server admin to create-or-get the direct conversation.
  *
  * Idempotent: same (self, peer) pair always returns the same `cid` regardless
  * of who initiates.

@@ -19,9 +19,9 @@ Web 端已有消息 / 通讯录 / 日历 / 视频会议 4 大模块（另有审�
 - 底部 Tab = 消息 · 日历 · 会议 · 通讯录 · 我的（AI 入口移入「我的」页）。
 - IM 分两期：一期 = SDK 升级 + 会话列表完善 + 手机端双屏导航 + 群聊管理 + 图片/文件 + 已读回执 + 联系人选择器建会话；二期（后续另排）= 语音、引用回复、撤回、表情回应、@提及、转发/合并转发。
 
-涉及仓库：`we-meet-android`（主体）、`jusi-light-im/sdk/android`（SDK，composite build 引入）、本仓库（文档）。
+涉及仓库：`we-meet-android`（主体）、`duo-im-server/sdk/android`（SDK，composite build 引入）、本仓库（文档）。
 
-实现权威参考：web SDK `jusi-light-im/sdk/web/src/{types,rest,client}.ts`；web IM hooks `src/frontend/src/features/im/hooks/*.ts`（事件处理语义照搬）；web `src/features/{contacts,calendar}`。
+实现权威参考：web SDK `duo-im-server/sdk/web/src/{types,rest,client}.ts`；web IM hooks `src/frontend/src/features/im/hooks/*.ts`（事件处理语义照搬）；web `src/features/{contacts,calendar}`。
 
 ## 2. 跨模块衔接决策
 
@@ -31,7 +31,7 @@ Web 端已有消息 / 通讯录 / 日历 / 视频会议 4 大模块（另有审�
 
 ## 3. 里程碑
 
-### M0 — jusi-light-im Android SDK 升级（对齐 web alpha.7）
+### M0 — duo-im-server Android SDK 升级（对齐 web alpha.7）
 
 `sdk/android/sdk-im/src/main/kotlin/com/jusi/lightim/`：
 
@@ -83,7 +83,7 @@ Tab 改造（`MainTabScreen.kt`）：`enum MainTab { Messages, Calendar, Meeting
 
 5 locale（values, -de, -fr, -nl, -zh-rCN；zh-rCN 定基调）：:app 新增 tab/contacts/calendar/event 约 43 键；:core-directory picker 约 6 键；:feature-im 约 40 键并删除 raw-uid 弹窗废键。
 
-构建：`./gradlew :app:assembleDebug`（JDK 17）；SDK 测试在 jusi-light-im 仓库 `./gradlew test`。
+构建：`./gradlew :app:assembleDebug`（JDK 17）；SDK 测试在 duo-im-server 仓库 `./gradlew test`。
 
 手工验收（真机×2 或 真机+Web，连 meet.we-meet.online）：
 1. **Tab**：5 Tab 顺序/默认会议页/原会议流程无回归；我的→AI 助手→打电话链路；他端发消息时消息角标 +1。

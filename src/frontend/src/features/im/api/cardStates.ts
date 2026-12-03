@@ -6,7 +6,7 @@ import { fetchApi } from '@/api/fetchApi'
  * 服务端那侧的说明见 `core/api/im_cards.py`。这里只强调调用方要知道的两件事:
  *
  * 1. **请求里没有 cid,也没有 value。** 服务端按 mid 查自己的记录拿权威 cid,
- *    再拿它去 jusi 验成员资格。客户端说的一概不算。
+ *    再拿它去 duo-im-server 验成员资格。客户端说的一概不算。
  * 2. **转发副本点了会 404。** 转发产生新 mid、服务端没有它的按钮记录。
  *    我们本地已经剥掉了 actions(见 `richCard.stripActions`),所以正常路径
  *    走不到;404 是兜底不是常态。

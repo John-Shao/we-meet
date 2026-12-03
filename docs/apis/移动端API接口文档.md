@@ -264,11 +264,11 @@ User 对象（`GET /users/me/` 等返回）：
 
 ---
 
-## 附录：与 jusi 后端的差异
+## 附录：与 duo-im-server 后端的差异
 
-现有 Android 客户端原对接 jusi 后端，迁到 we-meet 时的关键差异：
+现有 Android 客户端原对接 duo-im-server 后端，迁到 we-meet 时的关键差异：
 
-| 项 | jusi | we-meet |
+| 项 | duo-im-server | we-meet |
 |---|---|---|
 | 会议号 | `slug` 即 6 位数字 | `slug` 即 **8 位数字**（服务端生成、唯一） |
 | 头像/封面桶 | 公共读，URL 永久 | **私有桶**，URL 为短期签名 URL |

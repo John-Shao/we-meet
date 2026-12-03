@@ -2,8 +2,8 @@
 
 - ``POST/DELETE /api/v1.0/push/tokens/`` — App 端注册/注销个推 cid(用户态)。
 - ``GET/PUT /api/v1.0/push/preferences/`` — P0-M3 免打扰时段偏好(用户态)。
-- ``POST /api/agent/push-hook/`` — jusi-light-im p14 webhook 的接收端(内部,
-  HMAC 校验,规范串与 jusi push.Sign 完全同构:method\\npath\\nts\\nbody)。
+- ``POST /api/agent/push-hook/`` — duo_im p14 webhook 的接收端(内部,
+  HMAC 校验,规范串与 duo_im push.Sign 完全同构:method\\npath\\nts\\nbody)。
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ class PushPreferenceView(APIView):
 
 
 class ImPushHookView(APIView):
-    """jusi-light-im p14 offline-push webhook receiver (internal surface).
+    """duo_im p14 offline-push webhook receiver (internal surface).
 
     Auth: X-Timestamp + X-Signature, HMAC-SHA256 over
     ``method\\npath\\nts\\nbody`` with ``PUSH_CONFIGURATION.webhook_secret``.

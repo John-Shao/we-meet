@@ -216,7 +216,7 @@ describe('投影', () => {
   })
 
   it('预览优先用服务端的 plain', () => {
-    // 会话列表的 last_message 会被 jusi 截到 200 字:截断的 JSON 解析不出来,
+    // 会话列表的 last_message 会被 duo-im-server 截到 200 字:截断的 JSON 解析不出来,
     // 但截断的 plain 仍然是人话。这也是「短路必须在 parse 之前」那条坑。
     const raw = JSON.stringify({
       v: 1,
@@ -231,7 +231,7 @@ describe('投影', () => {
   })
 
   it('截断到解析不出来时,预览仍然是人话而不是「[卡片]」', () => {
-    // 这才是会话列表拿到的东西:jusi 截断过的 last_message。以前这里先 parse
+    // 这才是会话列表拿到的东西:duo-im-server 截断过的 last_message。以前这里先 parse
     // 再取 plain,于是**每一张卡**在列表里都显示「[卡片]」—— 真机上发现的。
     // 后端已把 plain 序列化到第一个键,所以截断点无论落在哪都还剩着人话。
     const raw = JSON.stringify({

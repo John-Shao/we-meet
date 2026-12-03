@@ -13,11 +13,11 @@ import pytest
 from core import models
 from core.factories import UserFactory
 from core.services import im_bots
-from core.services.jusi_im import (
-    JusiImAddMembersResponse,
-    JusiImMessageResponse,
-    JusiImTokenResponse,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImAddMembersResponse,
+    DuoImMessageResponse,
+    DuoImTokenResponse,
+    DuoImUnreachableError,
 )
 
 pytestmark = pytest.mark.django_db
@@ -43,13 +43,13 @@ def bot():
 @pytest.fixture
 def client():
     stub = mock.Mock()
-    stub.issue_token.return_value = JusiImTokenResponse(
+    stub.issue_token.return_value = DuoImTokenResponse(
         uid=BOT_UID, token="tok", expires_at=1781700000
     )
-    stub.add_bots.return_value = JusiImAddMembersResponse(
+    stub.add_bots.return_value = DuoImAddMembersResponse(
         cid=CID, added=1, removed=0, members=[BOT_UID]
     )
-    stub.post_message.return_value = JusiImMessageResponse(
+    stub.post_message.return_value = DuoImMessageResponse(
         mid=1, cid=CID, sender_uid=BOT_UID, seq=1, ts=1781700000
     )
     return stub
@@ -125,9 +125,9 @@ def test_the_external_id_can_never_collide_with_a_person(bot):
 
 
 def test_an_unusable_uid_degrades_instead_of_raising(bot, client, caplog):
-    """The column is 36 chars. A malformed jusi answer must not surface as a
+    """The column is 36 chars. A malformed duo_im answer must not surface as a
     DataError in the middle of somebody's approval flow."""
-    client.issue_token.return_value = JusiImTokenResponse(
+    client.issue_token.return_value = DuoImTokenResponse(
         uid="x" * 200, token="tok", expires_at=0
     )
     with caplog.at_level(logging.WARNING):
@@ -140,7 +140,7 @@ def test_an_unusable_uid_degrades_instead_of_raising(bot, client, caplog):
 
 
 def test_joining_uses_the_bot_role(bot, client):
-    """role='bot' keeps it out of the roster and the member count (jusi P23)."""
+    """role='bot' keeps it out of the roster and the member count (duo_im P23)."""
     im_bots.ensure_member(client, CID, BOT_UID)
     client.add_bots.assert_called_once_with(CID, [BOT_UID])
 
@@ -200,7 +200,7 @@ def test_direct_message_creates_bot_user_conversation_without_group_installation
     models.ImBot.objects.filter(pk=bot.pk).update(im_uid=BOT_UID)
     bot.refresh_from_db()
     user = UserFactory(im_uid=user_uid)
-    client.post_message.return_value = JusiImMessageResponse(
+    client.post_message.return_value = DuoImMessageResponse(
         mid=1, cid="direct", sender_uid=BOT_UID, seq=1, ts=1781700000
     )
 
@@ -235,9 +235,9 @@ def test_bookkeeping_never_breaks_a_post(bot, client, caplog):
 
 
 def test_a_silent_downgrade_to_system_is_detected_and_logged(bot, client, caplog):
-    """jusi rewrites a non-member sender to the all-zero uid and still returns
+    """duo_im rewrites a non-member sender to the all-zero uid and still returns
     200 — there is no exception to catch, so we compare what came back."""
-    client.post_message.return_value = JusiImMessageResponse(
+    client.post_message.return_value = DuoImMessageResponse(
         mid=1, cid=CID, sender_uid=im_bots.SYSTEM_UID, seq=1, ts=0
     )
     im_bots.ensure_member(client, CID, BOT_UID)  # warm the cache
@@ -309,7 +309,7 @@ def test_a_builtin_post_never_raises():
     """The caller's real work (generating the summary) already succeeded;
     failing it because a bubble did not appear would be the wrong trade."""
     with mock.patch("core.services.im_bots.make_admin_client") as factory, mock.patch(
-        "core.services.im_bots.post_as", side_effect=JusiImUnreachableError("down")
+        "core.services.im_bots.post_as", side_effect=DuoImUnreachableError("down")
     ):
         factory.return_value = mock.Mock()
         assert im_bots.post_as_builtin(im_bots.BOT_MEETING_ASSISTANT, CID, "x") is None

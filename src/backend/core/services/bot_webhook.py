@@ -1,6 +1,6 @@
 """飞书-compatible webhook payloads → we-meet IM messages.
 
-Pure functions: no HTTP, no database, no jusi. The view layer
+Pure functions: no HTTP, no database, no duo_im. The view layer
 (``core/api/bot_webhook.py``) owns transport, rate limiting and delivery; this
 module owns "what does this JSON mean".
 
@@ -87,7 +87,7 @@ _AT_TAG_SELF_CLOSING_RE = re.compile(
 
 
 class BotMessage(NamedTuple):
-    """A message ready to hand to jusi."""
+    """A message ready to hand to duo_im."""
 
     content_type: str
     body: str

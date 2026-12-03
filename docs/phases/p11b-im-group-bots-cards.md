@@ -8,7 +8,7 @@
 >
 > 进度：**三条线全部完成并上生产**。线 A（A0 ✅ A1 ✅ A2 ✅ A3 ✅）· 线 B ✅ · 线 C（C1 ✅ C2 ✅ C3 ✅ C4 ✅）。
 >
-> - 线 A + 线 C：2026-08-05（jusi `0d5dac8` + 迁移 0081/0082），真机验收 15–26 全通过
+> - 线 A + 线 C：2026-08-05（duo-im-server `0d5dac8` + 迁移 0081/0082），真机验收 15–26 全通过
 > - 线 B：2026-08-07（迁移 0083/0084），真机验收 27–42 全通过
 >
 > **验收挖出 5 个问题，见 §19** —— 那一节是本文档写完之后最值得读的部分：
@@ -23,7 +23,7 @@
 1. **消息卡片**（飞书 `msg_type=interactive`）—— CI、告警、部署通知在飞书生态里几乎都是卡片形态，团队的发包机器人迁过来大概率就带它。
 2. **按钮回调** —— 卡片按钮点了能触发外部服务（同意/驳回/重跑）。这是「机器人能干活」的分水岭。
 3. **M 端机器人治理** —— 运营端看全组织有哪些机器人、装在哪、谁建的、发了多少、能停用、能读凭据。
-4. **欠账**：群成员改二级页、`@所有人` locale 无关化、一期设计文档（已补：`p11`）、jusi 测试 flake。
+4. **欠账**：群成员改二级页、`@所有人` locale 无关化、一期设计文档（已补：`p11`）、duo-im-server 测试 flake。
 
 ---
 
@@ -33,10 +33,10 @@
 
 | 原以为 | 实际 | 影响 |
 |---|---|---|
-| jusi 也许能改已发消息的 body | **不能** —— REST 路由 / admin 路由 / ws 帧 / 存储层 / 双端 SDK 逐层核实，全仓唯一的 `UPDATE messages` 是撤回的 `SET recalled_at` | 卡片状态只能走**叠加层**，见 §4 |
+| duo-im-server 也许能改已发消息的 body | **不能** —— REST 路由 / admin 路由 / ws 帧 / 存储层 / 双端 SDK 逐层核实，全仓唯一的 `UPDATE messages` 是撤回的 `SET recalled_at` | 卡片状态只能走**叠加层**，见 §4 |
 | @ 检测只拿得到截断的 `last_message` | **拿得到完整 Message**（Web `client.onMessage`、Android `client.messages.collect`）。200 字截断只在列表 REST 上 | 可以直接结构化判定 `uid==='all'`，sentinel 方案不需要 |
-| `@所有人` 的问题是「机器人产出中文字面量」 | **真正的死结是人发的 text**：`client.sendText()` 直连 jusi 不过后端，德语同事输 `@Alle`、中文同事检测 `@所有人` 必漏，**没有任何服务端归一化点** | 只能用别名集合，见 §9 |
-| jusi 也许有批量查会话的 admin 接口 | **没有任何 admin 读接口**。`POST /conversations` 是 create-or-get，查不到还会**建**一个 | 群名只能本地投影，见 §7 |
+| `@所有人` 的问题是「机器人产出中文字面量」 | **真正的死结是人发的 text**：`client.sendText()` 直连 duo-im-server 不过后端，德语同事输 `@Alle`、中文同事检测 `@所有人` 必漏，**没有任何服务端归一化点** | 只能用别名集合，见 §9 |
+| duo-im-server 也许有批量查会话的 admin 接口 | **没有任何 admin 读接口**。`POST /conversations` 是 create-or-get，查不到还会**建**一个 | 群名只能本地投影，见 §7 |
 
 另外两条探索时自己发现的：
 
@@ -112,17 +112,17 @@ grey/default/未知/缺省 → neutral
 
 三处契约测试同步加，另加三条不落 fixture 的断言：`v` 必须存在、未知 theme 兜底 neutral、**`buttons[0]` 上没有 `value` 键**。
 
-## 4. A2 — 按钮状态：叠加层，不改 jusi
+## 4. A2 — 按钮状态：叠加层，不改 duo-im-server
 
-jusi 不能改消息 body（§2）。三条路里选 **(c) 状态存 we-meet、客户端渲染时叠加**：
+duo-im-server 不能改消息 body（§2）。三条路里选 **(c) 状态存 we-meet、客户端渲染时叠加**：
 
-- **不选 (a) 给 jusi 加消息更新能力**：真正的拦路虎是 P21 增量续传——客户端断线重连按 seq 往前补，**永远学不到「某个它已经有的 seq 上 body 变了」**。跨仓、跨发布列车。
+- **不选 (a) 给 duo-im-server 加消息更新能力**：真正的拦路虎是 P21 增量续传——客户端断线重连按 seq 往前补，**永远学不到「某个它已经有的 seq 上 body 变了」**。跨仓、跨发布列车。
 - **不选 (b) 追加一条新消息**：按钮还活着，第二个人点进去得到「已处理」；N 次点击 = N 条噪音；表达不了「按钮变灰」。
-- **(c) 对在哪**：body 是机器人说的话，结果是我们记的账。把原话改写成「已同意」等于让审计链条撒谎，jusi 全文索引里会存在一条谁都没发过的 body。而且 reactions/已读回执**就是这个套路**。
+- **(c) 对在哪**：body 是机器人说的话，结果是我们记的账。把原话改写成「已同意」等于让审计链条撒谎，duo-im-server 全文索引里会存在一条谁都没发过的 body。而且 reactions/已读回执**就是这个套路**。
 
 **变更下发用非冒泡控制消息 `card-state`**（P12 机制）。
 
-> ✅ **A0 已完成**（jusi `e3897a5`）：`card-state` 已进 `IM_NONBUMPING_CONTENT_TYPES` 默认值。
+> ✅ **A0 已完成**（duo-im-server `e3897a5`）：`card-state` 已进 `IM_NONBUMPING_CONTENT_TYPES` 默认值。
 >
 > 注意这不是「运维改个环境变量」——`values.prod.yaml` 的 `config` 段只列与默认值不同的项，容器又是 `envFrom` 整个 ConfigMap，所以**缺 key 就吃 Go 默认值**，那个字面量就是生产配置。故改的是 `internal/config/config.go` 并加了 `config_test.go` 钉住。
 >
@@ -132,9 +132,9 @@ jusi 不能改消息 body（§2）。三条路里选 **(c) 状态存 we-meet、�
 
 **谁能点 / 一次性**：
 
-- 必须是该会话成员，用一期 `_require_membership` 那套（**jusi 是花名册唯一真相**）。
+- 必须是该会话成员，用一期 `_require_membership` 那套（**duo-im-server 是花名册唯一真相**）。
 - **不信客户端传的 cid，也不信 mid 属于哪个 cid** —— 服务端按 `mid` 查 `ImCardMessage` 拿权威 cid + 按钮定义 + value。这一条同时解决转发副本：转发产生新 mid、没有 `ImCardMessage` 行 → 点击 404。
-- `resolve` 放在 **actions 块**层级不是按钮层级：`"once"`（同意/驳回互斥，靠 DB 唯一约束，并发第二个人拿 409）/ `"each"`（重跑这类，不 resolve、**不广播**，一张卡被点 200 次不会在 jusi 里留 200 条控制消息）。**只有 `once` 广播 `card-state`。**
+- `resolve` 放在 **actions 块**层级不是按钮层级：`"once"`（同意/驳回互斥，靠 DB 唯一约束，并发第二个人拿 409）/ `"each"`（重跑这类，不 resolve、**不广播**，一张卡被点 200 次不会在 duo-im-server 里留 200 条控制消息）。**只有 `once` 广播 `card-state`。**
 - 客户端 `click_id` 幂等 24h + 重放结果——与入站 `X-Request-Id` **同一个幂等思路**。
 - `ImCardMessage.expires_at` 默认 30 天：一张六个月前的「同意上线」按钮是负债。
 
@@ -374,7 +374,7 @@ def _is_blocked(addr):
 
 | 刀 | 内容 | 独立价值 |
 |---|---|---|
-| **A0** ✅ | jusi `card-state` 进非冒泡集合（`e3897a5`） | A2 上生产前必须落地 |
+| **A0** ✅ | duo-im-server `card-state` 进非冒泡集合（`e3897a5`） | A2 上生产前必须落地 |
 | **A1** ✅ | 只读卡片，**无 migration**（后端 `4c53ba53`、Web `bd7be5e9`）。`callback` 按钮此时被映射器丢弃 + warning（`install.callback_url` 字段还不存在 → `allow_callback=False` 恒真），`url` 按钮正常工作 | CI/告警/日报卡片化。**用户拿到完整体验，没有一个死按钮** |
 | **A2** ✅ | 点击状态机，**we-meet 内闭环不出站**（后端+Android `48fb6853`、Web `b786a8e1`）。migration `0081`，本地 resolve（结果文案 = 按钮标签 + 点击人姓名） | 已经是可用产品：投票、接龙、值班确认、通知已读确认。且把 ws/叠加层/并发唯一约束这三块最易错的管道**在引入第三方依赖之前**先跑通 |
 | **A3** ✅ | 出站回调。migration `0082`、`outbound_http.py`、Celery task（后端 `547f07fd`）；群主 UI（Web `f9c5b0ff`、App `799d39c`） | |
@@ -408,7 +408,7 @@ def _is_blocked(addr):
 
 | # | 决策 | 理由 |
 |---|---|---|
-| D1 | 群名走**本地投影表 `ImConversation`**，不改 jusi | jusi 没读接口。而 **we-meet 是群名的唯一写入方**（jusi 侧改 meta 只有 `PATCH /admin/conversations/{cid}` 一条路，admin HMAC 门），写路径顺手记一份天然是准的；读路径零外部依赖——**治理页最该可用的时刻，恰好可能是 IM 在抽风的时刻** |
+| D1 | 群名走**本地投影表 `ImConversation`**，不改 duo-im-server | duo-im-server 没读接口。而 **we-meet 是群名的唯一写入方**（duo-im-server 侧改 meta 只有 `PATCH /admin/conversations/{cid}` 一条路，admin HMAC 门），写路径顺手记一份天然是准的；读路径零外部依赖——**治理页最该可用的时刻，恰好可能是 IM 在抽风的时刻** |
 | D2 | 三个权限码 `org.bot.read` / `org.bot.write` / `org.bot.secret.read` | 读凭证不是「读」，是**给自己发消息权**，且撤销权限收不回已泄露的凭证，必须能单独授 |
 | D3 | 停用 = `org.bot.write` | 停用会让别人的 CI 告警断掉。并进 read 等于「让 IT 看看有哪些机器人」顺带给了「让 IT 弄坏财务的告警」 |
 | D4 | M 端**不做**删除、不做密钥轮换 | 轮换是无声破坏（对方 CI 报 400 但群里什么都不显示）。M 端的正确手段是**停用**——可见、有 `disabled_reason`、可逆。C 端群主已有轮换 |
@@ -421,21 +421,21 @@ def _is_blocked(addr):
 
 `permissions_registry.py` 改一处（owner/administrator 拿 `ALL_PERMISSIONS`，**立即生效无需 migration**）：三个新码 + 新增 `UNSCOPABLE = frozenset({...})`（主体上没有部门维度的权限）。`BUILTIN_ROLES["it"]` 加 read + write（IT 管集成）；**`org.bot.secret.read` 三个内置角色一个都不给**，必须 owner 明确勾选，归 `sensitive` 分组。不放 `OWNER_ONLY`——那条线是给提权原语的，读 bot 凭证是横向能力够不上。
 
-**新模型 `ImConversation`**（`cid` unique / `organization` / `name` / `created_by`）——we-meet 侧对 jusi 会话的**投影**，只存治理要用的字段。与 `MeetingConversation` 的区别写进 docstring：那张是「会议↔会话」业务锚点，这张是展示投影；**会议群的名字不存这里**，读时 join `MeetingConversation` 取 `room.name`，房间改名立刻跟着改。
+**新模型 `ImConversation`**（`cid` unique / `organization` / `name` / `created_by`）——we-meet 侧对 duo-im-server 会话的**投影**，只存治理要用的字段。与 `MeetingConversation` 的区别写进 docstring：那张是「会议↔会话」业务锚点，这张是展示投影；**会议群的名字不存这里**，读时 join `MeetingConversation` 取 `room.name`，房间改名立刻跟着改。
 
 `organization`/`created_by` 是**写一次**语义（只在为空时填）——别组织的人改个群名就能把归属改走，是个很安静的越权。
 
 **4 处写入点**（全是既有代码，每处 1 行 + best-effort 包裹，先例 `im_bots._touch_installation`）：`im.py` 建群 / 改名、`im_bots.py` 装 bot（兜住「群早于本表存在」，**保证每个有 bot 的群一定有组织归属**）、`viewsets.py` 会议群 ensure-group。
 
-**读取**两条本地查询零 jusi 调用。前端兜底：`name` 空显示「未命名群聊」，副行永远显示可复制的 cid 前 12 位——运营拿这串能去 IM 侧对。
+**读取**两条本地查询零 duo-im-server 调用。前端兜底：`name` 空显示「未命名群聊」，副行永远显示可复制的 cid 前 12 位——运营拿这串能去 IM 侧对。
 
 补两条索引（目的是**排序**不是救火，`cid` 已经 `db_index=True`）：`-last_used_at`（「按最后活跃排序」是默认视角，`nulls_last` 不能省，否则先给你看一屏从没用过的）、`(bot, -created_at)`。
 
-数据迁移回填已存在的 cid（实际影响面≈0，机器人 8/4 才上线——**这也正是「不改 jusi」现在成本最低的时点**）。
+数据迁移回填已存在的 cid（实际影响面≈0，机器人 8/4 才上线——**这也正是「不改 duo-im-server」现在成本最低的时点**）。
 
 ## 10. B3 — 后端 `api/admin_bots.py`
 
-只有 list/retrieve + `disable`/`enable`/`credential` 三个 action，**刻意没有 create/destroy**（装机器人是群主在 C 端做的，删除要调 jusi remove_members 并在群里留痕）。
+只有 list/retrieve + `disable`/`enable`/`credential` 三个 action，**刻意没有 create/destroy**（装机器人是群主在 C 端做的，删除要调 duo-im-server remove_members 并在群里留痕）。
 
 **org 门有两条腿**：自定义 bot 认 `bot.organization`，内置 bot 的 organization 是 NULL 只能靠会话投影认——没投影就看不见，**fail closed**。
 
@@ -473,7 +473,7 @@ def _is_blocked(addr):
 
 **Web**：抽 `hooks/useGroupRoster.ts`（roster query + names + `nameOf` + `myNickname` + 失效钩子，全部逐行搬）解 `myNickname` 那个耦合点。**双处调用安全**：同一组 queryKey react-query 去重成一次请求，`onConversation` 注册两次失效同一个 key 合并成一次 refetch——这点要写进 hook docstring，否则下一个人会以为是 bug。
 
-> root 的成员计数用 `conversation.members.length`（jusi P23 已排除机器人，与 `listMembers` 同值），**但 `myNickname` 没有替代来源**：`ConversationSummary` 里没有 caller 自己的 nickname。所以 root 仍要挂这个 hook。
+> root 的成员计数用 `conversation.members.length`（duo-im-server P23 已排除机器人，与 `listMembers` 同值），**但 `myNickname` 没有替代来源**：`ConversationSummary` 里没有 caller 自己的 nickname。所以 root 仍要挂这个 hook。
 
 新建 `GroupMembersPage.tsx`（4 个 props）+ `panelStyles.ts`（`editBtn`/`sectionLabel` 跨切分线被两边用，抽出来；`chips.ts` 是同一手法的先例）。`GroupInfoPanel` 三处纯增量：`PanelView` 加 `members`、加渲染分支、root 加一行 `SettingRow`（放在机器人**上面**，人优先于工具）。**Esc 分级返回和切会话重置都不用改**（`members` 落进 `root` 分支，正确）。**i18n 零新增**——`manage.membersTitle` 5 语种全在，一期建了没用上。
 
@@ -496,7 +496,7 @@ grep 已确认：`group-add-members`/`member-kick-*`/`member-transfer-*`/`group-
 
 **不做 sentinel、不改协议、不改任何金标准 fixture。** 双端改成「结构优先 + 全语种别名兜底」。
 
-理由链：① 富文本已有正确结构（`uid==='all'`），双端在检测点也拿得到（§2）→ 零成本结构化；② 纯文本（机器人 `text` **和人手输入**）没有结构，而人发的消息不过后端 → **任何「新标记」方案都天然覆盖不了人发的那一半**；③ sentinel 塞进 `plain` 更糟——`plain` 同时是会话预览、jusi 全文检索的 tsvector 源、引用快照、合并转发快照、机器人关键词闸门的匹配面；④ **旧消息兼容自动成立**：历史消息里冻着 `@所有人`，它就是别名集合的一员，零迁移，且英文用户从此对**存量**中文 @所有人 也会亮。
+理由链：① 富文本已有正确结构（`uid==='all'`），双端在检测点也拿得到（§2）→ 零成本结构化；② 纯文本（机器人 `text` **和人手输入**）没有结构，而人发的消息不过后端 → **任何「新标记」方案都天然覆盖不了人发的那一半**；③ sentinel 塞进 `plain` 更糟——`plain` 同时是会话预览、duo-im-server 全文检索的 tsvector 源、引用快照、合并转发快照、机器人关键词闸门的匹配面；④ **旧消息兼容自动成立**：历史消息里冻着 `@所有人`，它就是别名集合的一员，零迁移，且英文用户从此对**存量**中文 @所有人 也会亮。
 
 ### ✅ C2(a) 已完成（`we-meet-android` `60e12df`）
 
@@ -522,7 +522,7 @@ grep 已确认：`group-add-members`/`member-kick-*`/`member-transfer-*`/`group-
 
 路线图（`docs/extensions/企业协同套件路线图_对标飞书.md`）只改与机器人直接相关的格子；其余 A 节漂移归 P7/P15/P16/P22，留给文档头说的「全表回填」那批。
 
-## 16. C4 — jusi 测试 flake ✅ 已完成（jusi `0d9eecc`）
+## 16. C4 — duo-im-server 测试 flake ✅ 已完成（duo-im-server `0d9eecc`）
 
 `recall_reactions_test.go` 的「窗口过期」断言实质是 `宿主now − 容器now > window`，**跨进程时钟差**，余量只有 20ms 而实测偏差 −2.6ms~+18ms。
 
@@ -577,7 +577,7 @@ C1 的搬运是唯一有「搬错了看不出来」风险的，所以刻画测�
 
 **Android**：`./gradlew :feature-im:testDebugUnitTest` + `checkDesignTokens` + 打 APK。
 
-**jusi**：`go test -count=5 ./internal/storage/pg/`。
+**duo-im-server**：`go test -count=5 ./internal/storage/pg/`。
 
 **swagger**：`test_openapi_schema.py` 会重新生成再比对，新端点会产生 diff，**记得提交**否则 CI dirty tree。
 
@@ -606,7 +606,7 @@ C1 的搬运是唯一有「搬错了看不出来」风险的，所以刻画测�
 | A-3 | **上游用 `text` 覆盖结果条时，群里看不到。** 结果条是点击那一刻广播出去的，写库改不动它 —— 一个要刷新才生效的「实时覆盖」等于没有 | `c06880c0`（抽 `services/card_state.broadcast`，只在文案真的变了时补播） |
 | A-4 | **卡片点击三层限流整个没做。** 按 installation 那层最要紧——它保护的是第三方：200 人群一起点「重跑」，我们等于替他们发起 DoS | `f3747326` |
 | A-5 | **`callback_secret` 只在为空时铸一次，之后换不掉** —— 而 D4「C 端群主已有轮换」和「轮换后假名会变是特性」两句都在把轮换当既有能力用 | `b30a915d`（`POST /im/bots/{id}/rotate-callback-secret/`） |
-| A-6 | **会话列表里每张卡都显示「[卡片]」。** 两个原因叠在一起：`plain` 序列化在最后一个键（jusi 截断后整段落在截断点之外），以及预览先 parse 再取 plain。**两处的注释都写着相反的话** | `a448fb5b` + App `030f0ac`（`plain` 排到第一个键 + 预览短路在 parse 之前从原始串抠） |
+| A-6 | **会话列表里每张卡都显示「[卡片]」。** 两个原因叠在一起：`plain` 序列化在最后一个键（duo-im-server 截断后整段落在截断点之外），以及预览先 parse 再取 plain。**两处的注释都写着相反的话** | `a448fb5b` + App `030f0ac`（`plain` 排到第一个键 + 预览短路在 parse 之前从原始串抠） |
 
 ### 线 B（27–42）
 
@@ -620,7 +620,7 @@ C1 的搬运是唯一有「搬错了看不出来」风险的，所以刻画测�
 
 ### B-2 留下的一个待观察
 
-修完之后**存量不回填** —— jusi 没有 admin 读接口，补不出「哪个助手在哪个群」；下一次发消息时自然记上。
+修完之后**存量不回填** —— duo-im-server 没有 admin 读接口，补不出「哪个助手在哪个群」；下一次发消息时自然记上。
 
 所以 **D6 那条口径到今天为止从没面对过真实数据**：它假设「内置助手是（助手 × 会话）的笛卡尔积，几千行会把真正要治理的几十个自定义 bot 冲没」，而生产上那个数一直是 0（正因为 B-2）。等纪要/日程通知跑过几轮、`?kind=builtin` 开始有行之后，看一眼实际量级再决定 D6 要不要调 —— 如果实际只有十几行，「默认只列自定义」挡的就是一个不存在的问题。
 

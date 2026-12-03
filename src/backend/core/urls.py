@@ -298,7 +298,7 @@ router.register("admin/im-emojis", AdminImEmojiViewSet, basename="admin_im_emoji
 router.register("im/later", ImLaterViewSet, basename="im_later")
 # 群机器人:带 pk 的 CRUD 资源,双端都要标准 REST(见 core/api/im_bots.py)。
 router.register("im/bots", ImBotViewSet, basename="im_bots")
-# 卡片按钮的点击与叠加层(二期 A2)。detail 的 pk 是 jusi 的 mid。
+# 卡片按钮的点击与叠加层(二期 A2)。detail 的 pk 是 duo_im 的 mid。
 router.register("im/cards", ImCardViewSet, basename="im_cards")
 router.register(
     "calendar-events", CalendarEventViewSet, basename="calendar_events"
@@ -762,7 +762,7 @@ urlpatterns = [
         IngestTranscriptView.as_view(),
         name="agent-ingest-transcript",
     ),
-    # jusi-light-im p14 离线推送 webhook(HMAC 内部鉴权;NOT a public surface)。
+    # duo_im p14 离线推送 webhook(HMAC 内部鉴权;NOT a public surface)。
     path(
         "api/agent/push-hook/",
         ImPushHookView.as_view(),

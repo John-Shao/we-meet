@@ -5,7 +5,7 @@
 或直聊标题退成「会话」(跨组织解析不到)。参见 im/users/resolve 的 org-scope。
 
 用法:
-    # 按 im_uid(可多个;从 jusi 会话成员里取到的 uid 直接喂进来)
+    # 按 im_uid(可多个;从 duo_im 会话成员里取到的 uid 直接喂进来)
     python manage.py im_identity_probe <im_uid> [<im_uid> ...]
     # 按名字/邮箱子串(找出「同一个人」的所有 User 行,看是否重复)
     python manage.py im_identity_probe --search 3796

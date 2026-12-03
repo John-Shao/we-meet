@@ -17,10 +17,10 @@ from core.api.throttling import (
     BotWebhookTokenThrottle,
 )
 from core.services import bot_webhook as mapping
-from core.services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImMessageResponse,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImBadResponseError,
+    DuoImMessageResponse,
+    DuoImUnreachableError,
 )
 
 pytestmark = pytest.mark.django_db
@@ -64,7 +64,7 @@ def poster():
         mock.patch("core.api.bot_webhook.im_bots.post_as")
     ) as post_as:
         factory.return_value = mock.Mock()
-        post_as.return_value = JusiImMessageResponse(
+        post_as.return_value = DuoImMessageResponse(
             mid=42,
             cid="11111111-1111-4111-8111-111111111111",
             sender_uid="01900000-0000-7000-8000-0000000000b0",
@@ -244,7 +244,7 @@ def test_degradations_are_reported_to_the_sender_but_not_to_the_group(install, p
 
 
 def test_the_plain_projection_is_serialized_first(install, poster):
-    """会话列表拿到的 ``last_message`` 是被 jusi 截断的。
+    """会话列表拿到的 ``last_message`` 是被 duo_im 截断的。
 
     ``plain`` 排在最后时它整段落在截断点之外 —— 客户端既解析不出 JSON 又抠不到
     plain,预览只能退回「[卡片]」。真机上**每一张卡**都是这样。金标准卡片压缩后
@@ -288,7 +288,7 @@ def test_a_self_disabled_callback_is_local_only_again(install, poster):
 
 
 def test_a_pipeline_token_in_a_button_never_reaches_the_group(install, poster):
-    """最重要的一条不变量:body 是全群可读的,而且永久冻在 jusi 的全文索引里。"""
+    """最重要的一条不变量:body 是全群可读的,而且永久冻在 duo_im 的全文索引里。"""
     post("tok-happy-path", CARD_BODY)
     assert "SECRET-PIPELINE-TOKEN" not in poster.call_args[0][3]
 
@@ -444,7 +444,7 @@ def test_missing_conversation_disables_the_installation(install):
         mock.patch("core.api.bot_webhook.im_bots.post_as")
     ) as post_as:
         factory.return_value = mock.Mock()
-        post_as.side_effect = JusiImBadResponseError("404 conversation not found")
+        post_as.side_effect = DuoImBadResponseError("404 conversation not found")
         response = post("tok-happy-path", TEXT_BODY)
     assert response.status_code == 404
     assert response.json()["code"] == mapping.CODE_CONVERSATION_GONE
@@ -458,7 +458,7 @@ def test_unreachable_im_reports_502_and_keeps_the_installation(install):
         mock.patch("core.api.bot_webhook.im_bots.post_as")
     ) as post_as:
         factory.return_value = mock.Mock()
-        post_as.side_effect = JusiImUnreachableError("connection refused")
+        post_as.side_effect = DuoImUnreachableError("connection refused")
         response = post("tok-happy-path", TEXT_BODY)
     assert response.status_code == 502
     assert response.json()["code"] == mapping.CODE_IM_UNAVAILABLE

@@ -1,7 +1,7 @@
 # P1 — 组织架构地基（组织 / 部门 / 通讯录 / 管理后台）
 
 **状态**：✅ 已落地 + 已部署（aliyun-prod）。**本文为回填的事后设计文档**（2026-06-27 补）——P1 当时是直接开干、未先落 phase 文档，"设计先行"约定自 P2 起才正式应用到 we-meet。本文忠实于**已合并的代码实际**（含与原路线图的偏差，原计划见 `~/.claude/plans/cheeky-orbiting-sky.md` P1 节）。
-**范围**：we-meet 后端 Django + 前端 React，**不涉及 jusi/SDK**（IM 选人复用既有 admin bridge）。
+**范围**：we-meet 后端 Django + 前端 React，**不涉及 duo-im-server/SDK**（IM 选人复用既有 admin bridge）。
 **前置**：会议核心已有的 `Resource`/`ResourceAccess`/`BaseAccess` RBAC（团队访问行全链路已就绪，只差 `get_teams()` 填真值）。
 **触发**：路线图第一支柱、整套 to-B 协同的地基——没有组织架构，@部门、审批路由、通讯录选人、按部门共享全都无从谈起。
 
@@ -15,7 +15,7 @@
 
 `User.get_teams()` 原是 stub 返回 `[]`，企业里"谁在哪个部门、谁是谁的主管"完全没建模。但地基**可扩展不重写**：`BaseAccessManager.filter_user`（`core/models.py:528`）早已是 `Q(user=user) | Q(team__in=user.get_teams())`，团队访问控制全链路就绪，**只差 `get_teams()` 填真值 + 组织数据建模**。
 
-P1 目标：企业能建部门树、开通成员、按部门管权限；通讯录可搜人选人并**直连 IM**（打通自研 jusi-light-im 的私聊入口）。
+P1 目标：企业能建部门树、开通成员、按部门管权限；通讯录可搜人选人并**直连 IM**（打通自研 duo-im-server 的私聊入口）。
 
 ---
 
@@ -99,7 +99,7 @@ Membership.objects.filter(
 
 ## IM 选人升级（P1-d1，`core/api/im.py`）
 
-`POST /im/conversations/direct` 新增接受 **`{peer_user_id: <we-meet user uuid>}`**（通讯录选人路径）：服务端 `_resolve_peer_uid` 把它解析成 jusi `peer_uid`（并缓存 `User.im_uid`），再走既有确定性 cid 建会话。原始 `{peer_uid}` 路径保留向后兼容。配套 `resolve-uids` 批量端点（`im_uids[]` → 用户卡片）。**这就是通讯录闭环 IM 的关键**——前端不再 `window.prompt(peer_uid)`，选中人即可发起私聊。
+`POST /im/conversations/direct` 新增接受 **`{peer_user_id: <we-meet user uuid>}`**（通讯录选人路径）：服务端 `_resolve_peer_uid` 把它解析成 duo-im-server `peer_uid`（并缓存 `User.im_uid`），再走既有确定性 cid 建会话。原始 `{peer_uid}` 路径保留向后兼容。配套 `resolve-uids` 批量端点（`im_uids[]` → 用户卡片）。**这就是通讯录闭环 IM 的关键**——前端不再 `window.prompt(peer_uid)`，选中人即可发起私聊。
 
 ---
 

@@ -1,6 +1,6 @@
 """IM bridge: exposes ``POST /api/v1.0/im/token`` to authenticated we-meet users.
 
-Forwards the request to jusi-light-im's admin API over HMAC and returns the
+Forwards the request to duo_im's admin API over HMAC and returns the
 client-bound IM token + the WebSocket URL the SDK should connect to.
 
 Why a separate module: keeps OIDC + HMAC plumbing out of viewsets.py and matches
@@ -33,11 +33,11 @@ from core import models, utils
 from core.api.directory import get_caller_organization
 from core.services import im_bots, im_conversations
 from core.services.docs_client import DocsClient, DocsServiceError
-from core.services.jusi_im import (
-    JusiImAdminClient,
-    JusiImBadResponseError,
-    JusiImServiceError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImAdminClient,
+    DuoImBadResponseError,
+    DuoImServiceError,
+    DuoImUnreachableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -72,20 +72,20 @@ def _departed_user_ids(organization, user_ids) -> set:
     return {uid for uid in user_ids if uid not in still_active}
 
 
-class JusiImUnreachableHTTPError(APIException):
-    """502 — jusi-light-im is unreachable or returned 5xx."""
+class DuoImUnreachableHTTPError(APIException):
+    """502 — duo_im is unreachable or returned 5xx."""
 
     status_code = status.HTTP_502_BAD_GATEWAY
-    default_detail = "jusi-light-im is unreachable"
-    default_code = "jusi_im_unreachable"
+    default_detail = "duo_im is unreachable"
+    default_code = "duo_im_unreachable"
 
 
-class JusiImInvalidResponseHTTPError(APIException):
-    """503 — jusi-light-im responded with an unexpected 4xx or malformed body."""
+class DuoImInvalidResponseHTTPError(APIException):
+    """503 — duo_im responded with an unexpected 4xx or malformed body."""
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    default_detail = "jusi-light-im returned an unexpected response"
-    default_code = "jusi_im_bad_response"
+    default_detail = "duo_im returned an unexpected response"
+    default_code = "duo_im_bad_response"
 
 
 class ImViewSet(viewsets.ViewSet):
@@ -108,15 +108,15 @@ class ImViewSet(viewsets.ViewSet):
 
         Body is empty. Caller must already hold a valid OIDC bearer token.
         """
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg:
-            logger.error("JUSI_IM_CONFIGURATION not configured")
-            raise JusiImUnreachableHTTPError(detail="JUSI_IM not configured")
+            logger.error("DUO_IM_CONFIGURATION not configured")
+            raise DuoImUnreachableHTTPError(detail="DUO_IM not configured")
 
         external_id = self._external_id(request.user)
         ttl_seconds = int(cfg.get("default_ttl_seconds") or 86400)
 
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -126,10 +126,10 @@ class ImViewSet(viewsets.ViewSet):
             result = client.issue_token(
                 external_id=external_id, ttl_seconds=ttl_seconds
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         self._cache_im_uid(request.user, result.uid)
 
@@ -403,7 +403,7 @@ class ImViewSet(viewsets.ViewSet):
         """Resolve group cids to short-lived avatar URLs.
 
         The caller's member token is used to fetch its visible conversations in
-        one jusi request; requested cids are intersected with that set before
+        one duo_im request; requested cids are intersected with that set before
         any URL is signed. Stored keys are server-issued and never accepted
         from this read path.
         """
@@ -423,10 +423,10 @@ class ImViewSet(viewsets.ViewSet):
         me = self._issue(client, self._external_id(request.user))
         try:
             visible_cids = client.list_conversation_ids(me.token)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
         rows = models.ImConversation.objects.filter(
             cid__in=[cid for cid in cids if cid in visible_cids]
         ).exclude(avatar_key="")
@@ -537,11 +537,11 @@ class ImViewSet(viewsets.ViewSet):
           - `{"peer_user_id": "<we-meet user uuid>"}` — the contact-picker path:
             the peer's IM uid is resolved server-side (org-scoped), so the client
             never handles raw IM uids; or
-          - `{"peer_uid": "<jusi-light-im uid (uuid)>"}` — the raw path (kept for
+          - `{"peer_uid": "<duo_im uid (uuid)>"}` — the raw path (kept for
             backward compatibility / debugging).
 
         The caller's own uid is derived from the OIDC subject via a same-process
-        resolve (jusi-light-im lazily registers the user on first touch).
+        resolve (duo_im lazily registers the user on first touch).
 
         cid is computed as `uuid5(NAMESPACE_OID, "direct:<lo>:<hi>")` over the
         sorted (self_uid, peer_uid) pair so A→B and B→A converge on the same row.
@@ -550,12 +550,12 @@ class ImViewSet(viewsets.ViewSet):
         peer_uid = data.get("peer_uid")
         peer_user_id = data.get("peer_user_id")
 
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg:
-            logger.error("JUSI_IM_CONFIGURATION not configured")
-            raise JusiImUnreachableHTTPError(detail="JUSI_IM not configured")
+            logger.error("DUO_IM_CONFIGURATION not configured")
+            raise DuoImUnreachableHTTPError(detail="DUO_IM not configured")
 
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -577,10 +577,10 @@ class ImViewSet(viewsets.ViewSet):
         external_id = self._external_id(request.user)
         try:
             self_resolve = client.issue_token(external_id=external_id, ttl_seconds=60)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
         self_uid = self_resolve.uid
 
         if self_uid == peer_uid:
@@ -593,10 +593,10 @@ class ImViewSet(viewsets.ViewSet):
             result = client.create_direct(
                 cid=cid, owner_uid=self_uid, peer_uid=peer_uid
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         return Response(
             {
@@ -637,12 +637,12 @@ class ImViewSet(viewsets.ViewSet):
                 seen_ids.add(mid)
                 member_user_ids.append(mid)
 
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg:
-            logger.error("JUSI_IM_CONFIGURATION not configured")
-            raise JusiImUnreachableHTTPError(detail="JUSI_IM not configured")
+            logger.error("DUO_IM_CONFIGURATION not configured")
+            raise DuoImUnreachableHTTPError(detail="DUO_IM not configured")
 
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -652,10 +652,10 @@ class ImViewSet(viewsets.ViewSet):
         external_id = self._external_id(request.user)
         try:
             self_resolve = client.issue_token(external_id=external_id, ttl_seconds=60)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
         self_uid = self_resolve.uid
 
         # Resolve each member (org-scoped); drop the owner / duplicates.
@@ -676,12 +676,12 @@ class ImViewSet(viewsets.ViewSet):
                 members=member_uids,
                 meta=meta,
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
-        # M 端治理页要显示群名,而 jusi 没有 admin 读接口 —— we-meet 是群名的
+        # M 端治理页要显示群名,而 duo_im 没有 admin 读接口 —— we-meet 是群名的
         # 唯一写入方,写路径顺手记一份天然是准的。best-effort,见服务模块。
         im_conversations.project(
             result.cid,
@@ -737,10 +737,10 @@ class ImViewSet(viewsets.ViewSet):
 
         try:
             result = client.add_members(cid, member_uids)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         if result.added > 0:
             self._post_system_message(
@@ -758,7 +758,7 @@ class ImViewSet(viewsets.ViewSet):
         """Remove a member from a group (P9 踢人). Owner-only.
 
         Body: ``{cid, member_user_id}``. Use the leave/delete flow to remove
-        yourself — kicking the owner is rejected by jusi.
+        yourself — kicking the owner is rejected by duo_im.
         """
         data = request.data or {}
         cid = (data.get("cid") or "").strip()
@@ -782,10 +782,10 @@ class ImViewSet(viewsets.ViewSet):
 
         try:
             result = client.remove_members(cid, [target_uid])
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            # jusi rejects removing the owner with 4xx.
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            # duo_im rejects removing the owner with 4xx.
             raise ValidationError({"member_user_id": str(exc)}) from exc
 
         if result.removed > 0:
@@ -803,7 +803,7 @@ class ImViewSet(viewsets.ViewSet):
     def conversations_update(self, request):
         """Update a group's meta — name (改群名) + description (群描述). Owner-only.
 
-        Body: ``{cid, name, description, kind}``. jusi stores ``meta`` wholesale,
+        Body: ``{cid, name, description, kind}``. duo_im stores ``meta`` wholesale,
         so the client always sends the *complete* desired meta (the unchanged
         sibling value is preserved by the caller); ``kind`` ∈ {"rename",
         "description"} only selects which system message is announced.
@@ -834,10 +834,10 @@ class ImViewSet(viewsets.ViewSet):
             meta["description"] = description
         try:
             client.update_meta(cid, meta)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         actor = self._display_name(request.user)
         if kind == "description":
@@ -890,8 +890,8 @@ class ImViewSet(viewsets.ViewSet):
         the mids validated, but nothing is persisted — old APKs pair this call
         with a purely local hide, and that stays their behaviour.
 
-        Current clients do NOT come here: they send the jusi ``delete`` ws frame
-        and get server-side 仅对我删除 with multi-device sync (jusi P24). Keep
+        Current clients do NOT come here: they send the duo_im ``delete`` ws frame
+        and get server-side 仅对我删除 with multi-device sync (duo_im P24). Keep
         this endpoint until those old builds are out of the wild; do not add
         behaviour to it.
         """
@@ -925,7 +925,7 @@ class ImViewSet(viewsets.ViewSet):
     def search(self, request):
         """Full-text message search across the caller's conversations (P1-M1).
 
-        ``GET /api/v1.0/im/search/?q=&cid=&limit=&before_mid=`` — proxies jusi's
+        ``GET /api/v1.0/im/search/?q=&cid=&limit=&before_mid=`` — proxies duo_im's
         ``POST /admin/search/messages`` as the caller's IM identity (sub→uid
         resolve happens here; membership is the permission model server-side).
         Response: ``{items: [...], next_before_mid}`` passed through verbatim.
@@ -949,10 +949,10 @@ class ImViewSet(viewsets.ViewSet):
             data = client.search_messages(
                 uid=uid, q=q, cid=cid, limit=limit, before_mid=before_mid
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
         return Response(data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["post"], url_path="grant-doc-access")
@@ -1017,10 +1017,10 @@ class ImViewSet(viewsets.ViewSet):
                 roster = self._require_role(client, cid, me, owner_only=False)
             except (
                 PermissionDenied,
-                JusiImUnreachableHTTPError,
-                JusiImInvalidResponseHTTPError,
+                DuoImUnreachableHTTPError,
+                DuoImInvalidResponseHTTPError,
             ):
-                # 调用者不是该会话成员 / jusi 抖动 → 跳过此 cid。
+                # 调用者不是该会话成员 / duo_im 抖动 → 跳过此 cid。
                 complete = False
                 continue
             for member in roster:
@@ -1103,13 +1103,13 @@ class ImViewSet(viewsets.ViewSet):
             raise APIException("Document access could not be confirmed") from exc
         return Response(result)
 
-    def _make_client(self) -> JusiImAdminClient:
-        """Build a JusiImAdminClient from settings or raise 502 if unconfigured."""
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    def _make_client(self) -> DuoImAdminClient:
+        """Build a DuoImAdminClient from settings or raise 502 if unconfigured."""
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg:
-            logger.error("JUSI_IM_CONFIGURATION not configured")
-            raise JusiImUnreachableHTTPError(detail="JUSI_IM not configured")
-        return JusiImAdminClient(
+            logger.error("DUO_IM_CONFIGURATION not configured")
+            raise DuoImUnreachableHTTPError(detail="DUO_IM not configured")
+        return DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -1120,10 +1120,10 @@ class ImViewSet(viewsets.ViewSet):
         """issue_token wrapped to map service errors to HTTP errors."""
         try:
             return client.issue_token(external_id=external_id, ttl_seconds=60)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
     @staticmethod
     def _resolve_uid(client, user) -> str:
@@ -1155,15 +1155,15 @@ class ImViewSet(viewsets.ViewSet):
     def _require_role(self, client, cid, me, *, owner_only: bool) -> list:
         """Fetch the roster as the caller; enforce membership / ownership.
 
-        jusi only returns the roster to members, so a successful fetch already
+        duo_im only returns the roster to members, so a successful fetch already
         proves membership; owner_only additionally requires role==owner.
         """
         try:
             roster = client.get_members(cid, me.token)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            # 403/404 from jusi → caller isn't a member (or cid gone).
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            # 403/404 from duo_im → caller isn't a member (or cid gone).
             raise PermissionDenied("not a member of this conversation") from exc
         if owner_only:
             is_owner = any(
@@ -1178,7 +1178,7 @@ class ImViewSet(viewsets.ViewSet):
         """Best-effort system message (content_type=system); never fails the op."""
         try:
             client.post_message(cid=cid, body=body, content_type="system")
-        except JusiImServiceError:
+        except DuoImServiceError:
             logger.warning("im: system message post failed for %s", cid, exc_info=True)
 
     @staticmethod
@@ -1232,10 +1232,10 @@ class ImViewSet(viewsets.ViewSet):
             resolved = client.issue_token(
                 external_id=ImViewSet._external_id(peer), ttl_seconds=60
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
         ImViewSet._cache_im_uid(peer, resolved.uid)
         return resolved.uid
 

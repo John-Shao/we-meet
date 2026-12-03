@@ -10,7 +10,7 @@
 | 机器 | 跑什么 |
 |---|---|
 | 新 4C16G | meet 整套（backend/frontend/summary/celery/agents/livekit/pg/redis）—— 见 aliyun.md §十四 |
-| **旧 4C8G（本机）** | **Docs —— 单节点 K3s + Docs 官方 helm chart**（即 jusi-light-im 的独立机路子） |
+| **旧 4C8G（本机）** | **Docs —— 单节点 K3s + Docs 官方 helm chart**（即 duo-im-server 的独立机路子） |
 | 2C2G aliyun-zlm | Keycloak（加一个 `docs` client；已为 SSO 装 phone-auth 插件、realm 全局手机号登录，见 [sso-integration-plan.md](sso-integration-plan.md)） |
 
 正文存**阿里云 OSS 深圳**（S3 兼容，与本机同区；新桶 `we-meet-docs`），PG/Redis 为 Docs 专属、与 meet 完全隔离。

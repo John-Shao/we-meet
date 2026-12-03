@@ -286,21 +286,21 @@ backend:
     CALENDAR_SHARING_ENABLED: "True"
     CALENDAR_EXPORT_ENABLED: "True"
 
-    # ─── jusi-light-im (IM bridge — P5/P6) ───────────────────────────────
-    # Independent 4C4G ECS at im.we-meet.online running K3s + jusi-light-im +
-    # systemd PG/Redis + Caddy. See John-Shao/jusi-light-im for deploy runbook.
+    # ─── duo-im-server (IM bridge — P5/P6) ───────────────────────────────
+    # Independent 4C4G ECS at im.we-meet.online running K3s + duo-im-server +
+    # systemd PG/Redis + Caddy. See John-Shao/duo-im-server for deploy runbook.
     #
     # backend.envVars are merged into celery-backend's env (see
     # celery_backend_deployment.yaml `mergeOverwrite`), so the
-    # generate_meeting_summary worker also reads JUSI_IM_* and can push the
+    # generate_meeting_summary worker also reads DUO_IM_* and can push the
     # `📋 会议纪要已生成` system message after summarising.
-    JUSI_IM_API_URL: https://im.we-meet.online
-    JUSI_IM_WS_URL: wss://im.we-meet.online/v1/ws
-    JUSI_IM_TOKEN_TTL: "86400"
-    JUSI_IM_TIMEOUT_S: "5"
-    # JUSI_IM_ADMIN_HMAC_SECRET 来自 values.secrets.yaml (must match the
-    # ADMIN_HMAC_SECRET seeded on the jusi-light-im ECS — see
-    # docs/runbooks/p6-deploy.md §3 in the jusi-light-im repo).
+    DUO_IM_API_URL: https://im.we-meet.online
+    DUO_IM_WS_URL: wss://im.we-meet.online/v1/ws
+    DUO_IM_TOKEN_TTL: "86400"
+    DUO_IM_TIMEOUT_S: "5"
+    # DUO_IM_ADMIN_HMAC_SECRET 来自 values.secrets.yaml (must match the
+    # ADMIN_HMAC_SECRET seeded on the duo-im-server ECS — see
+    # docs/runbooks/p6-deploy.md §3 in the duo-im-server repo).
 
     # ─── 群机器人 (自定义 webhook 机器人, 对标飞书) ───────────────────────
     # webhook 地址由这个 origin + /api/bot/v1/hook/<token> 拼成。它会被贴进
@@ -311,7 +311,7 @@ backend:
     # 该端点无 DRF 鉴权, path 里的 token 即凭据; 每个机器人的 token / 签名密钥
     # 在建的时候入库生成, 故这里不需要新 secret。
     #
-    # ⚠️ 上线顺序: jusi-light-im 的 P23(members.role='bot') 必须先上, 否则
+    # ⚠️ 上线顺序: duo-im-server 的 P23(members.role='bot') 必须先上, 否则
     # add_bots 被老版本忽略 → 机器人不入群 → 消息 sender 被静默改写成全零
     # SYSTEM(HTTP 仍 200, 无报错), 群里只会看到居中灰条。
     BOT_WEBHOOK_BASE_URL: https://meet.we-meet.online
@@ -321,7 +321,7 @@ backend:
 
     # ─── P3 协作文档 (La Suite Docs / 妙记落 Doc) ─────────────────────────
     # Summary SUCCESS → docs_client 建文档 → 存 MeetingDoc → doc 链接发进 IM。
-    # 与 JUSI_IM 一样在 generate_meeting_summary 的 celery 里跑（envVars 合并进
+    # 与 DUO_IM 一样在 generate_meeting_summary 的 celery 里跑（envVars 合并进
     # celery-backend），故 DOCS_* 放 backend.envVars 正好。DOCS_API_URL 留空则妙记
     # 落 Doc 静默 no-op（Docs 没起来不影响 meet）；它同时点亮前端「文档」导航入口。
     # 部署见 docs/installation/docs-server.md §六。
@@ -330,7 +330,7 @@ backend:
     # DJANGO_SERVER_TO_SERVER_API_TOKENS 逐字符一致（docs.values.yaml 里同一个 token）。
 
     # ─── P0 离线推送 (foundation §P0) ────────────────────────────────────
-    # jusi-light-im p14 检测到会话全员离线 → 回调 /api/agent/push-hook/ →
+    # duo-im-server p14 检测到会话全员离线 → 回调 /api/agent/push-hook/ →
     # 后端经个推透传下发. 机密 (IM_PUSH_WEBHOOK_SECRET / GETUI_*) 在
     # values.secrets.yaml. 此处仅放非机密开关:
     #   PUSH_CONTENT_VISIBLE=True  推送带发件人+正文预览

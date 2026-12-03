@@ -1,21 +1,21 @@
-"""Resolve we-meet Users → jusi-light-im internal uids for admin bridge calls.
+"""Resolve we-meet Users → duo_im internal uids for admin bridge calls.
 
-jusi's ``conversations.owner_uid`` and ``members.uid`` are jusi's INTERNAL uid (a
+duo_im's ``conversations.owner_uid`` and ``members.uid`` are duo_im's INTERNAL uid (a
 UUID v7 minted on first sight), FK'd to ``users(uid)`` — NOT the we-meet ``sub``,
 which lives in ``users.external_id``. So before creating a group / adding members
-through the admin API, every we-meet User must be mapped to their jusi uid, and the
-jusi ``users`` row must exist (or the FK insert 500s).
+through the admin API, every we-meet User must be mapped to their duo_im uid, and the
+duo_im ``users`` row must exist (or the FK insert 500s).
 
 This is the single source of truth for that mapping. It prefers the cached
-``User.im_uid`` (set on first IM token issue — the jusi row already exists, so the
+``User.im_uid`` (set on first IM token issue — the duo_im row already exists, so the
 FK is satisfied); on a cache miss it issues a short-lived token, which lazily
-registers the user in jusi and returns the uid, then backfills the cache.
+registers the user in duo_im and returns the uid, then backfills the cache.
 
 Mirrors ``ImViewSet._resolve_uid``/``_cache_im_uid`` but lives in the service layer
 so both the meeting-room bridge (``RoomViewSet.im_ensure_group``) and the calendar
 reminder job can share it without importing the API layer.
 
-Transport failures (``JusiImUnreachableError`` / ``JusiImBadResponseError``) from
+Transport failures (``DuoImUnreachableError`` / ``DuoImBadResponseError``) from
 ``issue_token`` propagate — callers already wrap the surrounding ``create_group``
 in a try/except and map/handle them there.
 """
@@ -35,10 +35,10 @@ def external_id_for(user) -> str:
 
 
 def resolve_uid(client, user) -> str | None:
-    """Map a we-meet User → their jusi internal uid (cached or minted).
+    """Map a we-meet User → their duo_im internal uid (cached or minted).
 
     Returns ``None`` only when the user has no usable external identifier.
-    Propagates jusi transport errors from ``issue_token`` on a cache miss.
+    Propagates duo_im transport errors from ``issue_token`` on a cache miss.
     """
     cached = getattr(user, "im_uid", None)
     if cached:
@@ -52,9 +52,9 @@ def resolve_uid(client, user) -> str | None:
 
 
 def resolve_uids(client, users) -> dict:
-    """``{user.pk: jusi uid}`` for each user, resolving each at most once.
+    """``{user.pk: duo_im uid}`` for each user, resolving each at most once.
 
-    Skips users with no external identifier; propagates jusi transport errors so
+    Skips users with no external identifier; propagates duo_im transport errors so
     the caller can abort the whole group operation rather than build a partial one.
     """
     out: dict = {}

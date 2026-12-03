@@ -331,7 +331,7 @@ const ImAuthenticated = () => {
         .map((c) => c.cid)
     )
   const starredCids = cidsWhere(starredUserIds)
-  // ⚠️ 🔔 排掉 muted 的会话:那里穿透不会发生(jusi 在发 webhook 前就把 muted
+  // ⚠️ 🔔 排掉 muted 的会话:那里穿透不会发生(duo-im-server 在发 webhook 前就把 muted
   // 成员剔掉了),显示「会通知你」就是承诺一件不做的事。标记的缺席正好如实表达
   // 「你的特别提醒在这个会话上被免打扰盖过了」。⭐ 无此问题 —— 它只声称归类。
   const specialAlertCids = cidsWhere(alertUserIds, (c) => !c.muted)
@@ -494,7 +494,7 @@ const ImAuthenticated = () => {
     }
   }
 
-  // 通讯录选人 -> backend 用 peer_user_id 服务端解析对方 IM uid -> jusi admin
+  // 通讯录选人 -> backend 用 peer_user_id 服务端解析对方 IM uid -> duo-im-server admin
   // create-or-get direct。客户端不再需要手输/知道原始 IM uid。
   const handleSelectMember = async (member: DirectoryMember) => {
     setPickerOpen(false)

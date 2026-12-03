@@ -138,7 +138,7 @@ def test_rerank(corpus, case, settings, monkeypatch, experiment):
     settings.MEETING_RECORDS_ENABLED = True
     settings.MEETING_VERSIONED_SUMMARY_ENABLED = True
     settings.CELERY_ENABLED = False
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
     viewer, aliases = seed_case(case)
     with monkeypatch.context() as patch:
         baseline = compact(evaluate(case, viewer, aliases, patch))

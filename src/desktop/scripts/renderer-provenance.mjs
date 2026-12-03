@@ -38,7 +38,7 @@ export async function rendererInputHash(frontend, desktop, config, env = process
   }
   // Only opaque hashes leave the build process; .env contents and VITE values
   // are never written to metadata. Explicit desktop overrides match the child.
-  const effective = { ...env, VITE_API_BASE_URL: '', VITE_JUSI_IM_BASE_URL: config.imBaseUrl, VITE_APP_TITLE: config.appTitle }
+  const effective = { ...env, VITE_API_BASE_URL: '', VITE_DUO_IM_BASE_URL: config.imBaseUrl, VITE_APP_TITLE: config.appTitle }
   const vite = Object.keys(effective).filter(key => key.startsWith('VITE_')).sort().map(key => [key, effective[key]])
   return sha256(JSON.stringify({ files: inventoryDigest(files), config, environment: sha256(JSON.stringify(vite)) }))
 }

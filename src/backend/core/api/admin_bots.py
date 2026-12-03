@@ -4,7 +4,7 @@
 
 ## 刻意没有的东西
 
-**没有 create,也没有 destroy。** 装机器人是群主在 C 端做的事;删除要调 jusi
+**没有 create,也没有 destroy。** 装机器人是群主在 C 端做的事;删除要调 duo_im
 的 remove_members 并在群里留一条系统消息,那是 C 端那条路径的责任。M 端从这里
 删一行,群里会留下一个还在说话、但治理页上已经不存在的机器人。
 
@@ -82,7 +82,7 @@ class AdminBotSerializer(serializers.ModelSerializer):
     def get_conversation_name(self, instance) -> str:
         """会议群读 ``room.name``(房间改名立刻跟着改),其余读投影。
 
-        两者都可能为空 —— jusi 没有 admin 读接口,投影是在本表建立之后才开始
+        两者都可能为空 —— duo_im 没有 admin 读接口,投影是在本表建立之后才开始
         攒的。前端对空名显示「未命名群聊」+ 可复制的 cid 前 12 位。
         """
         meeting = self.context.get("meeting_names", {}).get(instance.cid)

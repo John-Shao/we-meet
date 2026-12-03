@@ -9,7 +9,7 @@ vi.mock('./fetchImToken', () => ({
 
 describe('hideConversation', () => {
   beforeEach(() => {
-    vi.stubEnv('VITE_JUSI_IM_BASE_URL', 'https://im.example.test/')
+    vi.stubEnv('VITE_DUO_IM_BASE_URL', 'https://im.example.test/')
     vi.mocked(fetchImToken).mockResolvedValue({
       uid: 'me',
       token: 'jwt-token',

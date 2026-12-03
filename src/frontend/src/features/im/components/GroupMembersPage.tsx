@@ -199,7 +199,7 @@ export const GroupMembersPage = ({
                 {isRowOwner && (
                   <span className={brandChipCls}>{t('manage.owner')}</span>
                 )}
-                {/* P10:人离职了群里不会自动少一个人 —— 群成员关系归 jusi,
+                {/* P10:人离职了群里不会自动少一个人 —— 群成员关系归 duo-im-server,
                     组织关系归 we-meet,两者本就不同步。名单上标出来,群主才
                     知道该清谁。用中性灰,不是错误态。 */}
                 {names[m.uid]?.left && (

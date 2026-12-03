@@ -1,5 +1,5 @@
 /**
- * DTOs for the we-meet → jusi-light-im bridge endpoint.
+ * DTOs for the we-meet → duo-im-server bridge endpoint.
  *
  * Backend source: src/backend/core/api/im.py — POST /api/v1.0/im/token
  */
@@ -63,7 +63,7 @@ export interface ImBot {
   cid: string
   kind: 'custom' | 'builtin'
   slug: string
-  /** jusi uid — matches a message's sender_uid, which is how a bubble knows. */
+  /** duo-im-server uid — matches a message's sender_uid, which is how a bubble knows. */
   uid: string
   name: string
   description: string

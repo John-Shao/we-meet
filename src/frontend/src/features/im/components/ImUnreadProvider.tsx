@@ -32,7 +32,7 @@ export const useImUnread = () => useContext(ImUnreadContext)
  * so the rail badge code stays unconditional.
  */
 export const ImUnreadProvider = ({ children }: { children: ReactNode }) => {
-  if (!import.meta.env.VITE_JUSI_IM_BASE_URL) {
+  if (!import.meta.env.VITE_DUO_IM_BASE_URL) {
     return (
       <ImUnreadContext.Provider value={{ messages: 0 }}>
         {children}

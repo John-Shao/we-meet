@@ -1,7 +1,7 @@
 """P0 离线推送发送侧 (docs/features/foundation_p0_p3.md §P0).
 
-jusi-light-im 的 p14 webhook 打到 ``/api/agent/push-hook/`` 后,这里负责:
-jusi uid → we-meet User(``User.im_uid`` 缓存映射)→ DevicePushToken → 个推。
+duo_im 的 p14 webhook 打到 ``/api/agent/push-hook/`` 后,这里负责:
+duo_im uid → we-meet User(``User.im_uid`` 缓存映射)→ DevicePushToken → 个推。
 
 个推(Getui)REST v2 客户端保持最小面:auth token(进程内缓存)+ 单 cid 透传
 推送。``PUSH_CONFIGURATION`` 未配置 getui 凭证时整体降级为 no-op(只记日志),
@@ -238,7 +238,7 @@ def _client_from_settings() -> Optional[GetuiClient]:
 
 
 def notify_webhook(payload: dict[str, Any], client: Optional[GetuiClient] = None) -> int:
-    """Entry for the jusi webhook: fan by payload type.
+    """Entry for the duo_im webhook: fan by payload type.
 
     缺省/``"im"`` → 消息离线通知(:func:`notify_offline`);``"call"`` →
     来电唤醒(:func:`notify_call`)。未知类型记日志忽略(向前兼容)。
@@ -255,7 +255,7 @@ def notify_webhook(payload: dict[str, Any], client: Optional[GetuiClient] = None
 def notify_call(payload: dict[str, Any], client: Optional[GetuiClient] = None) -> int:
     """Handle one P18/P2 call-invite webhook: callee uid → tokens → 双通道推送.
 
-    Payload(jusi ``CallWebhookPayload``)自带完整呼叫信息;这里补上
+    Payload(duo_im ``CallWebhookPayload``)自带完整呼叫信息;这里补上
     ``from_name``(主叫显示名,Django 侧才有 User 映射)后原样透传给端上。
     Returns the number of push attempts. Never raises.
 
@@ -368,9 +368,9 @@ def special_alert_bypass_user_ids(quiet_ids, sender_uid: str) -> set:
     通讯录归类,不碰通知。两个 flag 独立,所以「只星标不提醒」的人照旧被静默,
     「只提醒不星标」的人照旧穿透。别把这里改回查 is_starred。
 
-    ⚠️ 也只穿透**静默时段**这一层。会话级 ``muted`` 由 jusi-light-im 在发 webhook
+    ⚠️ 也只穿透**静默时段**这一层。会话级 ``muted`` 由 duo_im 在发 webhook
     前就剔掉了成员(``internal/push/service.go``),Django 这里根本收不到。那层穿透
-    要改 jusi,且评估过不值得做(用户得先同时设免打扰又设提醒才有意义,而放宽推送
+    要改 duo_im,且评估过不值得做(用户得先同时设免打扰又设提醒才有意义,而放宽推送
     热路径上「用户明确要求静音」的过滤风险不对称)。
     """
     if not quiet_ids or not sender_uid:

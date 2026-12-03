@@ -255,7 +255,7 @@ export const richCardPlain = (body: RichCardBody): string => {
 /**
  * 直接吃原始 body 的预览版本(什么都拿不到时返回空串,调用方自己兜底文案)。
  *
- * **必须在 parse 之前短路到 `plain`** —— 会话列表的 last_message 是被 jusi
+ * **必须在 parse 之前短路到 `plain`** —— 会话列表的 last_message 是被 duo-im-server
  * 截断的,截断的 JSON 解析不出来,但截断的 plain 仍然是人话。
  *
  * 这条注释以前就在,但代码是先 parse 再取 plain —— 于是每一张卡在会话列表里

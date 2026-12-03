@@ -91,7 +91,7 @@ describe('richTextPlain / richTextPreview', () => {
   })
 
   it('prefers the server plain projection when present', () => {
-    // jusi truncates last_message at 200 chars: truncated JSON will not parse,
+    // duo-im-server truncates last_message at 200 chars: truncated JSON will not parse,
     // but a truncated plain string is still readable.
     const withPlain = JSON.stringify({
       v: 1,

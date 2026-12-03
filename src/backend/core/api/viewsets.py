@@ -2134,7 +2134,7 @@ class RoomViewSet(
             status=drf_status.HTTP_200_OK,
         )
 
-    # ---- P5: meeting ↔ jusi-light-im group bridge ----
+    # ---- P5: meeting ↔ duo_im group bridge ----
 
     @decorators.action(
         detail=True,
@@ -2143,25 +2143,25 @@ class RoomViewSet(
         permission_classes=[permissions.IsAuthenticated],
     )
     def im_ensure_group(self, request, pk=None):  # pylint: disable=unused-argument
-        """Lazily provision a jusi-light-im group conversation for this room.
+        """Lazily provision a duo_im group conversation for this room.
 
-        First call creates the group on jusi-light-im (with all current room
+        First call creates the group on duo_im (with all current room
         members), persists the (room → cid) mapping, and returns `cid`.
         Subsequent calls return the existing cid; this is naturally idempotent
         thanks to the deterministic `cid = uuid5(NAMESPACE_OID, room.id)`.
 
         Caller must be a member of the room (any role). Returns 403 otherwise.
-        Returns 502 if jusi-light-im is unreachable, 503 if it returned a malformed
+        Returns 502 if duo_im is unreachable, 503 if it returned a malformed
         response.
         """
         from core.api.directory import get_caller_organization
-        from core.api.im import JusiImInvalidResponseHTTPError, JusiImUnreachableHTTPError
+        from core.api.im import DuoImInvalidResponseHTTPError, DuoImUnreachableHTTPError
         from core.services import im_conversations
         from core.services.im_provisioning import resolve_uid, resolve_uids
-        from core.services.jusi_im import (
-            JusiImAdminClient,
-            JusiImBadResponseError,
-            JusiImUnreachableError,
+        from core.services.duo_im import (
+            DuoImAdminClient,
+            DuoImBadResponseError,
+            DuoImUnreachableError,
         )
 
         room = self.get_object()
@@ -2193,21 +2193,21 @@ class RoomViewSet(
             if extra and extra.pk not in {u.pk for u in room_users}:
                 room_users.append(extra)
 
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg:
-            raise JusiImUnreachableHTTPError(detail="JUSI_IM not configured")
-        client = JusiImAdminClient(
+            raise DuoImUnreachableHTTPError(detail="DUO_IM not configured")
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
         )
         try:
-            # Resolve we-meet users → jusi internal uids (the admin API + its FKs
-            # speak jusi uid, NOT sub). Lazily mints any user not yet known to jusi.
+            # Resolve we-meet users → duo_im internal uids (the admin API + its FKs
+            # speak duo_im uid, NOT sub). Lazily mints any user not yet known to duo_im.
             uid_map = resolve_uids(client, room_users)
             owner_uid = uid_map.get(owner_obj.pk) or resolve_uid(client, owner_obj)
             if not owner_uid:
-                raise JusiImInvalidResponseHTTPError(
+                raise DuoImInvalidResponseHTTPError(
                     detail="could not resolve owner IM uid"
                 )
             member_uids = list(dict.fromkeys(uid_map.values()))
@@ -2219,10 +2219,10 @@ class RoomViewSet(
                 members=member_uids,
                 meta={"meeting_id": str(room.id), "source": "we-meet"},
             )
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         models.MeetingConversation.objects.create(room=room, cid=cid)
         # 治理页的投影。**名字不写** —— 会议群的名字读的时候 join

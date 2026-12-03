@@ -1,6 +1,6 @@
 """会话投影的写入语义(线 B / B2)。
 
-jusi 没有任何 admin 读接口,所以 M 端「这个机器人装在哪个群」的群名只能本地
+duo_im 没有任何 admin 读接口,所以 M 端「这个机器人装在哪个群」的群名只能本地
 投影。投影只有一个写入函数,因为**只有一种写法是安全的** —— 散着写四遍
 ``get_or_create`` 迟早有一处把 ``organization`` 也覆盖了。
 """
@@ -129,7 +129,7 @@ def test_backfill_creates_one_row_per_conversation_with_the_owning_org():
     assert set(rows) == {CID, "33333333-3333-4333-8333-333333333333"}
     assert rows[CID].organization_id == organization.pk
     assert rows[CID].created_by_id == creator.pk
-    # jusi 没有 admin 读接口,回填时无从得知群名 —— 前端对空名显示「未命名群聊」
+    # duo_im 没有 admin 读接口,回填时无从得知群名 —— 前端对空名显示「未命名群聊」
     # 加可复制的 cid 前 12 位,运营拿这串能去 IM 侧对上。
     assert rows[CID].name == ""
 

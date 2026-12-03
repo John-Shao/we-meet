@@ -146,7 +146,7 @@ sudo journalctl -u 'meet-backup-notify*' -n 30 --no-pager
 | 服务 | 数据源适配 | 数据库 | 同一私有桶中的独立前缀 |
 |---|---|---|---|
 | Docs | `kubectl exec` → PostgreSQL 本地 socket | `impress` | `jd-sjy/databases/docs/` |
-| IM | `runuser -u postgres` → 主机本地 socket | `jusi_light_im` | `jd-sjy/databases/im/` |
+| IM | `runuser -u postgres` → 主机本地 socket | `duo_im_server` | `jd-sjy/databases/im/` |
 | Keycloak | `docker exec` → PostgreSQL 本地 socket | `keycloak` | `jd-sjy/databases/keycloak/` |
 
 备份使用 PostgreSQL 的[导出快照与 pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html)：

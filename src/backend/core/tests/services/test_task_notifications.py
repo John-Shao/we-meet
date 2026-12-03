@@ -12,7 +12,7 @@ import pytest
 from core import models
 from core.factories import OrganizationFactory, RoomFactory, UserFactory
 from core.services import im_bots
-from core.services.jusi_im import JusiImBadResponseError, JusiImUnreachableError
+from core.services.duo_im import DuoImBadResponseError, DuoImUnreachableError
 from core.services.task_notifications import (
     claim_task_assignment,
     enqueue_due_task_assignments,
@@ -69,7 +69,7 @@ def _delivery(
 
 
 def test_successful_delivery_uses_task_assistant_rich_card_once(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
         "request_timeout_seconds": 5,
@@ -126,7 +126,7 @@ def test_successful_delivery_uses_task_assistant_rich_card_once(settings):
 
 
 def test_deleted_task_delivery_uses_snapshot_after_task_is_gone(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -158,7 +158,7 @@ def test_deleted_task_delivery_uses_snapshot_after_task_is_gone(settings):
 
 
 def test_assignment_card_displays_non_empty_priority(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -182,7 +182,7 @@ def test_assignment_card_displays_non_empty_priority(settings):
 
 
 def test_successful_comment_delivery_uses_task_assistant_comment_card(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -235,7 +235,7 @@ def test_successful_comment_delivery_uses_task_assistant_comment_card(settings):
 
 
 def test_transient_failure_stays_pending_and_schedules_backoff(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -248,7 +248,7 @@ def test_transient_failure_stays_pending_and_schedules_backoff(settings):
         ),
         mock.patch(
             "core.services.task_notifications.im_bots.post_direct",
-            side_effect=JusiImUnreachableError("temporary DNS failure"),
+            side_effect=DuoImUnreachableError("temporary DNS failure"),
         ),
         mock.patch.object(deliver_task_assignment, "apply_async") as retry,
     ):
@@ -263,7 +263,7 @@ def test_transient_failure_stays_pending_and_schedules_backoff(settings):
 
 
 def test_permanent_im_response_marks_delivery_failed(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -276,7 +276,7 @@ def test_permanent_im_response_marks_delivery_failed(settings):
         ),
         mock.patch(
             "core.services.task_notifications.im_bots.post_direct",
-            side_effect=JusiImBadResponseError("invalid recipient"),
+            side_effect=DuoImBadResponseError("invalid recipient"),
         ),
     ):
         assert deliver_task_assignment(str(delivery.id)) == "failed"
@@ -884,7 +884,7 @@ def test_due_scan_leaves_a_failed_reminder_terminal(
 
 
 def test_due_today_delivery_uses_task_assistant_reminder_card(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -940,7 +940,7 @@ def test_due_today_delivery_uses_task_assistant_reminder_card(settings):
 
 
 def test_due_soon_delivery_uses_advance_reminder_card(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -1074,7 +1074,7 @@ def test_record_task_date_change_notifies_assignee_once(
 
 
 def test_date_change_card_preserves_old_and_new_dates(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -1349,7 +1349,7 @@ def test_priority_change_to_self_stays_silent():
 
 
 def test_priority_change_card_preserves_transition_and_actor(settings):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }
@@ -1467,7 +1467,7 @@ def test_status_change_card_preserves_transition_actor_and_origin(
     origin,
     expected_items,
 ):
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.example.test",
         "admin_hmac_secret": "s" * 32,
     }

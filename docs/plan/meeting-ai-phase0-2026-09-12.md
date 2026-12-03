@@ -91,7 +91,7 @@ python bin/meeting-ai-phase0.py --secrets-file D:\workspace\jusi-team\jusi-meet-
 
 ## 4. A04：Android 与 Web 能力清单
 
-Android 工程已找到：`D:/workspace/jusi-meet/we-meet-android`。Kotlin/Compose，app/core-design/core-directory/feature-assistant/feature-docs/feature-im；通过 composite build 引用同级 `jusi-light-im/sdk/android`。app 配置 minSdk 29、compile/targetSdk 34；README 部分基线可能滞后，以实际配置为准。
+Android 工程已找到：`D:/workspace/jusi-meet/we-meet-android`。Kotlin/Compose，app/core-design/core-directory/feature-assistant/feature-docs/feature-im；通过 composite build 引用同级 `duo-im-server/sdk/android`。app 配置 minSdk 29、compile/targetSdk 34；README 部分基线可能滞后，以实际配置为准。
 
 | 能力 | 证据 | 判定 |
 | --- | --- | --- |

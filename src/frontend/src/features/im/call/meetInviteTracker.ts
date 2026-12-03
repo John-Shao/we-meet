@@ -98,7 +98,7 @@ export interface MeetInviteOpts {
   roomName: string
   /** 'meet' (1:1 escalation / meeting pull — invitee writes the direct-chat
    * record) vs 'group' (群语音 — only the GROUP record exists; the invitee
-   * must NOT double-log into the direct chat). Relayed verbatim by jusi. */
+   * must NOT double-log into the direct chat). Relayed verbatim by duo-im-server. */
   kind?: 'meet' | 'group'
 }
 

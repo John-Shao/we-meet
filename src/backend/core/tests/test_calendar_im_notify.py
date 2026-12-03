@@ -527,7 +527,7 @@ def test_push_card_sender_is_organizer_with_system_fallback():
     # 无缓存 + issue_token 失败 → SYSTEM(None)兜底,不炸。
     stranger = factories.UserFactory(email="nocache@acme.com")
     fake2 = mock.Mock()
-    fake2.issue_token.side_effect = calendar_im_notify.JusiImServiceError("down")
+    fake2.issue_token.side_effect = calendar_im_notify.DuoImServiceError("down")
     with mock.patch.object(calendar_im_notify, "_make_client", return_value=fake2):
         calendar_im_notify.push_card("cid-1", {"kind": "cancelled"}, organizer=stranger)
     assert fake2.post_message.call_args.kwargs["sender_uid"] is None
@@ -536,7 +536,7 @@ def test_push_card_sender_is_organizer_with_system_fallback():
 def test_push_card_organizer_left_uses_calendar_assistant_once():
     organizer = factories.UserFactory(email="left@acme.com", im_uid="uid-left")
     fake = mock.Mock()
-    fake.post_message.side_effect = calendar_im_notify.JusiImSenderNotMemberError(
+    fake.post_message.side_effect = calendar_im_notify.DuoImSenderNotMemberError(
         "sender is not a conversation member"
     )
     assistant_result = mock.Mock(sender_uid="uid-calendar-assistant")
@@ -569,7 +569,7 @@ def test_push_card_calendar_assistant_failure_falls_back_to_system():
     organizer = factories.UserFactory(email="left2@acme.com", im_uid="uid-left2")
     fake = mock.Mock()
     fake.post_message.side_effect = [
-        calendar_im_notify.JusiImSenderNotMemberError("left"),
+        calendar_im_notify.DuoImSenderNotMemberError("left"),
         mock.DEFAULT,
     ]
 
@@ -587,10 +587,10 @@ def test_push_card_calendar_assistant_failure_falls_back_to_system():
     assert fake.post_message.call_args.kwargs["sender_uid"] is None
 
 
-def test_push_card_other_jusi_error_does_not_impersonate_calendar_assistant():
+def test_push_card_other_duo_im_error_does_not_impersonate_calendar_assistant():
     organizer = factories.UserFactory(email="error@acme.com", im_uid="uid-error")
     fake = mock.Mock()
-    fake.post_message.side_effect = calendar_im_notify.JusiImServiceError("down")
+    fake.post_message.side_effect = calendar_im_notify.DuoImServiceError("down")
 
     with (
         mock.patch.object(calendar_im_notify, "_make_client", return_value=fake),
@@ -645,7 +645,7 @@ def test_personal_cards_fall_back_to_system_and_isolate_recipient_failures():
     reachable = factories.UserFactory(im_uid="uid-reachable")
     fake = mock.Mock()
     fake.create_direct.side_effect = [
-        calendar_im_notify.JusiImServiceError("broken recipient"),
+        calendar_im_notify.DuoImServiceError("broken recipient"),
         mock.Mock(),
     ]
 
@@ -703,7 +703,7 @@ def test_verify_source_membership_maps_nonmember_to_access_denied():
     fake = mock.Mock()
     fake.issue_token.return_value = mock.Mock(uid="uid-me", token="member-token")
     fake.get_members.side_effect = (
-        calendar_im_notify.JusiImConversationAccessDeniedError("403")
+        calendar_im_notify.DuoImConversationAccessDeniedError("403")
     )
 
     with mock.patch.object(calendar_im_notify, "_make_client", return_value=fake):

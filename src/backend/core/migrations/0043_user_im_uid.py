@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 editable=False,
                 help_text=(
-                    "Cached jusi-light-im internal uid, backfilled on first IM token "
+                    "Cached duo_im internal uid, backfilled on first IM token "
                     "issue. Lets the IM bridge resolve conversation members (uids) → "
                     "display names."
                 ),

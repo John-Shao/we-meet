@@ -1,6 +1,6 @@
 {
   "service": "im",
-  "databases": ["jusi_light_im"],
+  "databases": ["duo_im_server"],
   "source": {"kind": "local", "os_user": "postgres", "user": "postgres"},
   "config_dir": "/etc/meet-db-backup/im",
   "state_dir": "/var/lib/meet-db-backup/im",

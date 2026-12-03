@@ -21,7 +21,7 @@ android 91c1511)。android commit 6c13d32。
 fetchScheduledMeetings 口径:scheduled_at≥今天且未关闭;历史优先去重,
 排期命中📅进会预览,断网退回纯本地;android eab6180),双端会议口径拉齐。
 M2 实施注记:`_recall_im` 按 §D1 源B 全量落地——uid 只取调用者(resolve_uid
-缓存+懒注册,失败=无 IM 身份静默跳源)、独立 2s 超时 JusiImAdminClient、≤3 线程
+缓存+懒注册,失败=无 IM 身份静默跳源)、独立 2s 超时 DuoImAdminClient、≤3 线程
 逐关键词 limit=5、轮转交错 + mid 去重、仅 text/quote(quote 取 JSON.text)、
 发送者名本地 im_uid 反查;**skipped 语义**=未配置/无身份/全部关键词调用失败
 (与 empty 区分);前端 done 后 IM 缺席弱提示(拍板③,灰字不弹窗)。调用顺序
@@ -65,7 +65,7 @@ abort)+ `/calendar?d=` + i18n 五语。
   跳转 `/im?cid&seq&t` L215-220)、`features/personal-ai/api/sseStream.ts`(fetch POST
   + ReadableStream,meta 宽类型 L24-28——**新增 meta 字段零改动**)、
   `hooks/usePersonalAI.ts`、`PersonalAIDrawer.tsx` 引用 chip 范式(L208-211)。
-- IM 检索:`core/api/im.py` `ImViewSet.search`(L707-739,代理 jusi trgm,权限=会话
+- IM 检索:`core/api/im.py` `ImViewSet.search`(L707-739,代理 duo-im-server trgm,权限=会话
   成员,q≥2,`{items, next_before_mid}`)。
 - 消息定位:`ImRoute.tsx` L83-98 解析 `?cid&seq&t` → ChatPane locate(P1-M2 现成)。
 
@@ -112,7 +112,7 @@ flowchart LR
         SVC["GlobalAskService (新)<br/>core/services/global_ask.py"]
         KW["_keywords: jieba.analyse<br/>(B/C/D 三源共享)"]
         SA["源A 会议字幕<br/>hybrid_retrieval 复用<br/>vector+BM25+RRF, cap 8<br/>(embedding 挂→纯BM25单腿)"]
-        SB["源B IM消息 (M2)<br/>jusi admin search ×关键词<br/>timeout 2s, cap 6, 仅text/quote"]
+        SB["源B IM消息 (M2)<br/>duo-im-server admin search ×关键词<br/>timeout 2s, cap 6, 仅text/quote"]
         SC["源C 日历<br/>ORM icontains, org+参与人<br/>CONFIRMED, 系列去重, cap 4"]
         SD["源D 纪要<br/>room__users 边界<br/>edited/content 双谓词, cap 2"]
         LLM["LLMClient.chat_stream<br/>GLOBAL_ASK_LLM_ENDPOINT<br/>(缺省回落 DOUBAO_LLM_ENDPOINT)"]
@@ -125,7 +125,7 @@ flowchart LR
         TC[("TranscriptChunk<br/>embedding JSONField 2048维")]
         RD[("Redis<br/>emb:q:* 7d 缓存 + 熔断计数")]
         PG[("PostgreSQL<br/>CalendarEvent / Summary")]
-        JUSI["jusi-light-im (Go)<br/>pg_trgm 消息检索"]
+        DUO_IM["duo-im-server (Go)<br/>pg_trgm 消息检索"]
         ARK["火山 Ark<br/>Doubao-pro-32k (默认档)<br/>Doubao-embedding-vision"]
     end
 
@@ -133,7 +133,7 @@ flowchart LR
     SA --> TC
     SA -->|embed_query| ARK
     SA --> RD
-    SB --> JUSI
+    SB --> DUO_IM
     SC --> PG
     SD --> PG
     LLM --> ARK
@@ -192,7 +192,7 @@ token 原样 + 词长≥2(trgm 对 2 字 CJK 已边际)。**否决 LLM 抽词**:
 | 源 | 召回方式 | 权限边界 | cap×截断 |
 |---|---|---|---|
 | A 会议字幕 | hybrid 三件套(vector+BM25+RRF)复用;**embedding 挂→纯 BM25 单腿继续**(优于 PersonalAI 现状的硬失败) | `_user_room_ids`(本人房间∩Summary SUCCESS),复用 staticmethod + parity 测试防漂移 | 8×800字 |
-| B IM 消息(M2) | 关键词逐个查 jusi admin search,`limit=5`,**独立 `JusiImAdminClient(timeout_seconds=2)`**,≤3 线程并发,整源预算 2.5s;按 mid 去重、关键词轮转交错 | uid **只取调用者**(`User.im_uid`,空则 issue_token 解析回填;失败=静默跳源);会话成员关系即 jusi 服务端权限 | 6×200字,**仅 text/quote**(quote 取 JSON.text;image/file body 是 JSON/URL 噪音) |
+| B IM 消息(M2) | 关键词逐个查 duo-im-server admin search,`limit=5`,**独立 `DuoImAdminClient(timeout_seconds=2)`**,≤3 线程并发,整源预算 2.5s;按 mid 去重、关键词轮转交错 | uid **只取调用者**(`User.im_uid`,空则 issue_token 解析回填;失败=静默跳源);会话成员关系即 duo-im-server 服务端权限 | 6×200字,**仅 text/quote**(quote 取 JSON.text;image/file body 是 JSON/URL 噪音) |
 | C 日历 | 关键词 OR icontains(title/description),窗口 ±180 天,仅 `CONFIRMED`;**按 `recurrence_parent_id or id` 去重取距今最近发生**(防重复系列占满 cap) | `get_caller_organization` 口径(服务内复刻 6 行查询并注释指回 directory.py:32,防 api→services 反向 import 链)+ `Q(organizer=user)\|Q(attendees__user=user)` + `.distinct()`;org 为 None 整源跳过 | 4×300字(desc 截 150) |
 | D 纪要 | 关键词 icontains,**双谓词** `Q(edited_content__icontains=kw) \| (Q(edited_content="") & Q(content__icontains=kw))`(effective_content 是 property 不能 ORM 查;双谓词既不漏编辑稿也不误中被取代的 AI 原文);喂 prompt 取命中位置 ±300 字窗口 | `Summary.objects.filter(room__users=user, status=SUCCESS)`——与 `_user_room_ids` 同构的**房间成员边界,不是组织边界** | 2×600字,引用归并 meeting 类型 |
 
@@ -249,7 +249,7 @@ prompt 声明「节内已按相关度排序,节间不可比」。预算:6400+120
 ### D5 数据流向与隐私(拍板① 2026-07-18:IM 进检索源,无组织级开关)
 
 - 检索永远限调用者可见范围:字幕=房间成员∩纪要成功;IM=本人 im_uid 的会话成员
-  关系(jusi 服务端裁决);日历=本人组织∩本人 organizer/attendee;纪要=房间成员。
+  关系(duo-im-server 服务端裁决);日历=本人组织∩本人 organizer/attendee;纪要=房间成员。
 - 命中片段送火山 Ark 生成答案——会议转写此前已在送(摘要/个人AI),**IM 消息是
   新增内容面**,已拍板接受;全局 flag 可关整功能作为最后手段。
 - prompt 注入面:IM 消息/纪要是他人可写文本进入调用者 prompt,可诱导误答——
@@ -300,7 +300,7 @@ prompt 声明「节内已按相关度排序,节间不可比」。预算:6400+120
 - 「只扩展不修改」例外清单(均为扩展点小 diff):settings.py、urls.py、
   throttling.py、feature_flag.py、api/__init__.py(config)、GlobalSearch.tsx、
   CalendarRoute.tsx、useConfig.ts、locales×5。零改动:personal_ai.py、
-  hybrid_retrieval.py、sseStream.ts、im.py、jusi_im.py。
+  hybrid_retrieval.py、sseStream.ts、im.py、duo_im.py。
 - 容量注记:3 个 gunicorn sync worker 是 SSE 并发红线;前端 abort 必做;扩副本/
   gthread 为预案。
 
@@ -322,7 +322,7 @@ prompt 声明「节内已按相关度排序,节间不可比」。预算:6400+120
 | 期 | 内容 |
 |---|---|
 | M1 | 进程内三源(A 字幕+C 日历+D 纪要)+ 完整动线(快捷行/AI 标签/三类跳转/`/calendar?d=`)+ throttle/flag 双端 + `GLOBAL_ASK_LLM_ENDPOINT` 配置键 + D7 兜底全套 |
-| M2 | IM 源(B:im_uid 解析链/≤3 线程并发/2s 超时/text·quote 过滤)+ 缺源弱提示 UI + jusi 断网验收 |
+| M2 | IM 源(B:im_uid 解析链/≤3 线程并发/2s 超时/text·quote 过滤)+ 缺源弱提示 UI + duo-im-server 断网验收 |
 | M3 | 20 问评测集(harness `ask_eval` 已落地,生产实跑待部署)、per-user 日上限(已落地,默认 100/天可调)、Android(已完成)、`/calendar?event=` 事件级定位(已完成)、纪要向量化(仅当 icontains 被证明瓶颈) |
 
 ## 8. 开放问题(拍板项)

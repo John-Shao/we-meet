@@ -21,7 +21,7 @@ import {
  * 「@Alle」发出去,消息正文里就是 `@Alle`;而中文同事的客户端只拿自己 locale
  * 的 `@所有人` 去比,永远对不上 —— 没有报错、没有日志,就是收不到提醒。
  *
- * 治不了的那一半在服务端:`client.sendText()` 直连 jusi 不过 we-meet 后端,
+ * 治不了的那一半在服务端:`client.sendText()` 直连 duo-im-server 不过 we-meet 后端,
  * **没有任何服务端归一化点**。所以只能让每个客户端多认几个字面量。
  *
  * [MENTION_EVERYONE_ALIASES] 与后端

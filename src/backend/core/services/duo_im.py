@@ -1,8 +1,8 @@
-"""HMAC-authenticated client for the jusi-light-im admin API.
+"""HMAC-authenticated client for the duo_im admin API.
 
 Talks to ``POST /admin/tokens/issue`` and surfaces a small typed result object.
 
-The signing scheme matches jusi-light-im's `internal/api/admin/auth.go`:
+The signing scheme matches duo_im's `internal/api/admin/auth.go`:
 
     sig = HMAC_SHA256(secret, METHOD + "\\n" + PATH + "\\n" + UNIX_TS + "\\n" + RAW_BODY)
 
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
-class JusiImTokenResponse:
+class DuoImTokenResponse:
     """Result of POST /admin/tokens/issue."""
 
     uid: str
@@ -36,7 +36,7 @@ class JusiImTokenResponse:
 
 
 @dataclass(frozen=True)
-class JusiImConversationResponse:
+class DuoImConversationResponse:
     """Result of POST /admin/conversations (P5)."""
 
     cid: str
@@ -47,7 +47,7 @@ class JusiImConversationResponse:
 
 
 @dataclass(frozen=True)
-class JusiImAddMembersResponse:
+class DuoImAddMembersResponse:
     """Result of POST /admin/conversations/{cid}/members (P5; P9 adds removed)."""
 
     cid: str
@@ -57,7 +57,7 @@ class JusiImAddMembersResponse:
 
 
 @dataclass(frozen=True)
-class JusiImMessageResponse:
+class DuoImMessageResponse:
     """Result of POST /admin/messages (P5, system-injected message)."""
 
     mid: int
@@ -67,28 +67,28 @@ class JusiImMessageResponse:
     ts: int  # unix ms
 
 
-class JusiImServiceError(Exception):
-    """Base for failures talking to jusi-light-im."""
+class DuoImServiceError(Exception):
+    """Base for failures talking to duo_im."""
 
 
-class JusiImUnreachableError(JusiImServiceError):
+class DuoImUnreachableError(DuoImServiceError):
     """Network-level failure: DNS, connect refused, timeout, 5xx."""
 
 
-class JusiImBadResponseError(JusiImServiceError):
+class DuoImBadResponseError(DuoImServiceError):
     """HTTP returned but the response was malformed or 4xx."""
 
 
-class JusiImConversationAccessDeniedError(JusiImBadResponseError):
+class DuoImConversationAccessDeniedError(DuoImBadResponseError):
     """The requested conversation does not exist or the caller is not a member."""
 
 
-class JusiImSenderNotMemberError(JusiImBadResponseError):
+class DuoImSenderNotMemberError(DuoImBadResponseError):
     """Strict admin post rejected because the requested sender left the chat."""
 
 
-class JusiImAdminClient:
-    """Thin HMAC-signing wrapper around the jusi-light-im admin endpoints we use."""
+class DuoImAdminClient:
+    """Thin HMAC-signing wrapper around the duo_im admin endpoints we use."""
 
     def __init__(
         self,
@@ -106,8 +106,8 @@ class JusiImAdminClient:
         self._secret = admin_hmac_secret.encode("utf-8")
         self._timeout = timeout_seconds
 
-    def issue_token(self, external_id: str, ttl_seconds: int) -> JusiImTokenResponse:
-        """Resolve external_id → uid in jusi-light-im and sign a fresh IM JWT."""
+    def issue_token(self, external_id: str, ttl_seconds: int) -> DuoImTokenResponse:
+        """Resolve external_id → uid in duo_im and sign a fresh IM JWT."""
         if not external_id:
             raise ValueError("external_id is required")
         if ttl_seconds <= 0:
@@ -126,31 +126,31 @@ class JusiImAdminClient:
                 timeout=self._timeout,
             )
         except requests.RequestException as exc:
-            logger.exception("jusi-im admin unreachable: %s", url)
-            raise JusiImUnreachableError(str(exc)) from exc
+            logger.exception("duo_im admin unreachable: %s", url)
+            raise DuoImUnreachableError(str(exc)) from exc
 
         if response.status_code >= 500:
-            raise JusiImUnreachableError(
-                f"jusi-im returned {response.status_code} from {path}"
+            raise DuoImUnreachableError(
+                f"duo_im returned {response.status_code} from {path}"
             )
         if response.status_code >= 400:
-            raise JusiImBadResponseError(
-                f"jusi-im returned {response.status_code} from {path}: "
+            raise DuoImBadResponseError(
+                f"duo_im returned {response.status_code} from {path}: "
                 f"{response.text[:200]}"
             )
         try:
             data: dict[str, Any] = response.json()
         except ValueError as exc:
-            raise JusiImBadResponseError("response was not JSON") from exc
+            raise DuoImBadResponseError("response was not JSON") from exc
 
         try:
-            return JusiImTokenResponse(
+            return DuoImTokenResponse(
                 uid=data["uid"],
                 token=data["token"],
                 expires_at=int(data["expires_at"]),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise JusiImBadResponseError(f"unexpected response shape: {data}") from exc
+            raise DuoImBadResponseError(f"unexpected response shape: {data}") from exc
 
     # ---- P5: meeting bridge admin endpoints ----
 
@@ -160,10 +160,10 @@ class JusiImAdminClient:
         owner_uid: str,
         members: list[str] | None = None,
         meta: dict[str, Any] | None = None,
-    ) -> JusiImConversationResponse:
+    ) -> DuoImConversationResponse:
         """Create (or get) a group conversation idempotently.
 
-        `cid` MUST be supplied — jusi admin enforces deterministic cid for the
+        `cid` MUST be supplied — duo_im admin enforces deterministic cid for the
         idempotent path. we-meet computes `uuid5(NAMESPACE_OID, "room:<room_id>")`
         upstream and passes it here.
         """
@@ -182,7 +182,7 @@ class JusiImAdminClient:
             payload["meta"] = meta
         data = self._signed_request("POST", "/admin/conversations", payload)
         try:
-            return JusiImConversationResponse(
+            return DuoImConversationResponse(
                 cid=data["cid"],
                 type=data["type"],
                 owner_uid=data.get("owner_uid", ""),
@@ -190,7 +190,7 @@ class JusiImAdminClient:
                 created_at=int(data.get("created_at") or 0),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise JusiImBadResponseError(
+            raise DuoImBadResponseError(
                 f"create_group: unexpected response shape: {data}"
             ) from exc
 
@@ -199,11 +199,11 @@ class JusiImAdminClient:
         cid: str,
         owner_uid: str,
         peer_uid: str,
-    ) -> JusiImConversationResponse:
+    ) -> DuoImConversationResponse:
         """Create (or get) a direct (1-on-1) conversation idempotently.
 
         Caller MUST compute a deterministic cid from the sorted (owner_uid, peer_uid)
-        pair so A→B and B→A converge on the same row. jusi-light-im admin endpoint
+        pair so A→B and B→A converge on the same row. duo_im admin endpoint
         relies on cid uniqueness for the idempotent path.
         """
         if not cid:
@@ -222,7 +222,7 @@ class JusiImAdminClient:
         }
         data = self._signed_request("POST", "/admin/conversations", payload)
         try:
-            return JusiImConversationResponse(
+            return DuoImConversationResponse(
                 cid=data["cid"],
                 type=data["type"],
                 owner_uid=data.get("owner_uid", ""),
@@ -230,11 +230,11 @@ class JusiImAdminClient:
                 created_at=int(data.get("created_at") or 0),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise JusiImBadResponseError(
+            raise DuoImBadResponseError(
                 f"create_direct: unexpected response shape: {data}"
             ) from exc
 
-    def add_members(self, cid: str, uids: list[str]) -> JusiImAddMembersResponse:
+    def add_members(self, cid: str, uids: list[str]) -> DuoImAddMembersResponse:
         """Append uids to cid's member set. Idempotent — duplicates are silently
         no-ops (server returns `added=0` for a uid that was already present)."""
         if not cid:
@@ -244,8 +244,8 @@ class JusiImAdminClient:
         data = self._signed_request("POST", path, payload)
         return self._parse_members_response("add_members", data)
 
-    def add_bots(self, cid: str, uids: list[str]) -> JusiImAddMembersResponse:
-        """Append bot uids to cid with jusi role='bot' (P23).
+    def add_bots(self, cid: str, uids: list[str]) -> DuoImAddMembersResponse:
+        """Append bot uids to cid with duo_im role='bot' (P23).
 
         A bot must be a member or ``post_message`` silently rewrites its
         ``sender_uid`` to the all-zero SYSTEM uid — 200 OK, no error, and the
@@ -260,9 +260,9 @@ class JusiImAdminClient:
         data = self._signed_request("POST", path, payload)
         return self._parse_members_response("add_bots", data)
 
-    def remove_members(self, cid: str, uids: list[str]) -> JusiImAddMembersResponse:
-        """Remove uids from cid (P9 踢人). jusi rejects removing the owner (4xx →
-        JusiImBadResponseError). Idempotent for non-members (removed=0)."""
+    def remove_members(self, cid: str, uids: list[str]) -> DuoImAddMembersResponse:
+        """Remove uids from cid (P9 踢人). duo_im rejects removing the owner (4xx →
+        DuoImBadResponseError). Idempotent for non-members (removed=0)."""
         if not cid:
             raise ValueError("cid is required")
         path = f"/admin/conversations/{cid}/members"
@@ -278,7 +278,7 @@ class JusiImAdminClient:
         self._signed_request("PATCH", path, {"meta": meta})
 
     def get_members(self, cid: str, user_token: str) -> list[dict[str, Any]]:
-        """GET the roster as a member via jusi REST (Bearer, NOT admin HMAC).
+        """GET the roster as a member via duo_im REST (Bearer, NOT admin HMAC).
 
         Returns ``[{uid, role, joined_at}]``. Used by the bridge to enforce
         owner-only actions (kick / rename): we issue the caller a short-lived
@@ -294,28 +294,28 @@ class JusiImAdminClient:
                 timeout=self._timeout,
             )
         except requests.RequestException as exc:
-            logger.exception("jusi-im REST unreachable: %s", url)
-            raise JusiImUnreachableError(str(exc)) from exc
+            logger.exception("duo_im REST unreachable: %s", url)
+            raise DuoImUnreachableError(str(exc)) from exc
         if response.status_code >= 500:
-            raise JusiImUnreachableError(
-                f"jusi-im returned {response.status_code} from {url}"
+            raise DuoImUnreachableError(
+                f"duo_im returned {response.status_code} from {url}"
             )
         if response.status_code in (403, 404):
-            raise JusiImConversationAccessDeniedError(
-                f"jusi-im returned {response.status_code} from members: "
+            raise DuoImConversationAccessDeniedError(
+                f"duo_im returned {response.status_code} from members: "
                 f"{response.text[:200]}"
             )
         if response.status_code >= 400:
-            raise JusiImBadResponseError(
-                f"jusi-im returned {response.status_code} from members: "
+            raise DuoImBadResponseError(
+                f"duo_im returned {response.status_code} from members: "
                 f"{response.text[:200]}"
             )
         try:
             data = response.json()
         except ValueError as exc:
-            raise JusiImBadResponseError("members response was not JSON") from exc
+            raise DuoImBadResponseError("members response was not JSON") from exc
         if not isinstance(data, list):
-            raise JusiImBadResponseError(f"members: unexpected shape: {data}")
+            raise DuoImBadResponseError(f"members: unexpected shape: {data}")
         return data
 
     def list_conversation_ids(self, user_token: str) -> set[str]:
@@ -328,23 +328,23 @@ class JusiImAdminClient:
                 timeout=self._timeout,
             )
         except requests.RequestException as exc:
-            logger.exception("jusi-im REST unreachable: %s", url)
-            raise JusiImUnreachableError(str(exc)) from exc
+            logger.exception("duo_im REST unreachable: %s", url)
+            raise DuoImUnreachableError(str(exc)) from exc
         if response.status_code >= 500:
-            raise JusiImUnreachableError(
-                f"jusi-im returned {response.status_code} from {url}"
+            raise DuoImUnreachableError(
+                f"duo_im returned {response.status_code} from {url}"
             )
         if response.status_code >= 400:
-            raise JusiImBadResponseError(
-                f"jusi-im returned {response.status_code} from conversations: "
+            raise DuoImBadResponseError(
+                f"duo_im returned {response.status_code} from conversations: "
                 f"{response.text[:200]}"
             )
         try:
             data = response.json()
         except ValueError as exc:
-            raise JusiImBadResponseError("conversations response was not JSON") from exc
+            raise DuoImBadResponseError("conversations response was not JSON") from exc
         if not isinstance(data, list):
-            raise JusiImBadResponseError(f"conversations: unexpected shape: {data}")
+            raise DuoImBadResponseError(f"conversations: unexpected shape: {data}")
         return {
             str(item.get("cid"))
             for item in data
@@ -353,16 +353,16 @@ class JusiImAdminClient:
 
     def _parse_members_response(
         self, op: str, data: dict[str, Any]
-    ) -> JusiImAddMembersResponse:
+    ) -> DuoImAddMembersResponse:
         try:
-            return JusiImAddMembersResponse(
+            return DuoImAddMembersResponse(
                 cid=data["cid"],
                 added=int(data.get("added") or 0),
                 removed=int(data.get("removed") or 0),
                 members=list(data.get("members") or []),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise JusiImBadResponseError(
+            raise DuoImBadResponseError(
                 f"{op}: unexpected response shape: {data}"
             ) from exc
 
@@ -374,7 +374,7 @@ class JusiImAdminClient:
         content_type: str = "text",
         *,
         require_sender_membership: bool = False,
-    ) -> JusiImMessageResponse:
+    ) -> DuoImMessageResponse:
         """Inject a server-side message into cid. Bypasses WS and client identity.
 
         Pass `sender_uid=None` to use the server's SYSTEM uid
@@ -395,7 +395,7 @@ class JusiImAdminClient:
             payload["require_sender_membership"] = True
         data = self._signed_request("POST", "/admin/messages", payload)
         try:
-            return JusiImMessageResponse(
+            return DuoImMessageResponse(
                 mid=int(data["mid"]),
                 cid=data["cid"],
                 sender_uid=data["sender_uid"],
@@ -403,7 +403,7 @@ class JusiImAdminClient:
                 ts=int(data.get("ts") or 0),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise JusiImBadResponseError(
+            raise DuoImBadResponseError(
                 f"post_message: unexpected response shape: {data}"
             ) from exc
 
@@ -415,10 +415,10 @@ class JusiImAdminClient:
         limit: int = 20,
         before_mid: int = 0,
     ) -> dict[str, Any]:
-        """Full-text message search as `uid` (P15, jusi p15).
+        """Full-text message search as `uid` (P15, duo_im p15).
 
         Membership is the permission model server-side: results only cover
-        conversations `uid` belongs to. Returns the raw jusi response
+        conversations `uid` belongs to. Returns the raw duo_im response
         ``{"items": [...], "next_before_mid": int}`` — the view proxies it
         through untouched.
         """
@@ -441,8 +441,8 @@ class JusiImAdminClient:
         """Sign + POST + parse JSON. Shared by every admin call.
 
         Surfaces:
-          - JusiImUnreachableError on connect/timeout/5xx
-          - JusiImBadResponseError on 4xx / non-JSON / shape mismatch
+          - DuoImUnreachableError on connect/timeout/5xx
+          - DuoImBadResponseError on 4xx / non-JSON / shape mismatch
         """
         body = self._json_body(payload)
         headers = self._signed_headers(method, path, body)
@@ -456,12 +456,12 @@ class JusiImAdminClient:
                 timeout=self._timeout,
             )
         except requests.RequestException as exc:
-            logger.exception("jusi-im admin unreachable: %s", url)
-            raise JusiImUnreachableError(str(exc)) from exc
+            logger.exception("duo_im admin unreachable: %s", url)
+            raise DuoImUnreachableError(str(exc)) from exc
 
         if response.status_code >= 500:
-            raise JusiImUnreachableError(
-                f"jusi-im returned {response.status_code} from {path}"
+            raise DuoImUnreachableError(
+                f"duo_im returned {response.status_code} from {path}"
             )
         if response.status_code == 409:
             try:
@@ -472,16 +472,16 @@ class JusiImAdminClient:
                 isinstance(error_data, dict)
                 and error_data.get("code") == "sender_not_member"
             ):
-                raise JusiImSenderNotMemberError("sender is not a conversation member")
+                raise DuoImSenderNotMemberError("sender is not a conversation member")
         if response.status_code >= 400:
-            raise JusiImBadResponseError(
-                f"jusi-im returned {response.status_code} from {path}: "
+            raise DuoImBadResponseError(
+                f"duo_im returned {response.status_code} from {path}: "
                 f"{response.text[:200]}"
             )
         try:
             return response.json()
         except ValueError as exc:
-            raise JusiImBadResponseError("response was not JSON") from exc
+            raise DuoImBadResponseError("response was not JSON") from exc
 
     def _signed_headers(self, method: str, path: str, body: bytes) -> dict[str, str]:
         ts = str(int(time.time()))
@@ -507,10 +507,10 @@ class JusiImAdminClient:
         # distinct signatures. The signature covers METHOD+PATH+TS+BODY at *second*
         # granularity, and some payloads are deterministic per user (notably
         # issue_token's {external_id, ttl_seconds}), so two calls landing in the
-        # same wall-clock second would sign to identical bytes. jusi-light-im's
+        # same wall-clock second would sign to identical bytes. duo_im's
         # admin auth treats a repeated signature as a replay and rejects it with
         # 401 — surfacing as intermittent 503s when the client bursts token/ calls.
-        # jusi ignores unknown body fields, so the nonce is inert to its logic.
+        # duo_im ignores unknown body fields, so the nonce is inert to its logic.
         body = dict(payload)
         body.setdefault("_nonce", secrets.token_hex(8))
         return json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode(

@@ -10,7 +10,7 @@
 #
 # Root causes behind the remaining entries: assertions written against the
 # English strings while the default locale is zh-cn (users, rooms, resource
-# accesses, applications, recordings, files), jusi IM tests reaching a real
+# accesses, applications, recordings, files), duo-im-server IM tests reaching a real
 # host, the upgraded work schema missing meet_user.full_name_pinyin, drifted
 # query counts, an ungrouped admin audit action, and a stale embedding mock.
 core/tests/authentication/test_backends.py::test_authentication_getter_existing_user_change_fields[Jack-Doe-john.doe@example.com]
@@ -34,14 +34,14 @@ core/tests/recording/test_api_recordings_retrieve.py::test_api_recording_retriev
 core/tests/recording/test_api_recordings_retrieve.py::test_api_recording_retrieve_owners
 core/tests/recording/test_api_recordings_storage_hook.py::test_save_recording_permission_needed
 core/tests/services/test_chunk_builder.py::test_blank_transcripts_skipped
-core/tests/services/test_jusi_im_p5.py::test_add_members_empty_list_still_signs
-core/tests/services/test_jusi_im_p5.py::test_add_members_happy_path
-core/tests/services/test_jusi_im_p5.py::test_create_group_bad_response_shape
-core/tests/services/test_jusi_im_p5.py::test_create_group_happy_path
-core/tests/services/test_jusi_im_p5.py::test_create_group_maps_4xx_to_bad_response
-core/tests/services/test_jusi_im_p5.py::test_post_message_404_is_bad_response
-core/tests/services/test_jusi_im_p5.py::test_post_message_default_sender_is_omitted_in_body
-core/tests/services/test_jusi_im_p5.py::test_post_message_happy_path_with_explicit_sender
+core/tests/services/test_duo_im_p5.py::test_add_members_empty_list_still_signs
+core/tests/services/test_duo_im_p5.py::test_add_members_happy_path
+core/tests/services/test_duo_im_p5.py::test_create_group_bad_response_shape
+core/tests/services/test_duo_im_p5.py::test_create_group_happy_path
+core/tests/services/test_duo_im_p5.py::test_create_group_maps_4xx_to_bad_response
+core/tests/services/test_duo_im_p5.py::test_post_message_404_is_bad_response
+core/tests/services/test_duo_im_p5.py::test_post_message_default_sender_is_omitted_in_body
+core/tests/services/test_duo_im_p5.py::test_post_message_happy_path_with_explicit_sender
 core/tests/services/test_meeting_session_artifacts.py::test_embedding_rebuild_only_replaces_target_session
 core/tests/test_api_admin_audit_actions.py::test_every_action_lands_in_a_named_group_not_other
 core/tests/test_api_admin_console.py::test_admin_membership_cannot_suspend_self

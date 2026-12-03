@@ -14,7 +14,7 @@ from core.services import im_bots
 from core.services import meeting_summary_notifications as notices
 from core.services.im_delivery_client import ImDeliveryClient, ImDeliveryError
 from core.services.im_provisioning import resolve_uid
-from core.services.jusi_im import JusiImAdminClient, JusiImServiceError
+from core.services.duo_im import DuoImAdminClient, DuoImServiceError
 from core.services.meeting_records import RecordConflict, visible_records
 
 
@@ -41,7 +41,7 @@ def _recipient(row):
 
 
 def _client(row):
-    config = settings.JUSI_IM_CONFIGURATION or {}
+    config = settings.DUO_IM_CONFIGURATION or {}
     if (
         row.api_url != str(config.get("api_url", "")).rstrip("/")
         or not row.body
@@ -113,8 +113,8 @@ def _finish(row, status, error="", message_id=None):
 
 
 def _provisioning_client():
-    config = settings.JUSI_IM_CONFIGURATION or {}
-    return JusiImAdminClient(
+    config = settings.DUO_IM_CONFIGURATION or {}
+    return DuoImAdminClient(
         str(config.get("api_url", "")),
         str(config.get("admin_hmac_secret", "")),
         timeout_seconds=5,
@@ -258,7 +258,7 @@ def execute_notification(pk, attempt, expected_status="queued"):  # noqa: PLR091
         return _finish(row, "uncertain", "message_processing")
     except ImDeliveryError as error:
         return _finish(row, "uncertain" if row.send_started else "failed", error.code)
-    except JusiImServiceError:
+    except DuoImServiceError:
         return _finish(
             row,
             "uncertain" if row.send_started else "failed",

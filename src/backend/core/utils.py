@@ -881,7 +881,7 @@ def render_bot_avatar_swatch(
 # Chat images (IM 图片消息) — same presigned pattern as profile images, but a
 # dedicated bucket and its own (looser) MIME / size limits. The object key is
 # carried in the IM message body (content_type='image'); the message text lives
-# in jusi-light-im, so no we-meet table is needed.
+# in duo_im, so no we-meet table is needed.
 # ---------------------------------------------------------------------------
 
 # Max size of an uploaded chat image (10 MiB).

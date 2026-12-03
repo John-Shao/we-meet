@@ -2,15 +2,15 @@
 
 ## 为什么是叠加层
 
-jusi 改不了已发消息的 body(全仓唯一的 ``UPDATE messages`` 是撤回的
+duo_im 改不了已发消息的 body(全仓唯一的 ``UPDATE messages`` 是撤回的
 ``SET recalled_at``),而且**就算能改也不该改**:body 是机器人说的话,结果是
-我们记的账。把原话改写成「已同意」等于让审计链条撒谎,jusi 的全文索引里会
+我们记的账。把原话改写成「已同意」等于让审计链条撒谎,duo_im 的全文索引里会
 存在一条谁都没发过的 body。reactions / 已读回执走的就是这个套路,是熟路。
 
 ## 三条不信客户端
 
 1. **不信 cid。** 请求里根本没有 cid —— 服务端按 ``mid`` 查
-   :class:`ImCardMessage` 拿权威 cid,再拿它去 jusi 验成员资格。
+   :class:`ImCardMessage` 拿权威 cid,再拿它去 duo_im 验成员资格。
 2. **不信 value。** 请求里也没有 value。发送方的私有载荷只住在服务端。
 3. **不信 mid 属于哪个会话。** 同一条:cid 只从我们自己的记录里来。
 
@@ -81,7 +81,7 @@ class ImCardViewSet(viewsets.ViewSet):
         return card
 
     def _require_membership(self, cid: str):
-        """jusi 是花名册的唯一真相 —— 与一期机器人管理走同一条校验。"""
+        """duo_im 是花名册的唯一真相 —— 与一期机器人管理走同一条校验。"""
         client = ImViewSet()._make_client()  # pylint: disable=protected-access
         me = ImViewSet._issue(  # pylint: disable=protected-access
             client, ImViewSet._external_id(self.request.user)  # noqa: SLF001
@@ -117,9 +117,9 @@ class ImCardViewSet(viewsets.ViewSet):
     def states(self, request):
         """批量拉叠加层 —— 客户端渲染一屏卡片时一次问清。
 
-        不校验成员资格:能拿到 mid 说明消息已经在你的会话里了(jusi 才是发
+        不校验成员资格:能拿到 mid 说明消息已经在你的会话里了(duo_im 才是发
         消息给你的那一方),而且这里只回结果文案,不回 value。为一屏卡片发 N
-        次 jusi 成员查询,代价远大于收益。
+        次 duo_im 成员查询,代价远大于收益。
         """
         raw = request.data.get("mids")
         if not isinstance(raw, list):
@@ -151,7 +151,7 @@ class ImCardViewSet(viewsets.ViewSet):
         ],
     )
     def click(self, request, pk=None):
-        """点一个按钮。``pk`` 是 jusi 的 ``mid``。
+        """点一个按钮。``pk`` 是 duo_im 的 ``mid``。
 
         请求体只有 ``button_id`` 和可选的 ``click_id``。**没有 cid,没有
         value** —— 见模块头。

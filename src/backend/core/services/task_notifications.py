@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from core import models
 from core.services import im_bots, im_cards
-from core.services.jusi_im import JusiImAdminClient
+from core.services.duo_im import DuoImAdminClient
 from core.services.task_assignees import (
     is_task_assignee,
     task_assignee_ids,
@@ -612,15 +612,15 @@ def claim_task_assignment(delivery_id) -> models.TaskImDelivery | None:
 def deliver_claimed_task_assignment(delivery: models.TaskImDelivery) -> None:
     """Send one already-claimed row and mark it delivered."""
 
-    cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None) or {}
+    cfg = getattr(settings, "DUO_IM_CONFIGURATION", None) or {}
     if not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
-        raise TaskImNotificationUnavailable("JUSI IM configuration is incomplete")
+        raise TaskImNotificationUnavailable("duo_im configuration is incomplete")
 
     assistant = im_bots.get_builtin(im_bots.BOT_TASK_ASSISTANT)
     if assistant is None:
         raise TaskImNotificationUnavailable("Task Assistant is unavailable")
 
-    client = JusiImAdminClient(
+    client = DuoImAdminClient(
         api_url=str(cfg["api_url"]),
         admin_hmac_secret=str(cfg["admin_hmac_secret"]),
         timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),

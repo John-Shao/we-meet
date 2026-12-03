@@ -13,7 +13,7 @@ const input = await rendererInputHash(frontend, desktop, config)
 rmSync(new URL('../../frontend/dist/desktop-build.json', import.meta.url), { force: true })
 const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
   cwd: frontend,
-  env: { ...process.env, VITE_API_BASE_URL: '', VITE_JUSI_IM_BASE_URL: config.imBaseUrl,
+  env: { ...process.env, VITE_API_BASE_URL: '', VITE_DUO_IM_BASE_URL: config.imBaseUrl,
     VITE_APP_TITLE: config.appTitle }, stdio: 'inherit', shell: process.platform === 'win32',
 })
 if (result.status === 0) {

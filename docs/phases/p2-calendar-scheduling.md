@@ -24,7 +24,7 @@
 | BaseModel:UUID id + created/updated + save() 调 full_clean | ✅ | `core/models.py:101` |
 | 预约会议前端(按 scheduled_at 过滤 /rooms) | ✅ 客户端过滤 | `features/meetings/components/ScheduledMeetingsList.tsx`、`api/fetchMeeting.ts:87` |
 | 会议→IM 群:`POST /rooms/{id}/im/ensure-group`(确定性 cid,幂等,从 ResourceAccess 取成员) | ✅ | `core/api/viewsets.py:1580+`、`MeetingConversation` `models.py:1711` |
-| 纪要→IM 推送 pattern(`JusiImAdminClient.post_message` + `summary_pushed_at` 幂等,best-effort) | ✅ | `core/services/meeting_summary.py:192`、`services/jusi_im.py:305` |
+| 纪要→IM 推送 pattern(`DuoImAdminClient.post_message` + `summary_pushed_at` 幂等,best-effort) | ✅ | `core/services/meeting_summary.py:192`、`services/duo_im.py:305` |
 | Celery:worker 在跑,`@task` 装饰器带同步兜底 | ✅ | `meet/celery_app.py`、`core/tasks/_task.py` |
 | **Celery beat 调度器** | ❌ **没有**(无 beat_schedule、无 celery-beat 服务) | — |
 | 通讯录选人 `ContactPicker`(单选 `onSelect(member)`)+ `DirectoryMember` | ✅ 可包多选 | `features/contacts/components/ContactPicker.tsx`、`api/ApiDirectory.ts:15` |

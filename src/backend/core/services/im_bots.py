@@ -3,14 +3,14 @@
 The one place that knows how a bot becomes able to speak in a conversation.
 Three things have to be true, and getting any of them wrong fails *silently*:
 
-1. The bot must exist in jusi (``users`` row), so ``members.uid`` FKs resolve.
+1. The bot must exist in duo_im (``users`` row), so ``members.uid`` FKs resolve.
    Minted lazily via ``issue_token`` under a ``bot:<pk>`` external id — a
    namespace no Keycloak ``sub`` can collide with.
 2. The bot must be a member of the conversation. ``POST /admin/messages``
    validates an explicit ``sender_uid`` against the member set and, when it
    fails, **rewrites the sender to the all-zero SYSTEM uid and returns 200**.
    There is no error to catch, so :func:`post_as` asserts on the response.
-3. It must join with jusi role='bot' (P23), or it shows up in the roster and
+3. It must join with duo_im role='bot' (P23), or it shows up in the roster and
    the member count, and can inherit the group when the owner leaves.
 
 Built-in assistants (会议助手 / 日程助手 / 审批助手 / 任务助手) are seeded by data
@@ -24,14 +24,14 @@ import uuid
 from django.core.cache import cache
 
 from core import models, utils
-from core.services.jusi_im import (
-    JusiImAdminClient,
-    JusiImServiceError,
+from core.services.duo_im import (
+    DuoImAdminClient,
+    DuoImServiceError,
 )
 
 logger = logging.getLogger(__name__)
 
-# jusi-light-im's reserved SYSTEM uid (see jusi 002_system_user.sql). Lives here
+# duo_im's reserved SYSTEM uid (see duo_im 002_system_user.sql). Lives here
 # rather than in approval.py (its original home) so calendar / summary / bot code
 # can share one definition instead of three literals.
 SYSTEM_UID = "00000000-0000-0000-0000-000000000000"
@@ -65,7 +65,7 @@ _MINT_TTL_SECONDS = 60
 
 # How long we trust "this bot is already in this group". Re-adding is cheap and
 # idempotent, so the only cost of a miss is one extra admin call; the cache is
-# invalidated eagerly whenever jusi tells us the membership did not hold.
+# invalidated eagerly whenever duo_im tells us the membership did not hold.
 _MEMBER_CACHE_SECONDS = 600
 
 #: Shared bot avatar palette. Web (`botAvatar.ts`) and Android
@@ -86,7 +86,7 @@ BOT_AVATAR_PALETTE = (
 
 
 def external_id_for(bot) -> str:
-    """jusi ``users.external_id`` for a bot. Never collides with a person's sub."""
+    """duo_im ``users.external_id`` for a bot. Never collides with a person's sub."""
     return f"bot:{bot.pk}"
 
 
@@ -99,22 +99,22 @@ def palette_color(index) -> str:
     return BOT_AVATAR_PALETTE[idx % len(BOT_AVATAR_PALETTE)]
 
 
-def make_admin_client() -> JusiImAdminClient | None:
+def make_admin_client() -> DuoImAdminClient | None:
     """Build an admin client from settings, or None when IM is unconfigured."""
     from django.conf import settings
 
-    cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
     if not cfg:
-        logger.error("im_bots: JUSI_IM_CONFIGURATION not configured")
+        logger.error("im_bots: DUO_IM_CONFIGURATION not configured")
         return None
-    return JusiImAdminClient(
+    return DuoImAdminClient(
         api_url=str(cfg["api_url"]),
         admin_hmac_secret=str(cfg["admin_hmac_secret"]),
         timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
     )
 
 
-#: jusi uids are UUIDs; the column is sized for one.
+#: duo_im uids are UUIDs; the column is sized for one.
 _MAX_UID_LENGTH = 36
 
 
@@ -149,19 +149,19 @@ def ensure_builtin_avatar(bot) -> str:
 
 
 def resolve_bot_uid(client, bot) -> str:
-    """Return the bot's jusi uid, minting and backfilling it on first use.
+    """Return the bot's duo_im uid, minting and backfilling it on first use.
 
     Not done in the seed migration on purpose: that runs in the helm pre-upgrade
-    job, where jusi may not be reachable — and a migration that needs the network
+    job, where duo_im may not be reachable — and a migration that needs the network
     is a migration that fails a deploy.
 
-    Returns "" when jusi answers with something that is not a uid. The caller
+    Returns "" when duo_im answers with something that is not a uid. The caller
     then posts as SYSTEM, which is a worse-looking message but a delivered one —
     better than a DataError from writing an oversized value into a 36-char
     column halfway through someone's approval flow.
     """
     # The identity row is seeded without network access. Avatar creation, like
-    # jusi uid minting, belongs to the first real use and must never block it.
+    # duo_im uid minting, belongs to the first real use and must never block it.
     ensure_builtin_avatar(bot)
     if bot.im_uid:
         return bot.im_uid
@@ -171,7 +171,7 @@ def resolve_bot_uid(client, bot) -> str:
     uid = getattr(resolved, "uid", None)
     if not isinstance(uid, str) or not uid or len(uid) > _MAX_UID_LENGTH:
         logger.warning(
-            "im_bots: jusi returned an unusable uid for bot %s: %r", bot.pk, uid
+            "im_bots: duo_im returned an unusable uid for bot %s: %r", bot.pk, uid
         )
         return ""
     bot.im_uid = uid
@@ -212,9 +212,9 @@ def post_as(
     content_type: str = "text",
     record_installation: bool = True,
 ):
-    """Post ``body`` into ``cid`` as ``bot``. Returns the jusi message response.
+    """Post ``body`` into ``cid`` as ``bot``. Returns the duo_im message response.
 
-    Raises the usual ``JusiImServiceError`` subclasses; callers that must not
+    Raises the usual ``DuoImServiceError`` subclasses; callers that must not
     fail (built-in notifications) should use :func:`post_as_builtin`.
 
     ``record_installation`` **默认开** —— 记账长在这里而不是各个调用点,是因为
@@ -233,8 +233,8 @@ def post_as(
         cid=cid, body=body, sender_uid=bot_uid, content_type=content_type
     )
     if result.sender_uid and result.sender_uid != bot_uid:
-        # jusi accepted the message but rewrote the sender — the bot was not a
-        # member (jusi restarted with a stale cache on our side, or the group was
+        # duo_im accepted the message but rewrote the sender — the bot was not a
+        # member (duo_im restarted with a stale cache on our side, or the group was
         # recreated). The message is already out under the SYSTEM identity and
         # cannot be recalled; all we can do is shout and re-add for next time.
         logger.error(
@@ -293,7 +293,7 @@ def post_as_builtin(slug: str, cid: str, body: str, *, content_type: str = "text
     """Best-effort notification from a built-in assistant. Never raises.
 
     Returns the message response, or None when anything went wrong — IM
-    unconfigured, the assistant not seeded, jusi unreachable. Callers are
+    unconfigured, the assistant not seeded, duo_im unreachable. Callers are
     notification paths whose real job (generating the summary, moving the event)
     has already succeeded; failing them because a chat bubble did not appear
     would be the wrong trade.
@@ -307,7 +307,7 @@ def post_as_builtin(slug: str, cid: str, body: str, *, content_type: str = "text
         return None
     try:
         result = post_as(client, bot, cid, body, content_type=content_type)
-    except JusiImServiceError:
+    except DuoImServiceError:
         logger.warning(
             "im_bots: built-in %s post failed for cid=%s", slug, cid, exc_info=True
         )
@@ -321,7 +321,7 @@ def _touch_installation(bot, cid: str) -> None:
     """Record that this bot is present in this conversation.
 
     Built-ins have no webhook token — the row exists so the group's 群机器人 list
-    can show them (P23 removed bots from the jusi roster, so this is the only
+    can show them (P23 removed bots from the duo_im roster, so this is the only
     place that knows).
 
     调用点在 :func:`post_as`(默认开),不在各个通知路径上 —— 这条注释以前声称的

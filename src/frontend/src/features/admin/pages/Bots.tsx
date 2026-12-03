@@ -238,7 +238,7 @@ export const AdminBots = () => {
                   </td>
                   <td className={tdCls}>
                     <div>{bot.conversation_name || t('bots.unnamedGroup')}</div>
-                    {/* cid 前 12 位:群名可能为空(jusi 没有 admin 读接口),
+                    {/* cid 前 12 位:群名可能为空(duo-im-server 没有 admin 读接口),
                         运营拿这串能去 IM 侧对上。 */}
                     <div
                       className={css({

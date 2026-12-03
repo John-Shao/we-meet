@@ -36,7 +36,7 @@ def test_baseline(case, settings, monkeypatch, results):
     settings.MEETING_RECORDS_ENABLED = True
     settings.MEETING_VERSIONED_SUMMARY_ENABLED = True
     settings.CELERY_ENABLED = False
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
     settings.CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
     }

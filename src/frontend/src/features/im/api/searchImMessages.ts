@@ -1,6 +1,6 @@
 import { fetchApi } from '@/api/fetchApi'
 
-/** One hit of GET /im/search/ (P1-M1; proxied to jusi p15). */
+/** One hit of GET /im/search/ (P1-M1; proxied to duo-im-server p15). */
 export interface ImSearchItem {
   mid: number
   cid: string

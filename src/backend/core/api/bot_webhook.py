@@ -36,10 +36,10 @@ from core.services import bot_cards
 from core.services import bot_webhook as mapping
 from core.services import im_bots
 from core.services import im_cards
-from core.services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImServiceError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImBadResponseError,
+    DuoImServiceError,
+    DuoImUnreachableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -223,8 +223,8 @@ class BotWebhookView(APIView):
                 message.body,
                 content_type=message.content_type,
             )
-        except JusiImBadResponseError:
-            # 4xx from jusi on a known-good payload means the conversation is
+        except DuoImBadResponseError:
+            # 4xx from duo_im on a known-good payload means the conversation is
             # gone (dissolved, or the bot was removed). Disable the installation
             # so we stop hammering, and say so — this is self-healing, no cron.
             logger.warning(
@@ -241,7 +241,7 @@ class BotWebhookView(APIView):
                 "conversation not found",
                 status.HTTP_404_NOT_FOUND,
             )
-        except (JusiImUnreachableError, JusiImServiceError):
+        except (DuoImUnreachableError, DuoImServiceError):
             logger.warning(
                 "bot webhook: im unavailable install=%s", install.pk, exc_info=True
             )

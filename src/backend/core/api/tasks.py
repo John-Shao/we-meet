@@ -47,10 +47,10 @@ from core.api.serializers import (
 )
 from core.api.viewsets import Pagination
 from core.services.im_provisioning import external_id_for
-from core.services.jusi_im import (
-    JusiImAdminClient,
-    JusiImBadResponseError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImAdminClient,
+    DuoImBadResponseError,
+    DuoImUnreachableError,
 )
 from core.services.task_action_item_sync import sync_action_item_from_task_status
 from core.services.task_assignees import (
@@ -169,10 +169,10 @@ def _require_conversation_membership(user, cid):
     cid = (cid or "").strip()
     if not cid or len(cid) > 64:
         raise serializers.ValidationError({"cid": "Choose a valid conversation."})
-    configuration = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    configuration = getattr(settings, "DUO_IM_CONFIGURATION", None)
     if not configuration:
         raise PermissionDenied("Conversation membership could not be verified.")
-    client = JusiImAdminClient(
+    client = DuoImAdminClient(
         api_url=str(configuration["api_url"]),
         admin_hmac_secret=str(configuration["admin_hmac_secret"]),
         timeout_seconds=float(configuration.get("request_timeout_seconds") or 5),
@@ -183,11 +183,11 @@ def _require_conversation_membership(user, cid):
             ttl_seconds=60,
         )
         client.get_members(cid, resolved.token)
-    except JusiImUnreachableError as exc:
+    except DuoImUnreachableError as exc:
         raise PermissionDenied(
             "Conversation membership could not be verified."
         ) from exc
-    except JusiImBadResponseError as exc:
+    except DuoImBadResponseError as exc:
         raise PermissionDenied("You are not a member of this conversation.") from exc
     return cid
 

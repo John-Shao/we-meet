@@ -2,8 +2,8 @@
 
     POST /api/v1.0/rooms/{room_id}/im/ensure-group/
 
-Mocks the underlying JusiImAdminClient so the test doesn't depend on a running
-jusi-light-im server; assertions cover the model layer (MeetingConversation row),
+Mocks the underlying DuoImAdminClient so the test doesn't depend on a running
+duo_im server; assertions cover the model layer (MeetingConversation row),
 the response payload, and the most likely failure paths.
 """
 
@@ -17,38 +17,38 @@ from rest_framework.test import APIClient
 
 from ..factories import RoomFactory, UserFactory
 from ..models import MeetingConversation, ResourceAccess, RoleChoices
-from ..services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImConversationResponse,
-    JusiImTokenResponse,
-    JusiImUnreachableError,
+from ..services.duo_im import (
+    DuoImBadResponseError,
+    DuoImConversationResponse,
+    DuoImTokenResponse,
+    DuoImUnreachableError,
 )
 
 pytestmark = pytest.mark.django_db
 
 
 def _imuid(external_id: str) -> str:
-    """The jusi uid our mocked issue_token mints for a given external_id (sub)."""
+    """The duo_im uid our mocked issue_token mints for a given external_id (sub)."""
     return f"imuid-{external_id}"
 
 
 @pytest.fixture
 def mock_admin_client():
-    """Patch JusiImAdminClient at the service module.
+    """Patch DuoImAdminClient at the service module.
 
     The RoomViewSet action imports the class lazily (function-scope import) so we
     patch the canonical service-module symbol, which every importer ends up using.
     """
-    with mock.patch("core.services.jusi_im.JusiImAdminClient") as ctor:
+    with mock.patch("core.services.duo_im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
-        # The bridge now resolves each member sub → jusi uid via issue_token before
+        # The bridge now resolves each member sub → duo_im uid via issue_token before
         # creating the group; mint a deterministic uid per external_id.
         instance.issue_token.side_effect = lambda external_id, ttl_seconds: (
-            JusiImTokenResponse(uid=_imuid(external_id), token="t", expires_at=0)
+            DuoImTokenResponse(uid=_imuid(external_id), token="t", expires_at=0)
         )
         # A sensible default — tests override per-case via instance.<...>.<return_value/side_effect>.
-        instance.create_group.return_value = JusiImConversationResponse(
+        instance.create_group.return_value = DuoImConversationResponse(
             cid="placeholder",
             type="group",
             owner_uid="owner",
@@ -87,8 +87,8 @@ def test_ensure_group_creates_meeting_conversation_first_call(mock_admin_client)
     mc = MeetingConversation.objects.get(cid=expected_cid)
     assert mc.room_id == room.id
 
-    # Verify admin client was called with the right shape — resolved jusi uids,
-    # NOT raw subs (jusi members/owner_uid FK to users(uid)).
+    # Verify admin client was called with the right shape — resolved duo_im uids,
+    # NOT raw subs (duo_im members/owner_uid FK to users(uid)).
     mock_admin_client.create_group.assert_called_once()
     kwargs = mock_admin_client.create_group.call_args.kwargs
     assert kwargs["cid"] == expected_cid
@@ -119,7 +119,7 @@ def test_ensure_group_idempotent_second_call_returns_same_cid(mock_admin_client)
     assert r1.json()["created"] is True
     assert r2.json()["created"] is False, "second call must return existing"
 
-    # jusi admin only called once (second call short-circuits on existing record).
+    # duo_im admin only called once (second call short-circuits on existing record).
     assert mock_admin_client.create_group.call_count == 1
     # And only one MeetingConversation row.
     assert MeetingConversation.objects.filter(room=room).count() == 1
@@ -146,7 +146,7 @@ def test_ensure_group_non_member_returns_403(mock_admin_client):
     client.force_login(intruder)
     response = client.post(f"/api/v1.0/rooms/{room.id}/im/ensure-group/", {}, format="json")
     assert response.status_code == 403
-    # jusi admin must NOT be called when authz fails.
+    # duo_im admin must NOT be called when authz fails.
     assert mock_admin_client.create_group.call_count == 0
     assert MeetingConversation.objects.count() == 0
 
@@ -154,11 +154,11 @@ def test_ensure_group_non_member_returns_403(mock_admin_client):
 # ---- error mapping ----
 
 
-def test_ensure_group_jusi_unreachable_returns_502(mock_admin_client):
+def test_ensure_group_duo_im_unreachable_returns_502(mock_admin_client):
     owner = UserFactory()
     room = RoomFactory()
     _grant(room, owner, RoleChoices.OWNER)
-    mock_admin_client.create_group.side_effect = JusiImUnreachableError("conn refused")
+    mock_admin_client.create_group.side_effect = DuoImUnreachableError("conn refused")
 
     client = APIClient()
     client.force_login(owner)
@@ -167,11 +167,11 @@ def test_ensure_group_jusi_unreachable_returns_502(mock_admin_client):
     assert MeetingConversation.objects.count() == 0
 
 
-def test_ensure_group_jusi_bad_response_returns_503(mock_admin_client):
+def test_ensure_group_duo_im_bad_response_returns_503(mock_admin_client):
     owner = UserFactory()
     room = RoomFactory()
     _grant(room, owner, RoleChoices.OWNER)
-    mock_admin_client.create_group.side_effect = JusiImBadResponseError("shape mismatch")
+    mock_admin_client.create_group.side_effect = DuoImBadResponseError("shape mismatch")
 
     client = APIClient()
     client.force_login(owner)

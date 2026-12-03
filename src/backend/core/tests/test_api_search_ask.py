@@ -551,7 +551,7 @@ def test_im_recall_uses_caller_uid_dedupes_and_filters_types():
     svc = GlobalAskService(embed=_fake_embed(), llm=_fake_llm())
     citations: list = []
     with mock.patch(
-        "core.services.jusi_im.JusiImAdminClient", return_value=fake_client
+        "core.services.duo_im.DuoImAdminClient", return_value=fake_client
     ):
         entries = svc._recall_im(user, ["预算", "报表"], citations)
 
@@ -568,7 +568,7 @@ def test_im_recall_uses_caller_uid_dedupes_and_filters_types():
 
 
 def test_im_recall_skipped_when_unconfigured(settings):
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
     user = factories.UserFactory()
     svc = GlobalAskService(embed=_fake_embed(), llm=_fake_llm())
     assert svc._recall_im(user, ["预算"], []) is None
@@ -583,13 +583,13 @@ def test_im_recall_skipped_when_all_calls_fail():
 
     svc = GlobalAskService(embed=_fake_embed(), llm=_fake_llm())
     with mock.patch(
-        "core.services.jusi_im.JusiImAdminClient", return_value=fake_client
+        "core.services.duo_im.DuoImAdminClient", return_value=fake_client
     ):
         assert svc._recall_im(user, ["预算", "报表"], []) is None
 
 
 def test_prepare_marks_im_skipped_but_other_sources_ok():
-    """jusi 挂 → 答案照出,meta.sources.im=skipped(§D7 缺源不拖垮整体)。"""
+    """duo_im 挂 → 答案照出,meta.sources.im=skipped(§D7 缺源不拖垮整体)。"""
     user = factories.UserFactory()
     user.im_uid = "im-uid-caller"
     user.save(update_fields=["im_uid"])
@@ -599,7 +599,7 @@ def test_prepare_marks_im_skipped_but_other_sources_ok():
 
     svc = GlobalAskService(embed=_fake_embed(), llm=_fake_llm())
     with mock.patch(
-        "core.services.jusi_im.JusiImAdminClient", return_value=fake_client
+        "core.services.duo_im.DuoImAdminClient", return_value=fake_client
     ):
         result = svc.ask(user=user, question="预算确认了吗")
     assert result["sources"]["im"] == "skipped"

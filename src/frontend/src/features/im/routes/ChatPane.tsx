@@ -387,7 +387,7 @@ export const ChatPane = ({
     () => ({ ...extraNames, ...memberNames }),
     [memberNames, extraNames]
   )
-  // 机器人在 jusi 里是 role='bot',**不在** conversation.members —— 所以它走的
+  // 机器人在 duo-im-server 里是 role='bot',**不在** conversation.members —— 所以它走的
   // 是上面那条为「退群成员的历史消息」写的 extraSenderUids 分支,天然复用,
   // 这里只负责把身份取出来给气泡。
   const botOf = (uid: string): { description?: string } | undefined =>

@@ -10,13 +10,13 @@ from core import models
 from core.services import im_bots
 from core.services.im_delivery_client import ImDeliveryClient
 from core.services.im_provisioning import resolve_uid
-from core.services.jusi_im import JusiImAdminClient
+from core.services.duo_im import DuoImAdminClient
 
 logger = logging.getLogger(__name__)
 
 
 def available():
-    config = settings.JUSI_IM_CONFIGURATION or {}
+    config = settings.DUO_IM_CONFIGURATION or {}
     return bool(
         settings.CELERY_ENABLED
         and config.get("api_url")
@@ -66,9 +66,9 @@ def _prepare(notice_id):
         return
     if not available():
         return
-    config = settings.JUSI_IM_CONFIGURATION
+    config = settings.DUO_IM_CONFIGURATION
     try:
-        client = JusiImAdminClient(config["api_url"], config["admin_hmac_secret"])
+        client = DuoImAdminClient(config["api_url"], config["admin_hmac_secret"])
         if not notice.sender_uid:
             peer = resolve_uid(client, recipient)
             bot = im_bots.resolve_bot_uid(
@@ -116,9 +116,9 @@ def deliver(notice_id):
         ):
             notice.status = "canceled"
         else:
-            config = settings.JUSI_IM_CONFIGURATION
+            config = settings.DUO_IM_CONFIGURATION
             try:
-                client = JusiImAdminClient(
+                client = DuoImAdminClient(
                     config["api_url"], config["admin_hmac_secret"]
                 )
                 peer = resolve_uid(client, notice.recipient)

@@ -1,7 +1,7 @@
 """IM「稍后处理」bookmarks: ``/api/v1.0/im/later/`` (P3-M1).
 
 Per-user marks on IM messages, stored entirely on the we-meet side (see
-``ImLaterItem`` docstring for why no jusi round-trip happens here). Matches
+``ImLaterItem`` docstring for why no duo_im round-trip happens here). Matches
 the narrowly-scoped feature-endpoint pattern of ``im.py`` / ``ai_agent_*``.
 
 Surface:

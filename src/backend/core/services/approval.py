@@ -38,7 +38,7 @@ from core.models import (
 
 logger = logging.getLogger(__name__)
 
-# jusi-light-im's reserved SYSTEM uid (see jusi 002_system_user.sql) — owner/sender
+# duo_im's reserved SYSTEM uid (see duo_im 002_system_user.sql) — owner/sender
 # of the approval notification DMs.
 SYSTEM_UID = "00000000-0000-0000-0000-000000000000"
 
@@ -511,14 +511,14 @@ def _notify_user(user, body) -> None:
     clients' "render the *other* member" logic cannot express.
     """
     try:
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg or not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
             return
         from core.services import im_bots
         from core.services.im_provisioning import resolve_uid
-        from core.services.jusi_im import JusiImAdminClient
+        from core.services.duo_im import DuoImAdminClient
 
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),

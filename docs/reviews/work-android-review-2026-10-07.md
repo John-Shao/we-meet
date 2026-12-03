@@ -2,7 +2,7 @@
 
 Android `0.3.0-work.2`（versionCode 4）增加 Pi 复核历史：状态、模型、选定成果、结论、意见、证据文件与 SHA-256、预留及实际 token 用量。复核由桌面显式选择并同步成果后启动；Android 只调用 Work 业务接口，模型供应商配置留在服务端。iOS 不在本批范围。
 
-Android 源码提交：`4313af8a`。SDK composite build 来源 `jusi-light-im` 提交 `f41f52e9ad696f56528b9903f90b0575dc4ded5c`，工作区干净。
+Android 源码提交：`4313af8a`。SDK composite build 来源 `duo-im-server` 提交 `f41f52e9ad696f56528b9903f90b0575dc4ded5c`，工作区干净。
 
 ## 权限与兼容行为
 

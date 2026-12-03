@@ -30,16 +30,16 @@ from core import models, utils
 from core.api.directory import get_caller_organization
 from core.api.im import (
     ImViewSet,
-    JusiImInvalidResponseHTTPError,
-    JusiImUnreachableHTTPError,
+    DuoImInvalidResponseHTTPError,
+    DuoImUnreachableHTTPError,
 )
 from core.api.validation import parse_boolean
 from core.services import bot_callback, im_bots, im_conversations, outbound_http
 from core.services.audit import record_audit
-from core.services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImServiceError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImBadResponseError,
+    DuoImServiceError,
+    DuoImUnreachableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -88,7 +88,7 @@ class ImBotViewSet(viewsets.ViewSet):
         )
 
     def _require_membership(self, cid: str, *, owner_only: bool):
-        """Ask jusi whether the caller belongs here; jusi is the roster's truth."""
+        """Ask duo_im whether the caller belongs here; duo_im is the roster's truth."""
         client = self._client()
         me = self._me(client)
         # pylint: disable=protected-access
@@ -435,10 +435,10 @@ class ImBotViewSet(viewsets.ViewSet):
         try:
             bot_uid = im_bots.resolve_bot_uid(client, bot)
             im_bots.ensure_member(client, cid, bot_uid, force=True)
-        except JusiImUnreachableError as exc:
-            raise JusiImUnreachableHTTPError(detail=str(exc)) from exc
-        except JusiImBadResponseError as exc:
-            raise JusiImInvalidResponseHTTPError(detail=str(exc)) from exc
+        except DuoImUnreachableError as exc:
+            raise DuoImUnreachableHTTPError(detail=str(exc)) from exc
+        except DuoImBadResponseError as exc:
+            raise DuoImInvalidResponseHTTPError(detail=str(exc)) from exc
 
         self._announce(client, cid, f"{self._actor_name()} 添加了机器人「{bot.name}」")
         record_audit(
@@ -578,9 +578,9 @@ class ImBotViewSet(viewsets.ViewSet):
         if bot.im_uid:
             try:
                 client.remove_members(install.cid, [bot.im_uid])
-            except JusiImServiceError:
+            except DuoImServiceError:
                 logger.warning(
-                    "bot removal: jusi remove_members failed for %s", install.pk,
+                    "bot removal: duo_im remove_members failed for %s", install.pk,
                     exc_info=True,
                 )
             im_bots.forget_membership(install.cid, bot.im_uid)

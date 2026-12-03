@@ -7,7 +7,7 @@ let singletonClient: Client | null = null
 /**
  * Singleton SDK Client. Lazily constructed on first call; reused across mounts.
  *
- * baseURL comes from VITE_JUSI_IM_BASE_URL (set at build time per env). The
+ * baseURL comes from VITE_DUO_IM_BASE_URL (set at build time per env). The
  * /im/token bridge also returns `ws_url`; today we only use it for the diagnostic
  * banner — switching the endpoint at runtime needs a Client teardown + rebuild.
  *
@@ -17,11 +17,11 @@ export const getImClient = (): Client => {
   if (singletonClient) return singletonClient
 
   const baseURL =
-    (import.meta.env.VITE_JUSI_IM_BASE_URL as string | undefined) ?? ''
+    (import.meta.env.VITE_DUO_IM_BASE_URL as string | undefined) ?? ''
 
   if (!baseURL) {
     throw new Error(
-      'VITE_JUSI_IM_BASE_URL is not configured — jusi-light-im integration disabled'
+      'VITE_DUO_IM_BASE_URL is not configured — duo-im-server integration disabled'
     )
   }
 

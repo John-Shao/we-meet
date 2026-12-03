@@ -2,7 +2,7 @@
 
 import logging
 
-from core.services.jusi_im import JusiImServiceError, JusiImUnreachableError
+from core.services.duo_im import DuoImServiceError, DuoImUnreachableError
 from core.services.task_notifications import (
     TaskImNotificationUnavailable,
     claim_task_assignment,
@@ -29,7 +29,7 @@ def deliver_task_assignment(delivery_id: str):
 
     try:
         deliver_claimed_task_assignment(delivery)
-    except (TaskImNotificationUnavailable, JusiImUnreachableError) as exc:
+    except (TaskImNotificationUnavailable, DuoImUnreachableError) as exc:
         if delivery.attempt_count < MAX_ATTEMPTS:
             delay = RETRY_DELAYS_SECONDS[delivery.attempt_count - 1]
             mark_task_assignment_retry(
@@ -54,7 +54,7 @@ def deliver_task_assignment(delivery_id: str):
             exc,
         )
         return "failed"
-    except JusiImServiceError as exc:
+    except DuoImServiceError as exc:
         # 4xx / malformed responses are not healed by retrying the same request.
         mark_task_assignment_failed(delivery, error=exc)
         logger.warning("Task IM delivery %s failed permanently: %s", delivery.pk, exc)

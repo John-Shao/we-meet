@@ -315,7 +315,7 @@ def test_a_department_scoped_caller_gets_403_not_an_empty_list(world):
     [("post", BASE), ("delete", f"{BASE}{{pk}}/"), ("patch", f"{BASE}{{pk}}/")],
 )
 def test_there_is_no_create_update_or_destroy(world, method, path):
-    """装机器人是群主在 C 端做的;删除要调 jusi remove_members 并在群里留痕。
+    """装机器人是群主在 C 端做的;删除要调 duo_im remove_members 并在群里留痕。
     从这里删一行,群里会留下一个还在说话、治理页上却不存在的机器人。
 
     改名/改配置同理 —— M 端的手段只有**停用**:可见、有 disabled_reason、可逆。

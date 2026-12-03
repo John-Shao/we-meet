@@ -9,11 +9,11 @@ from rest_framework.test import APIClient
 
 from .. import models, utils
 from ..factories import UserFactory
-from ..services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImConversationResponse,
-    JusiImTokenResponse,
-    JusiImUnreachableError,
+from ..services.duo_im import (
+    DuoImBadResponseError,
+    DuoImConversationResponse,
+    DuoImTokenResponse,
+    DuoImUnreachableError,
 )
 
 pytestmark = pytest.mark.django_db
@@ -21,15 +21,15 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def mock_admin_client():
-    """Stub for JusiImAdminClient inside the ImViewSet path."""
-    with mock.patch("core.api.im.JusiImAdminClient") as ctor:
+    """Stub for DuoImAdminClient inside the ImViewSet path."""
+    with mock.patch("core.api.im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
         yield instance
 
 
 def test_im_token_anonymous():
-    """Anonymous request → 401 (DRF auth gate, no jusi-im call)."""
+    """Anonymous request → 401 (DRF auth gate, no duo_im call)."""
     client = APIClient()
     response = client.post("/api/v1.0/im/token/", {}, format="json")
     assert response.status_code == 401
@@ -38,7 +38,7 @@ def test_im_token_anonymous():
 def test_im_token_happy_path(mock_admin_client):
     """Authenticated → 200 with uid + token + ws_url + expires_at."""
     user = UserFactory()
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="01900000-0000-7000-8000-000000000001",
         token="eyJ.fake.jwt",
         expires_at=1781700000,
@@ -63,9 +63,9 @@ def test_im_token_happy_path(mock_admin_client):
 
 
 def test_im_token_unreachable_returns_502(mock_admin_client):
-    """jusi-im connect-refused / timeout / 5xx → 502 Bad Gateway."""
+    """duo_im connect-refused / timeout / 5xx → 502 Bad Gateway."""
     user = UserFactory()
-    mock_admin_client.issue_token.side_effect = JusiImUnreachableError("conn refused")
+    mock_admin_client.issue_token.side_effect = DuoImUnreachableError("conn refused")
 
     client = APIClient()
     client.force_login(user)
@@ -74,9 +74,9 @@ def test_im_token_unreachable_returns_502(mock_admin_client):
 
 
 def test_im_token_bad_response_returns_503(mock_admin_client):
-    """jusi-im returned a malformed body or 4xx → 503 Service Unavailable."""
+    """duo_im returned a malformed body or 4xx → 503 Service Unavailable."""
     user = UserFactory()
-    mock_admin_client.issue_token.side_effect = JusiImBadResponseError("not json")
+    mock_admin_client.issue_token.side_effect = DuoImBadResponseError("not json")
 
     client = APIClient()
     client.force_login(user)
@@ -85,9 +85,9 @@ def test_im_token_bad_response_returns_503(mock_admin_client):
 
 
 def test_im_token_uses_user_sub_as_external_id(mock_admin_client):
-    """User.sub (Keycloak OIDC subject) is the stable external_id we hand to jusi-im."""
+    """User.sub (Keycloak OIDC subject) is the stable external_id we hand to duo_im."""
     user = UserFactory()
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="x", token="y", expires_at=1
     )
     client = APIClient()
@@ -114,10 +114,10 @@ def test_im_conversations_direct_by_peer_user_id(mock_admin_client):
 
     def _issue(external_id, ttl_seconds):
         uid = "peer-uid" if external_id == str(peer.sub) else "self-uid"
-        return JusiImTokenResponse(uid=uid, token="t", expires_at=1)
+        return DuoImTokenResponse(uid=uid, token="t", expires_at=1)
 
     mock_admin_client.issue_token.side_effect = _issue
-    mock_admin_client.create_direct.return_value = JusiImConversationResponse(
+    mock_admin_client.create_direct.return_value = DuoImConversationResponse(
         cid="cid-x",
         type="direct",
         owner_uid="self-uid",
@@ -151,7 +151,7 @@ def test_im_conversations_direct_peer_user_id_cross_org_rejected(mock_admin_clie
     peer = UserFactory()
     _org_member(org, me)
     _org_member(other, peer)
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="x", token="t", expires_at=1
     )
 
@@ -184,10 +184,10 @@ def test_im_conversations_direct_accepted_external_contact(mock_admin_client):
 
     def _issue(external_id, ttl_seconds):
         uid = "peer-uid" if external_id == str(peer.sub) else "self-uid"
-        return JusiImTokenResponse(uid=uid, token="t", expires_at=1)
+        return DuoImTokenResponse(uid=uid, token="t", expires_at=1)
 
     mock_admin_client.issue_token.side_effect = _issue
-    mock_admin_client.create_direct.return_value = JusiImConversationResponse(
+    mock_admin_client.create_direct.return_value = DuoImConversationResponse(
         cid="cid-external",
         type="direct",
         owner_uid="self-uid",
@@ -211,7 +211,7 @@ def test_im_conversations_direct_requires_a_peer(mock_admin_client):
     org = models.Organization.objects.create(name="Acme", slug="acme")
     me = UserFactory()
     _org_member(org, me)
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="self", token="t", expires_at=1
     )
 
@@ -286,7 +286,7 @@ def test_chat_image_upload_url_happy_path():
 
 
 def _group_owner(mock_admin_client, user):
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="owner-uid", token="member-token", expires_at=1
     )
     mock_admin_client.get_members.return_value = [{"uid": "owner-uid", "role": "owner"}]
@@ -294,7 +294,7 @@ def _group_owner(mock_admin_client, user):
 
 def test_group_avatar_upload_url_is_owner_only(mock_admin_client):
     user = UserFactory()
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="member-uid", token="member-token", expires_at=1
     )
     mock_admin_client.get_members.return_value = [
@@ -519,7 +519,7 @@ GRANT_DOC_ACCESS = "/api/v1.0/im/grant-doc-access/"
 
 
 def test_grant_doc_access_anonymous():
-    """匿名 → 401(DRF 鉴权闸,不触碰 jusi/docs)。"""
+    """匿名 → 401(DRF 鉴权闸,不触碰 duo_im/docs)。"""
     assert (
         APIClient()
         .post(GRANT_DOC_ACCESS, {"doc_id": "d1", "cids": ["c1"]}, format="json")
@@ -538,7 +538,7 @@ def test_grant_doc_access_passes_role_and_trusted_actor(
     }
     sharer = UserFactory(sub="real-actor")
     recipient = UserFactory(im_uid="recipient")
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="sharer", token="jwt", expires_at=1
     )
     mock_admin_client.get_members.return_value = [
@@ -596,7 +596,7 @@ def test_grant_doc_access_resolves_members_and_grants(mock_admin_client, setting
     UserFactory(sub="sub-1", email="m1@phone.we-meet.online", im_uid="uid-1")
     UserFactory(sub="sub-2", email="m2@phone.we-meet.online", im_uid="uid-2")
 
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="uid-sharer", token="jwt", expires_at=1781700000
     )
     mock_admin_client.get_members.return_value = [
@@ -630,16 +630,16 @@ def test_grant_doc_access_resolves_members_and_grants(mock_admin_client, setting
 
 
 def test_grant_doc_access_skips_non_member_cid(mock_admin_client, settings):
-    """jusi 对非成员返回 403 → 该 cid 跳过;无成员则不调 Docs、granted=0。"""
+    """duo_im 对非成员返回 403 → 该 cid 跳过;无成员则不调 Docs、granted=0。"""
     settings.DOCS_CONFIGURATION = {
         "api_url": "https://docs.example.com",
         "server_to_server_token": "tok",
     }
     sharer = UserFactory(sub="sub-sharer")
-    mock_admin_client.issue_token.return_value = JusiImTokenResponse(
+    mock_admin_client.issue_token.return_value = DuoImTokenResponse(
         uid="uid-sharer", token="jwt", expires_at=1
     )
-    mock_admin_client.get_members.side_effect = JusiImBadResponseError("403")
+    mock_admin_client.get_members.side_effect = DuoImBadResponseError("403")
 
     client = APIClient()
     client.force_login(sharer)
@@ -693,7 +693,7 @@ def test_grant_doc_access_rejects_document_not_visible_to_sharer(
 
 
 def test_grant_doc_access_degrades_when_docs_unconfigured(mock_admin_client, settings):
-    """Docs 未配置 → granted=0,且在铸 IM token 前就短路(不打 jusi)。"""
+    """Docs 未配置 → granted=0,且在铸 IM token 前就短路(不打 duo_im)。"""
     settings.DOCS_CONFIGURATION = {}
     client = APIClient()
     client.force_login(UserFactory())

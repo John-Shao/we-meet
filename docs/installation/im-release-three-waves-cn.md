@@ -1,17 +1,17 @@
 # IM 跨仓发布「三波曲」运行手册
 
-> 适用场景:一次改动**同时涉及** jusi-light-im(IM 后端,腾讯云)、`@jusi/light-im-sdk`(npm 包)、we-meet(产品端,阿里云)三方时的协调发布流程。
-> 典型例子:P7(会话生命周期)、P8(会话事件)、P9(群管理)——凡是 jusi 改了能力、SDK 暴露了新 API、we-meet 前端要用上,都走这套。
-> 单端改动(只动 we-meet 前端、或只修 jusi 一个 bug)不需要整套,挑对应那一波即可。
+> 适用场景:一次改动**同时涉及** duo-im-server(IM 后端,腾讯云)、`@jusi/light-im-sdk`(npm 包)、we-meet(产品端,阿里云)三方时的协调发布流程。
+> 典型例子:P7(会话生命周期)、P8(会话事件)、P9(群管理)——凡是 duo-im-server 改了能力、SDK 暴露了新 API、we-meet 前端要用上,都走这套。
+> 单端改动(只动 we-meet 前端、或只修 duo-im-server 一个 bug)不需要整套,挑对应那一波即可。
 
 ---
 
 ## 为什么是「三波」+ 为什么有顺序
 
-三者是**单向依赖链**:we-meet 前端 → SDK → jusi 后端。
+三者是**单向依赖链**:we-meet 前端 → SDK → duo-im-server 后端。
 
 ```
-① jusi 后端   先上(新端点/字段/事件就绪)
+① duo-im-server 后端   先上(新端点/字段/事件就绪)
 ②  ↓ SDK      再发(把新能力暴露成 TS API)
 ③  ↓ we-meet  最后消费(前端 import 新 SDK + 调新端点)
 ```
@@ -22,23 +22,23 @@
 
 ---
 
-## ① jusi 后端(腾讯云 ECS,K3s 单节点)
+## ① duo-im-server 后端(腾讯云 ECS,K3s 单节点)
 
 本地 `docker build` → 导入 k3s containerd(无 registry)→ helm upgrade。
 
 ```bash
-cd ~/projects/jusi-light-im && git pull
+cd ~/projects/duo-im-server && git pull
 
 # 构建并导入镜像(脚本会打出 build tag = 短 commit)
 sudo bash scripts/deploy/06a-build-local.sh
-# → 末尾提示形如:LOCAL_IMAGE=true IMAGE_TAG=<tag> sudo -E bash scripts/deploy/06-deploy-jusi.sh
+# → 末尾提示形如:LOCAL_IMAGE=true IMAGE_TAG=<tag> sudo -E bash scripts/deploy/06-deploy-duo-im.sh
 
-LOCAL_IMAGE=true IMAGE_TAG=<tag> sudo -E bash scripts/deploy/06-deploy-jusi.sh
-sudo kubectl -n jusi rollout status deployment/jusi-jusi-light-im
+LOCAL_IMAGE=true IMAGE_TAG=<tag> sudo -E bash scripts/deploy/06-deploy-duo-im.sh
+sudo kubectl -n duo-im rollout status deployment/duo-im-duo-im-server
 ```
 
 - **有 schema 变更**(新增 `schema/NNN_*.sql`):`MIGRATE_ON_START=true` 启动时自动应用,无需手动 migrate。P9 无 schema 变更。
-- 验证:`sudo kubectl -n jusi get pods`(Running)。
+- 验证:`sudo kubectl -n duo-im get pods`(Running)。
 
 ---
 
@@ -47,7 +47,7 @@ sudo kubectl -n jusi rollout status deployment/jusi-jusi-light-im
 ⚠️ **必须在 Windows PowerShell 跑,不要在 WSL** —— WSL 的 `node_modules` 装的是 win32 原生包(rollup/lightningcss),跨 OS 会报 `Cannot find module @rollup/rollup-linux-x64-gnu`。
 
 ```powershell
-cd d:\workspace\jusi-light-im\sdk\web
+cd d:\workspace\duo-im-server\sdk\web
 # 先在 package.json 把 version 升一档(如 0.1.0-alpha.3 → 0.1.0-alpha.4),已随代码提交
 npm publish   # prepublishOnly 自动 clean + build
 ```
@@ -110,13 +110,13 @@ kubectl -n meet exec deploy/meet-backend -- python manage.py migrate --no-input
 | **SDK 在 WSL publish 失败** | `Cannot find module @rollup/rollup-linux-x64-gnu` | 改用 Windows PowerShell 发布(见 ②) |
 | **backend 镜像 CACHED 旧码** | bridge 端点 404 | 核对 digest;`--no-cache` 重建 backend |
 | **latest tag 不自动滚动** | 推了新镜像但 pod 还是旧的 | 必须 `kubectl rollout restart` |
-| **CORS 漏放方法** | 浏览器跨域调 DELETE/PATCH 被 preflight 拦 | jusi `internal/api/cors/cors.go` 的 `Access-Control-Allow-Methods` 要含该方法 |
+| **CORS 漏放方法** | 浏览器跨域调 DELETE/PATCH 被 preflight 拦 | duo-im-server `internal/api/cors/cors.go` 的 `Access-Control-Allow-Methods` 要含该方法 |
 
 ---
 
 ## 验收(每波各自先自验,再整体 E2E)
 
-- **① jusi**:`rollout status` 成功 + `get pods` Running;必要时 `GET /v1/conversations/{cid}/members` 等新端点可达。
+- **① duo-im-server**:`rollout status` 成功 + `get pods` Running;必要时 `GET /v1/conversations/{cid}/members` 等新端点可达。
 - **② SDK**:`npm view @jusi/light-im-sdk version` 是新版;notice 的 integrity 已记录。
 - **③ we-meet**:两个镜像 push 成功 + rollout 成功;前端打开 `/im` 验本次新功能。
 

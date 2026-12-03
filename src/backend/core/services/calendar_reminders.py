@@ -17,10 +17,10 @@ from django.utils import timezone
 
 from core.models import CalendarEvent, EventStatusChoices, EventVisibilityChoices
 from core.services import calendar_im_notify
-from core.services.jusi_im import (
-    JusiImAdminClient,
-    JusiImBadResponseError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImAdminClient,
+    DuoImBadResponseError,
+    DuoImUnreachableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,9 +58,9 @@ def reminder_trigger_at(start_at, reminders):
 def push_due_reminders(now=None) -> int:
     """Handle due source-conversation reminders and return the handled count."""
     now = now or timezone.now()
-    cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
     if not cfg or not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
-        logger.info("calendar reminders skipped: JUSI_IM_CONFIGURATION incomplete")
+        logger.info("calendar reminders skipped: DUO_IM_CONFIGURATION incomplete")
         return 0
 
     horizon = now + timedelta(minutes=MAX_LEAD_MINUTES)
@@ -92,7 +92,7 @@ def _lead_minutes(event):
 
 
 def _push_one(event, cfg, *, now) -> bool:
-    client = JusiImAdminClient(
+    client = DuoImAdminClient(
         api_url=str(cfg["api_url"]),
         admin_hmac_secret=str(cfg["admin_hmac_secret"]),
         timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -114,14 +114,14 @@ def _push_one(event, cfg, *, now) -> bool:
             body,
             organizer=event.organizer,
         )
-    except JusiImUnreachableError as exc:
+    except DuoImUnreachableError as exc:
         logger.warning(
             "reminder push failed transiently for event %s; will retry: %s",
             event.id,
             exc,
         )
         return False
-    except JusiImBadResponseError as exc:
+    except DuoImBadResponseError as exc:
         logger.warning(
             "reminder source conversation refused event %s; marking handled: %s",
             event.id,

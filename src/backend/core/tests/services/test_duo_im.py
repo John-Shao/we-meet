@@ -1,4 +1,4 @@
-"""Unit tests for core.services.jusi_im — HMAC signing + transport error mapping."""
+"""Unit tests for core.services.duo_im — HMAC signing + transport error mapping."""
 
 # pylint: disable=redefined-outer-name
 
@@ -10,16 +10,16 @@ from unittest import mock
 import pytest
 import requests
 
-from ...services.jusi_im import (
-    JusiImAdminClient,
-    JusiImBadResponseError,
-    JusiImConversationAccessDeniedError,
-    JusiImSenderNotMemberError,
-    JusiImTokenResponse,
-    JusiImUnreachableError,
+from ...services.duo_im import (
+    DuoImAdminClient,
+    DuoImBadResponseError,
+    DuoImConversationAccessDeniedError,
+    DuoImSenderNotMemberError,
+    DuoImTokenResponse,
+    DuoImUnreachableError,
 )
 
-SECRET = "test-jusi-im-hmac-secret-padded-to-32!"
+SECRET = "test-duo_im-hmac-secret-padded-to-32!"
 API_URL = "http://127.0.0.1.nip.io:8080"
 
 
@@ -37,12 +37,12 @@ def _expected_sig(method: str, path: str, ts: str, body: bytes) -> str:
 
 def test_constructor_validates_secret_length():
     with pytest.raises(ValueError):
-        JusiImAdminClient(api_url=API_URL, admin_hmac_secret="too-short")
+        DuoImAdminClient(api_url=API_URL, admin_hmac_secret="too-short")
 
 
 def test_constructor_validates_api_url():
     with pytest.raises(ValueError):
-        JusiImAdminClient(api_url="", admin_hmac_secret=SECRET)
+        DuoImAdminClient(api_url="", admin_hmac_secret=SECRET)
 
 
 @pytest.mark.parametrize("status_code", [403, 404])
@@ -51,9 +51,9 @@ def test_get_members_classifies_nonmember_or_missing_conversation(
 ):
     response = mock.Mock(status_code=status_code, text="denied")
     monkeypatch.setattr(requests, "get", lambda *_args, **_kwargs: response)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
 
-    with pytest.raises(JusiImConversationAccessDeniedError):
+    with pytest.raises(DuoImConversationAccessDeniedError):
         client.get_members("source-cid", "user-token")
 
 
@@ -73,7 +73,7 @@ def test_list_conversation_ids_uses_member_token_and_filters_bad_rows(monkeypatc
         return response
 
     monkeypatch.setattr(requests, "get", fake_get)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
 
     assert client.list_conversation_ids("user-token") == {"group-1", "direct-1"}
     assert captured == {
@@ -100,10 +100,10 @@ def test_issue_token_signs_method_path_ts_body(monkeypatch):
 
     monkeypatch.setattr(requests, "post", fake_post)
 
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
     result = client.issue_token(external_id="user-abc", ttl_seconds=3600)
 
-    assert isinstance(result, JusiImTokenResponse)
+    assert isinstance(result, DuoImTokenResponse)
     assert result.uid.startswith("01900000")
     assert captured["url"] == f"{API_URL}/admin/tokens/issue"
 
@@ -112,7 +112,7 @@ def test_issue_token_signs_method_path_ts_body(monkeypatch):
     assert payload["external_id"] == "user-abc"
     assert payload["ttl_seconds"] == 3600
     # A per-request nonce makes every signed body unique so two same-second
-    # requests never collide into a replayed signature (jusi rejects those 401).
+    # requests never collide into a replayed signature (duo_im rejects those 401).
     assert payload["_nonce"]
 
     ts = captured["headers"]["X-Timestamp"]
@@ -124,7 +124,7 @@ def test_issue_token_signs_method_path_ts_body(monkeypatch):
 def test_issue_token_same_second_calls_have_distinct_signatures(monkeypatch):
     """Two identical issue_token calls in the same second must NOT sign identically.
 
-    Regression: jusi-light-im's admin auth replay-rejects a repeated signature
+    Regression: duo_im's admin auth replay-rejects a repeated signature
     with 401 (→ 503). The signed material is METHOD+PATH+TS(second)+BODY, and
     issue_token's body is deterministic per user, so without a per-request nonce
     two same-second calls would collide. The nonce keeps each signature unique.
@@ -141,9 +141,9 @@ def test_issue_token_same_second_calls_have_distinct_signatures(monkeypatch):
     monkeypatch.setattr(requests, "post", fake_post)
     # Freeze the clock so both calls sign with the same second — the exact
     # condition that previously produced identical signatures.
-    monkeypatch.setattr("core.services.jusi_im.time.time", lambda: 1784385371.5)
+    monkeypatch.setattr("core.services.duo_im.time.time", lambda: 1784385371.5)
 
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
     client.issue_token(external_id="user-abc", ttl_seconds=3600)
     client.issue_token(external_id="user-abc", ttl_seconds=3600)
 
@@ -155,8 +155,8 @@ def test_issue_token_maps_connection_failure_to_unreachable(monkeypatch):
         raise requests.ConnectionError("connection refused")
 
     monkeypatch.setattr(requests, "post", boom)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImUnreachableError):
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImUnreachableError):
         client.issue_token("uid-1", 3600)
 
 
@@ -168,8 +168,8 @@ def test_issue_token_maps_500_to_unreachable(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImUnreachableError):
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImUnreachableError):
         client.issue_token("uid-1", 3600)
 
 
@@ -181,8 +181,8 @@ def test_issue_token_maps_4xx_to_bad_response(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImBadResponseError):
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImBadResponseError):
         client.issue_token("uid-1", 3600)
 
 
@@ -194,13 +194,13 @@ def test_issue_token_maps_non_json_to_bad_response(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImBadResponseError):
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImBadResponseError):
         client.issue_token("uid-1", 3600)
 
 
 def test_issue_token_validates_inputs():
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
     with pytest.raises(ValueError):
         client.issue_token("", 3600)
     with pytest.raises(ValueError):
@@ -218,7 +218,7 @@ def test_issue_token_strips_trailing_slash_on_api_url(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "post", fake_post)
-    client = JusiImAdminClient(api_url=API_URL + "/", admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL + "/", admin_hmac_secret=SECRET)
     client.issue_token("uid", 3600)
     # No double slash before /admin.
     assert captured["url"] == f"{API_URL}/admin/tokens/issue"
@@ -241,7 +241,7 @@ def test_post_message_sends_strict_membership_flag(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "request", fake_request)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
     client.post_message(
         "cid-1",
         "{}",
@@ -265,8 +265,8 @@ def test_post_message_maps_only_stable_409_code_to_sender_not_member(monkeypatch
         return resp
 
     monkeypatch.setattr(requests, "request", fake_request)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImSenderNotMemberError):
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImSenderNotMemberError):
         client.post_message(
             "cid-1", "{}", sender_uid="gone", require_sender_membership=True
         )
@@ -281,7 +281,7 @@ def test_post_message_does_not_misclassify_other_409(monkeypatch):
         return resp
 
     monkeypatch.setattr(requests, "request", fake_request)
-    client = JusiImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
-    with pytest.raises(JusiImBadResponseError) as exc_info:
+    client = DuoImAdminClient(api_url=API_URL, admin_hmac_secret=SECRET)
+    with pytest.raises(DuoImBadResponseError) as exc_info:
         client.post_message("cid-1", "{}", sender_uid="organizer-1")
-    assert not isinstance(exc_info.value, JusiImSenderNotMemberError)
+    assert not isinstance(exc_info.value, DuoImSenderNotMemberError)

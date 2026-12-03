@@ -7,7 +7,7 @@ P1 call-log directional pattern; the message carries content_type
 ``phone-viewed`` and no meaningful body.
 
 Server-sent (not client-sent) so the notice can't be skipped by a non-official
-client. Best-effort: a jusi hiccup must not fail the reveal, so callers wrap
+client. Best-effort: a duo_im hiccup must not fail the reveal, so callers wrap
 this in their own try/except and still return the number.
 """
 
@@ -18,7 +18,7 @@ import uuid
 
 from django.conf import settings
 
-from core.services.jusi_im import JusiImAdminClient
+from core.services.duo_im import DuoImAdminClient
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,13 @@ _PHONE_VIEWED_BODY = "{}"
 
 def send_phone_viewed_notice(viewer, owner) -> None:
     """Post a `phone-viewed` system message into the viewer↔owner direct
-    conversation, sender = viewer. Raises on jusi failure (caller swallows)."""
-    cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    conversation, sender = viewer. Raises on duo_im failure (caller swallows)."""
+    cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
     if not cfg:
-        logger.warning("phone-viewed notice skipped: JUSI_IM not configured")
+        logger.warning("phone-viewed notice skipped: DUO_IM not configured")
         return
 
-    client = JusiImAdminClient(
+    client = DuoImAdminClient(
         api_url=str(cfg["api_url"]),
         admin_hmac_secret=str(cfg["admin_hmac_secret"]),
         timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),

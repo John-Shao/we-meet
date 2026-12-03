@@ -27,7 +27,7 @@ def enabled(settings, monkeypatch):
     settings.MEETING_SUMMARY_NOTIFICATIONS_ENABLED = True
     settings.CELERY_ENABLED = True
     settings.DASHSCOPE_API_KEY = "notification-test-only"
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "https://im.invalid",
         "admin_hmac_secret": "isolated-im-hmac-secret-not-production",
     }
@@ -69,7 +69,7 @@ def test_provisional_versions_do_not_emit_completion(stage, settings):
 
 
 def test_missing_im_config_does_not_erase_successful_summary_or_notification(settings):
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
     _, record, _, version = fixture()
     assert record.summary_versions.filter(pk=version.pk).exists()
     assert record.summary_notifications.get().status == "queued"

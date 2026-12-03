@@ -1,7 +1,7 @@
 # P1b — 外部联系人（External Contacts）
 
 **状态**：🟡 M1 主链已实现并通过定向测试（2026-08-12）；M2–M5 为规划，**尚未实现**。
-**范围**：we-meet 后端、Web、Android；M1 复用现有 jusi-light-im 协议，不修改 jusi 服务端。
+**范围**：we-meet 后端、Web、Android；M1 复用现有 duo-im-server 协议，不修改 duo-im-server 服务端。
 **前置**：[P1 组织架构](./p1-organization-foundation.md)、[P2 日历](./p2-calendar-scheduling.md)、[P1-8b 日历共享权限](./p2b-calendar-visibility-sharing.md)、[P8 IM × 日历](./p8-im-calendar-integration.md)。
 
 > 竞品依据：[飞书《添加或删除外部联系人》](https://www.feishu.cn/hc/zh-CN/articles/360043505973-%E6%B7%BB%E5%8A%A0%E6%88%96%E5%88%A0%E9%99%A4%E5%A4%96%E9%83%A8%E8%81%94%E7%B3%BB%E4%BA%BA)。
@@ -96,7 +96,7 @@ M1 的关系是**用户级全局关系**，不是 `(用户, 组织)` 关系。�
 | `pending` | 任一方删除 | 无关系 | 撤回申请或删除申请记录 |
 | `accepted` | 任一方删除 | 无关系 | 双方联系人列表同时移除 |
 
-`accept` 对已接受关系幂等返回成功。关系删除采用硬删除；既有 jusi 会话历史和既有 `EventAttendee` 不级联删除。删除后创建新私聊、向新日程添加对方等入口重新受 accepted 关系限制。
+`accept` 对已接受关系幂等返回成功。关系删除采用硬删除；既有 duo-im-server 会话历史和既有 `EventAttendee` 不级联删除。删除后创建新私聊、向新日程添加对方等入口重新受 accepted 关系限制。
 
 ### 3.4 通讯录 API
 
@@ -146,7 +146,7 @@ M1 的关系是**用户级全局关系**，不是 `(用户, 组织)` 关系。�
 1. 与调用者共享当前组织的 active 成员；或
 2. 与调用者存在 accepted `ExternalContact` 的真实账号。
 
-任意其他跨组织 ID 返回 400，不会被客户端 ID 注入绕过。该路径只放宽 we-meet bridge 的账号解析与新建私聊鉴权，不修改 jusi-light-im 协议和会话存储。
+任意其他跨组织 ID 返回 400，不会被客户端 ID 注入绕过。该路径只放宽 we-meet bridge 的账号解析与新建私聊鉴权，不修改 duo-im-server 协议和会话存储。
 
 Web 通讯录增加“外部联系人”视图，支持申请处理、删除和发消息；日历选人器合并 accepted 联系人并显示组织名与“外部”标签。Android 增加同等的联系人管理面板和日历选人能力，但联系人面板直达私聊尚未实现。
 
@@ -245,4 +245,4 @@ Web 通讯录增加“外部联系人”视图，支持申请处理、删除和�
 
 后端上线后，仍带“外部邮箱参与人”入口的旧客户端会在提交时收到 400；这是移除错误身份模型的刻意不兼容，发布窗口应尽量缩短。成功响应 DTO 保持加法兼容，旧客户端可以忽略 `attendees[].external`。
 
-不需要 jusi-light-im 迁移。关系删除不清理 jusi 历史会话；如果未来要求“删除好友后既有会话也禁止继续发送”，必须在 jusi 会话授权层单独设计，不能通过删除 we-meet 关系行假装已经实现。
+不需要 duo-im-server 迁移。关系删除不清理 duo-im-server 历史会话；如果未来要求“删除好友后既有会话也禁止继续发送”，必须在 duo-im-server 会话授权层单独设计，不能通过删除 we-meet 关系行假装已经实现。

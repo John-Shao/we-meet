@@ -52,11 +52,11 @@ RICH_TAG_AT = "at"
 #: 外部服务决定,我们只保证降级后的子集。
 RICH_CARD = "rich-card"
 
-#: 卡片按钮的点击结果(P12 非冒泡控制消息)。jusi 改不了已发消息的 body,
+#: 卡片按钮的点击结果(P12 非冒泡控制消息)。duo_im 改不了已发消息的 body,
 #: 所以按钮状态走**叠加层**:结果单独广播,客户端渲染时叠在卡片上。
 #:
-#: ⚠️ 这个值必须同时出现在 jusi 的 ``IM_NONBUMPING_CONTENT_TYPES`` 里
-#: (已于 jusi ``e3897a5`` 落地)。漏配最贵的一处不是列表乱跳,是**每次有人
+#: ⚠️ 这个值必须同时出现在 duo_im 的 ``IM_NONBUMPING_CONTENT_TYPES`` 里
+#: (已于 duo_im ``e3897a5`` 落地)。漏配最贵的一处不是列表乱跳,是**每次有人
 #: 点按钮,全群离线成员各收一条推送**。
 CARD_STATE = "card-state"
 
@@ -261,7 +261,7 @@ def build_rich_text(
 
     ``plain`` is a derived projection that clients must never render. It exists
     so that (a) the conversation-list preview, which shows the raw body when
-    nothing parses it, reads as prose rather than JSON; (b) jusi's full-text
+    nothing parses it, reads as prose rather than JSON; (b) duo_im's full-text
     search — which indexes the body verbatim — finds words instead of JSON keys;
     and (c) the "@我" detection on both clients, which is a substring test
     against the body, keeps working with no client change at all.
@@ -308,11 +308,11 @@ def build_rich_card(
     这是整个回调设计里最重要的一条不变量,任何时候都不信客户端回传的 value。
 
     ``plain`` 与 rich-text 同义:派生投影,客户端不得渲染,撑着会话预览、
-    jusi 全文搜索和 @我 检测三处。
+    duo_im 全文搜索和 @我 检测三处。
     """
     # ⚠️ **``plain`` 必须是第一个键。**
     #
-    # 会话列表拿到的 ``last_message`` 是被 jusi 截断过的。``plain`` 排在最后时
+    # 会话列表拿到的 ``last_message`` 是被 duo_im 截断过的。``plain`` 排在最后时
     # 它整段落在截断点之外 —— 客户端既解析不出 JSON,又抠不到 plain,预览只能
     # 退回「[卡片]」。真机上每一张卡都是这样。金标准卡片压缩后 856 字节,而
     # ``"plain"`` 从第 768 位才开始。
@@ -343,15 +343,15 @@ def build_card_state(
     """卡片按钮的点击结果(协议 v1,``content_type: card-state``)。
 
     这是一条**非冒泡控制消息**:照常持久化+广播,但不计未读、不顶会话、不进
-    全文搜索(jusi 的 ``IM_NONBUMPING_CONTENT_TYPES``,已于 ``e3897a5`` 落地)。
+    全文搜索(duo_im 的 ``IM_NONBUMPING_CONTENT_TYPES``,已于 ``e3897a5`` 落地)。
     客户端把它叠在 ``target_mid`` 那张卡上渲染,**不自成一行**。
 
-    为什么不直接改原消息:jusi 改不了已发消息的 body。就算能改也不该改 ——
+    为什么不直接改原消息:duo_im 改不了已发消息的 body。就算能改也不该改 ——
     body 是机器人说的话,结果是我们记的账。把原话改写成「已同意」等于让审计
-    链条撒谎,jusi 的全文索引里会存在一条谁都没发过的 body。
+    链条撒谎,duo_im 的全文索引里会存在一条谁都没发过的 body。
 
     只有 ``resolve: once`` 的块会广播这条。``each`` 块(重跑那类)点一百次也
-    不该在 jusi 里留一百条控制消息。
+    不该在 duo_im 里留一百条控制消息。
     """
     return {
         "v": 1,

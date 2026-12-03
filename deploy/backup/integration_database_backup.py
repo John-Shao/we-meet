@@ -75,7 +75,7 @@ def integration(image):
             public = run(["age-keygen", "-y", str(identity)])
             objects = LocalObjects(root / "objects")
             original_command = backup.command
-            for service, database in [("docs", "impress"), ("im", "jusi_light_im"), ("keycloak", "keycloak")]:
+            for service, database in [("docs", "impress"), ("im", "duo_im_server"), ("keycloak", "keycloak")]:
                 run(["docker", "exec", pg, "createdb", "-U", "postgres", database])
                 run(["docker", "exec", "-i", pg, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database],
                     b'CREATE TABLE items(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body jsonb);'

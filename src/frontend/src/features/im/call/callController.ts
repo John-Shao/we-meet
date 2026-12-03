@@ -156,7 +156,7 @@ export const initCallController = (c: Client) => {
   // P4: the escalation-invite tracker shares the client but runs its own
   // parallel per-invitee mini state machines (this controller stays 1:1).
   initMeetInviteTracker(c)
-  // Cache our own jusi uid for multi-device echo filtering. Best-effort — if
+  // Cache our own duo-im-server uid for multi-device echo filtering. Best-effort — if
   // it fails, the echo check degrades gracefully (worst case: an own-device
   // echo shows "answered elsewhere" slightly less precisely).
   void fetchImToken()

@@ -229,7 +229,7 @@ try {
 
   // ③ 通讯录「外部联系人」面板(走查反馈里漏掉的一处):备注是一句长说明,标题 +
   //    长备注 + 右侧按钮三者抢宽度 —— 必须在真实浏览器里量它仍是同一行、不越界。
-  //    「我的群组」依赖 IM SDK(dev 环境没有 VITE_JUSI_IM_BASE_URL),由 jsdom 的
+  //    「我的群组」依赖 IM SDK(dev 环境没有 VITE_DUO_IM_BASE_URL),由 jsdom 的
   //    ContactsRoute 用例 + 下面的源码级检查覆盖。
   await page.evaluate(async () => {
     const { mountExternalPanel } =

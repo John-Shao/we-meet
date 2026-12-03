@@ -289,7 +289,7 @@ class GlobalAskService:
             try:
                 im_entries = self._recall_im(user, keywords, citations)
                 if im_entries is None:
-                    sources["im"] = "skipped"  # 未配置/无 IM 身份/jusi 全程不可达
+                    sources["im"] = "skipped"  # 未配置/无 IM 身份/duo_im 全程不可达
                 else:
                     section_entries["im"] = im_entries
                     sources["im"] = "ok" if im_entries else "empty"
@@ -525,21 +525,21 @@ class GlobalAskService:
     ) -> Optional[list[str]]:
         """IM 消息召回(M2,§D1 源B)。
 
-        返回 ``None`` = 整源跳过(未配置/调用者无 IM 身份/jusi 全程不可达),
+        返回 ``None`` = 整源跳过(未配置/调用者无 IM 身份/duo_im 全程不可达),
         ``[]`` = 检索执行了但无命中。uid **只取调用者**(resolve_uid 缓存+
-        懒注册),会话成员关系即 jusi 服务端权限模型;仅 text/quote 进上下文。
+        懒注册),会话成员关系即 duo_im 服务端权限模型;仅 text/quote 进上下文。
         """
         if not keywords:
             return []
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None) or {}
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None) or {}
         if not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
             return None
 
         from core.services.im_provisioning import resolve_uid
-        from core.services.jusi_im import JusiImAdminClient
+        from core.services.duo_im import DuoImAdminClient
 
         # 独立短超时客户端:默认 5s × 3 词串行最坏 15s 不可接受(§D1)。
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=_IM_TIMEOUT_SECONDS,
@@ -572,7 +572,7 @@ class GlobalAskService:
         with ThreadPoolExecutor(max_workers=min(3, len(keywords))) as pool:
             per_keyword = list(pool.map(search_one, keywords))
         if failures == len(keywords):
-            return None  # jusi 全程不可达 → skipped 而非 empty
+            return None  # duo_im 全程不可达 → skipped 而非 empty
 
         # 轮转交错(每个关键词轮流出一条)+ mid 去重 + 仅 text/quote。
         seen_mids: set = set()

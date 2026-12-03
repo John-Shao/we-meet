@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from core import models
 from core.factories import MembershipFactory, OrganizationFactory, UserFactory
-from core.services.jusi_im import JusiImTokenResponse
+from core.services.duo_im import DuoImTokenResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -41,9 +41,9 @@ def member(organization):
 
 
 @pytest.fixture
-def jusi(owner, member):
-    """Stub jusi: token issuing + the roster that decides who may do what."""
-    with mock.patch("core.api.im.JusiImAdminClient") as ctor, mock.patch(
+def duo_im(owner, member):
+    """Stub duo_im: token issuing + the roster that decides who may do what."""
+    with mock.patch("core.api.im.DuoImAdminClient") as ctor, mock.patch(
         "core.api.im_bots.im_bots.ensure_member"
     ), mock.patch("core.api.im_bots.im_bots.resolve_bot_uid") as resolve, mock.patch(
         "core.api.im_bots.utils.render_bot_avatar_swatch", return_value=""
@@ -73,7 +73,7 @@ def jusi(owner, member):
         }
 
         def _issue(external_id, ttl_seconds):
-            return JusiImTokenResponse(
+            return DuoImTokenResponse(
                 uid=uids.get(external_id, "01900000-0000-7000-8000-00000000000f"),
                 token=f"token-for-{external_id}",
                 expires_at=1781700000,
@@ -102,7 +102,7 @@ def create_bot(user, **overrides):
 # ---- create ------------------------------------------------------------------
 
 
-def test_owner_can_create_a_bot(owner, jusi):
+def test_owner_can_create_a_bot(owner, duo_im):
     response = create_bot(owner)
     assert response.status_code == 201, response.data
     body = response.data
@@ -114,22 +114,22 @@ def test_owner_can_create_a_bot(owner, jusi):
     assert "/api/bot/v1/hook/" in body["webhook_url"]
 
 
-def test_creating_a_bot_joins_it_to_the_conversation(owner, jusi):
-    """A bot that is not a member gets its sender silently rewritten by jusi."""
+def test_creating_a_bot_joins_it_to_the_conversation(owner, duo_im):
+    """A bot that is not a member gets its sender silently rewritten by duo_im."""
     with mock.patch("core.api.im_bots.im_bots.ensure_member") as ensure:
         create_bot(owner)
     assert ensure.call_args[0][1] == CID
     assert ensure.call_args[1]["force"] is True
 
 
-def test_creating_a_bot_leaves_a_system_trace_in_the_group(owner, jusi):
+def test_creating_a_bot_leaves_a_system_trace_in_the_group(owner, duo_im):
     create_bot(owner)
-    body = jusi.post_message.call_args[1]["body"]
+    body = duo_im.post_message.call_args[1]["body"]
     assert "添加了机器人" in body
-    assert jusi.post_message.call_args[1]["content_type"] == "system"
+    assert duo_im.post_message.call_args[1]["content_type"] == "system"
 
 
-def test_non_owner_cannot_create_a_bot(member, jusi):
+def test_non_owner_cannot_create_a_bot(member, duo_im):
     """A webhook is a write credential for the whole group."""
     response = create_bot(member)
     assert response.status_code == 403
@@ -140,35 +140,35 @@ def test_anonymous_cannot_create_a_bot():
     assert APIClient().post(BASE, {"cid": CID, "name": "x"}, format="json").status_code == 401
 
 
-def test_creation_requires_a_name(owner, jusi):
+def test_creation_requires_a_name(owner, duo_im):
     assert create_bot(owner, name="   ").status_code == 400
 
 
-def test_creation_rejects_an_overlong_name(owner, jusi):
+def test_creation_rejects_an_overlong_name(owner, duo_im):
     assert create_bot(owner, name="名" * 33).status_code == 400
 
 
-def test_creation_rejects_a_foreign_avatar_key(owner, jusi):
+def test_creation_rejects_a_foreign_avatar_key(owner, duo_im):
     """Otherwise a bot could wear somebody's profile picture."""
     response = create_bot(owner, avatar_key=f"{owner.pk}/abcdef.png")
     assert response.status_code == 400
 
 
-def test_creation_accepts_our_own_avatar_key(owner, jusi):
+def test_creation_accepts_our_own_avatar_key(owner, duo_im):
     assert create_bot(owner, avatar_key="bot/abcdef1234.png").status_code == 201
 
 
-def test_creation_rejects_a_malformed_ip_allowlist(owner, jusi):
+def test_creation_rejects_a_malformed_ip_allowlist(owner, duo_im):
     assert create_bot(owner, ip_allowlist=["not-an-ip"]).status_code == 400
 
 
-def test_creation_accepts_cidr_entries(owner, jusi):
+def test_creation_accepts_cidr_entries(owner, duo_im):
     response = create_bot(owner, ip_allowlist=["10.0.0.0/8", "203.0.113.9"])
     assert response.status_code == 201
     assert response.data["ip_allowlist"] == ["10.0.0.0/8", "203.0.113.9"]
 
 
-def test_creation_caps_the_number_of_bots_per_conversation(owner, jusi, settings):
+def test_creation_caps_the_number_of_bots_per_conversation(owner, duo_im, settings):
     settings.BOT_CONFIGURATION = {
         **settings.BOT_CONFIGURATION,
         "max_bots_per_conversation": 1,
@@ -177,7 +177,7 @@ def test_creation_caps_the_number_of_bots_per_conversation(owner, jusi, settings
     assert create_bot(owner, name="第二个").status_code == 400
 
 
-def test_each_bot_gets_a_distinct_credential(owner, jusi):
+def test_each_bot_gets_a_distinct_credential(owner, duo_im):
     first = create_bot(owner).data
     second = create_bot(owner, name="部署通知").data
     assert first["webhook_url"] != second["webhook_url"]
@@ -186,7 +186,7 @@ def test_each_bot_gets_a_distinct_credential(owner, jusi):
 # ---- list / read -------------------------------------------------------------
 
 
-def test_members_see_the_bot_but_not_its_credentials(owner, member, jusi):
+def test_members_see_the_bot_but_not_its_credentials(owner, member, duo_im):
     create_bot(owner)
     response = client_for(member).get(f"{BASE}?cid={CID}")
     assert response.status_code == 200
@@ -196,33 +196,33 @@ def test_members_see_the_bot_but_not_its_credentials(owner, member, jusi):
     assert row["keywords"] is None
 
 
-def test_owner_sees_the_credentials_in_the_list(owner, jusi):
+def test_owner_sees_the_credentials_in_the_list(owner, duo_im):
     create_bot(owner)
     (row,) = client_for(owner).get(f"{BASE}?cid={CID}").data
     assert "/api/bot/v1/hook/" in row["webhook_url"]
 
 
-def test_listing_requires_a_cid(owner, jusi):
+def test_listing_requires_a_cid(owner, duo_im):
     assert client_for(owner).get(BASE).status_code == 400
 
 
-def test_non_members_cannot_list(owner, jusi):
-    """jusi refuses the roster to non-members, which is how we know."""
-    from core.services.jusi_im import JusiImBadResponseError
+def test_non_members_cannot_list(owner, duo_im):
+    """duo_im refuses the roster to non-members, which is how we know."""
+    from core.services.duo_im import DuoImBadResponseError
 
     create_bot(owner)
     outsider = UserFactory()
-    jusi.get_members.side_effect = JusiImBadResponseError("403")
+    duo_im.get_members.side_effect = DuoImBadResponseError("403")
     assert client_for(outsider).get(f"{BASE}?cid={CID}").status_code == 403
 
 
-def test_secret_is_not_in_the_list_payload(owner, jusi):
+def test_secret_is_not_in_the_list_payload(owner, duo_im):
     create_bot(owner)
     (row,) = client_for(owner).get(f"{BASE}?cid={CID}").data
     assert "signing_secret" not in row
 
 
-def test_owner_can_read_the_secret_and_it_is_audited(owner, jusi):
+def test_owner_can_read_the_secret_and_it_is_audited(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     response = client_for(owner).get(f"{BASE}{install_id}/secret/")
     assert response.status_code == 200
@@ -232,7 +232,7 @@ def test_owner_can_read_the_secret_and_it_is_audited(owner, jusi):
     ).exists()
 
 
-def test_non_owner_cannot_read_the_secret(owner, member, jusi):
+def test_non_owner_cannot_read_the_secret(owner, member, duo_im):
     install_id = create_bot(owner).data["id"]
     assert client_for(member).get(f"{BASE}{install_id}/secret/").status_code == 403
 
@@ -240,7 +240,7 @@ def test_non_owner_cannot_read_the_secret(owner, member, jusi):
 # ---- update ------------------------------------------------------------------
 
 
-def test_owner_can_rename_and_set_gates(owner, jusi):
+def test_owner_can_rename_and_set_gates(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     response = client_for(owner).patch(
         f"{BASE}{install_id}/",
@@ -253,7 +253,7 @@ def test_owner_can_rename_and_set_gates(owner, jusi):
     assert response.data["keywords"] == ["部署"]
 
 
-def test_non_owner_cannot_update(owner, member, jusi):
+def test_non_owner_cannot_update(owner, member, duo_im):
     install_id = create_bot(owner).data["id"]
     response = client_for(member).patch(
         f"{BASE}{install_id}/", {"name": "改名"}, format="json"
@@ -261,7 +261,7 @@ def test_non_owner_cannot_update(owner, member, jusi):
     assert response.status_code == 403
 
 
-def test_update_rejects_too_many_keywords(owner, jusi):
+def test_update_rejects_too_many_keywords(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     response = client_for(owner).patch(
         f"{BASE}{install_id}/", {"keywords": [str(i) for i in range(11)]}, format="json"
@@ -272,14 +272,14 @@ def test_update_rejects_too_many_keywords(owner, jusi):
 # ---- rotation ----------------------------------------------------------------
 
 
-def test_resetting_the_secret_changes_it(owner, jusi):
+def test_resetting_the_secret_changes_it(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     before = client_for(owner).get(f"{BASE}{install_id}/secret/").data["secret"]
     after = client_for(owner).post(f"{BASE}{install_id}/reset-secret/").data["secret"]
     assert before != after
 
 
-def test_resetting_the_token_invalidates_the_old_url(owner, jusi):
+def test_resetting_the_token_invalidates_the_old_url(owner, duo_im):
     created = create_bot(owner).data
     old_token = created["webhook_url"].rsplit("/", 1)[-1]
     install_id = created["id"]
@@ -295,7 +295,7 @@ def test_resetting_the_token_invalidates_the_old_url(owner, jusi):
     assert response.json()["code"] == 19001
 
 
-def test_non_owner_cannot_rotate(owner, member, jusi):
+def test_non_owner_cannot_rotate(owner, member, duo_im):
     install_id = create_bot(owner).data["id"]
     assert client_for(member).post(f"{BASE}{install_id}/reset-secret/").status_code == 403
 
@@ -303,26 +303,26 @@ def test_non_owner_cannot_rotate(owner, member, jusi):
 # ---- delete ------------------------------------------------------------------
 
 
-def test_owner_can_remove_a_bot(owner, jusi):
+def test_owner_can_remove_a_bot(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     assert client_for(owner).delete(f"{BASE}{install_id}/").status_code == 204
     assert not models.ImBotInstallation.objects.exists()
     assert not models.ImBot.objects.filter(kind="custom").exists()
 
 
-def test_removing_a_bot_takes_it_out_of_the_conversation(owner, jusi):
+def test_removing_a_bot_takes_it_out_of_the_conversation(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     client_for(owner).delete(f"{BASE}{install_id}/")
-    jusi.remove_members.assert_called_once()
+    duo_im.remove_members.assert_called_once()
 
 
-def test_removing_a_bot_leaves_a_system_trace(owner, jusi):
+def test_removing_a_bot_leaves_a_system_trace(owner, duo_im):
     install_id = create_bot(owner).data["id"]
     client_for(owner).delete(f"{BASE}{install_id}/")
-    assert "移除了机器人" in jusi.post_message.call_args[1]["body"]
+    assert "移除了机器人" in duo_im.post_message.call_args[1]["body"]
 
 
-def test_removed_bot_webhook_stops_working(owner, jusi):
+def test_removed_bot_webhook_stops_working(owner, duo_im):
     created = create_bot(owner).data
     token = created["webhook_url"].rsplit("/", 1)[-1]
     client_for(owner).delete(f"{BASE}{created['id']}/")
@@ -334,7 +334,7 @@ def test_removed_bot_webhook_stops_working(owner, jusi):
     assert response.json()["code"] == 19001
 
 
-def test_non_owner_cannot_remove(owner, member, jusi):
+def test_non_owner_cannot_remove(owner, member, duo_im):
     install_id = create_bot(owner).data["id"]
     assert client_for(member).delete(f"{BASE}{install_id}/").status_code == 403
 
@@ -358,14 +358,14 @@ def test_builtin_assistants_are_seeded():
     assert {"meeting-assistant", "calendar-assistant", "approval-assistant"} <= slugs
 
 
-def test_builtin_cannot_be_deleted(owner, jusi, builtin_install):
+def test_builtin_cannot_be_deleted(owner, duo_im, builtin_install):
     """Deleting would switch off a product feature with no way back."""
     response = client_for(owner).delete(f"{BASE}{builtin_install.pk}/")
     assert response.status_code == 400
     assert models.ImBotInstallation.objects.filter(pk=builtin_install.pk).exists()
 
 
-def test_builtin_can_be_silenced_reversibly(owner, jusi, builtin_install):
+def test_builtin_can_be_silenced_reversibly(owner, duo_im, builtin_install):
     response = client_for(owner).patch(
         f"{BASE}{builtin_install.pk}/", {"is_active": False}, format="json"
     )
@@ -373,7 +373,7 @@ def test_builtin_can_be_silenced_reversibly(owner, jusi, builtin_install):
     assert response.data["is_active"] is False
 
 
-def test_builtin_cannot_be_renamed(owner, jusi, builtin_install):
+def test_builtin_cannot_be_renamed(owner, duo_im, builtin_install):
     """Its identity is shared by every group; one group must not fork it."""
     original = builtin_install.bot.name
     client_for(owner).patch(f"{BASE}{builtin_install.pk}/", {"name": "我的助手"}, format="json")
@@ -381,14 +381,14 @@ def test_builtin_cannot_be_renamed(owner, jusi, builtin_install):
     assert builtin_install.bot.name == original
 
 
-def test_builtin_has_no_webhook_to_rotate(owner, jusi, builtin_install):
+def test_builtin_has_no_webhook_to_rotate(owner, duo_im, builtin_install):
     assert client_for(owner).post(f"{BASE}{builtin_install.pk}/reset-token/").status_code == 400
 
 
 # ---- avatar upload -----------------------------------------------------------
 
 
-def test_avatar_upload_url_rejects_a_non_image(owner, jusi):
+def test_avatar_upload_url_rejects_a_non_image(owner, duo_im):
     response = client_for(owner).post(
         f"{BASE}avatar-upload-url/",
         {"content_type": "application/zip", "size": 100},
@@ -397,7 +397,7 @@ def test_avatar_upload_url_rejects_a_non_image(owner, jusi):
     assert response.status_code == 400
 
 
-def test_avatar_upload_url_rejects_an_oversized_file(owner, jusi):
+def test_avatar_upload_url_rejects_an_oversized_file(owner, duo_im):
     response = client_for(owner).post(
         f"{BASE}avatar-upload-url/",
         {"content_type": "image/png", "size": 50 * 1024 * 1024},
@@ -406,7 +406,7 @@ def test_avatar_upload_url_rejects_an_oversized_file(owner, jusi):
     assert response.status_code == 400
 
 
-def test_avatar_upload_url_is_scoped_to_the_bot_prefix(owner, jusi):
+def test_avatar_upload_url_is_scoped_to_the_bot_prefix(owner, duo_im):
     with mock.patch("core.api.im_bots.utils.generate_bot_avatar_upload_url") as gen:
         gen.return_value = {"upload_url": "https://x", "object_key": "bot/abc.png"}
         response = client_for(owner).post(
@@ -427,7 +427,7 @@ def _install_for(owner) -> models.ImBotInstallation:
     return models.ImBotInstallation.objects.filter(cid=CID).latest("created_at")
 
 
-def test_the_owner_can_set_a_callback_url_and_a_secret_is_minted(owner, jusi):
+def test_the_owner_can_set_a_callback_url_and_a_secret_is_minted(owner, duo_im):
     install = _install_for(owner)
     """callback_secret 与 signing_secret 是**两把** —— 共用一把的话,任何能看到
     入站密钥的人都能伪造我们的出站调用。所以它是我们自己生成的,群主没填过。"""
@@ -453,7 +453,7 @@ def test_the_owner_can_set_a_callback_url_and_a_secret_is_minted(owner, jusi):
         ("ftp://ci.example.com/hook", "scheme"),
     ],
 )
-def test_a_blocked_callback_url_is_rejected_at_write_time(owner, jusi, url, code):
+def test_a_blocked_callback_url_is_rejected_at_write_time(owner, duo_im, url, code):
     install = _install_for(owner)
     """写入时就校验,群主当场看到报错 —— 而不是配完之后每次点击都静默失败。
 
@@ -472,7 +472,7 @@ def test_a_blocked_callback_url_is_rejected_at_write_time(owner, jusi, url, code
     assert install.callback_url == ""
 
 
-def test_changing_the_url_re_enables_a_self_disabled_callback(owner, jusi):
+def test_changing_the_url_re_enables_a_self_disabled_callback(owner, duo_im):
     install = _install_for(owner)
     """连续失败会自动停用。群主修好地址后必须能自己恢复,不然只能靠猜。"""
     install.callback_url = "https://old.example.com/hook"
@@ -490,7 +490,7 @@ def test_changing_the_url_re_enables_a_self_disabled_callback(owner, jusi):
     assert install.callback_failure_count == 0
 
 
-def test_the_callback_secret_is_never_serialized(owner, jusi):
+def test_the_callback_secret_is_never_serialized(owner, duo_im):
     install = _install_for(owner)
     """与 signing_secret 同档:要看得走单独的凭据接口。"""
     install.callback_url = "https://ci.example.com/hook"
@@ -500,7 +500,7 @@ def test_the_callback_secret_is_never_serialized(owner, jusi):
     assert "super-secret-callback-value" not in json.dumps(response.data)
 
 
-def test_the_callback_secret_can_actually_be_rotated(owner, jusi):
+def test_the_callback_secret_can_actually_be_rotated(owner, duo_im):
     """这把密钥原先**只能铸一次** —— 第一次配回调地址时生成,之后没有任何代码
     路径能改它。而设计文档里写着「轮换 = 断掉外部积累的行为画像」,等于承诺了
     一个做不到的动作。泄露之后只能做数据库手术。
@@ -522,7 +522,7 @@ def test_the_callback_secret_can_actually_be_rotated(owner, jusi):
     assert install.signing_secret
 
 
-def test_rotating_the_callback_secret_changes_every_pseudonym(owner, jusi):
+def test_rotating_the_callback_secret_changes_every_pseudonym(owner, duo_im):
     """**这是特性,不是副作用**:假名派生自这把密钥,所以轮换 = 让外部服务已经
     攒下的行为画像整体作废。代价是对方按 ``actor.id`` 做的去重和限流要重来 ——
     所以确认文案必须说这件事,不能只说「旧签名会失效」。
@@ -540,7 +540,7 @@ def test_rotating_the_callback_secret_changes_every_pseudonym(owner, jusi):
     assert bot_callback.actor_pseudonym(install.callback_secret, owner.pk) != before
 
 
-def test_rotating_without_a_callback_configured_is_a_404_not_a_fresh_key(owner, jusi):
+def test_rotating_without_a_callback_configured_is_a_404_not_a_fresh_key(owner, duo_im):
     """没配地址时这把密钥根本没铸出来,没有可轮换的东西。
 
     这里铸一把新的会更糟:群主会拿到一个看起来能用、实际上永远不会被用到的
@@ -556,7 +556,7 @@ def test_rotating_without_a_callback_configured_is_a_404_not_a_fresh_key(owner, 
     assert install.callback_secret == ""
 
 
-def test_rotating_writes_an_audit_row_saying_which_key(owner, jusi):
+def test_rotating_writes_an_audit_row_saying_which_key(owner, duo_im):
     """复用 BOT_SECRET_RESET(新动作要迁移),用 metadata 记「哪一把」。"""
     install = _install_for(owner)
     install.callback_url = "https://ci.example.com/hook"
@@ -573,7 +573,7 @@ def test_rotating_writes_an_audit_row_saying_which_key(owner, jusi):
     assert install.callback_secret not in json.dumps(row.metadata)
 
 
-def test_sending_the_clickers_name_is_off_until_the_owner_turns_it_on(owner, jusi):
+def test_sending_the_clickers_name_is_off_until_the_owner_turns_it_on(owner, duo_im):
     install = _install_for(owner)
     """webhook 是群主配的,但点按钮的是每个成员。"""
     assert install.callback_include_identity is False
@@ -639,7 +639,7 @@ def _with_callback(owner) -> models.ImBotInstallation:
         ("something-new", "refused"),
     ],
 )
-def test_the_owner_sees_a_bucket_not_the_raw_category(owner, jusi, category, bucket):
+def test_the_owner_sees_a_bucket_not_the_raw_category(owner, duo_im, category, bucket):
     """群主看到的每一档都要对应一个不同的动作:等一会儿 / 找对方 / 查网络 /
     改地址。而**绝不外露上游响应原文** —— 那是 SSRF 的信息回传通道。"""
     install = _with_callback(owner)
@@ -648,7 +648,7 @@ def test_the_owner_sees_a_bucket_not_the_raw_category(owner, jusi, category, buc
     assert response.data[0]["callback_last_error"] == bucket
 
 
-def test_a_later_success_clears_the_earlier_failure(owner, jusi):
+def test_a_later_success_clears_the_earlier_failure(owner, duo_im):
     """看的是**最近一次回调的结果**,不是「最近一次失败」 —— 否则上一次已经
     成功了还挂着三天前的「超时」,群主会去改一个其实没坏的地址。"""
     install = _with_callback(owner)
@@ -658,7 +658,7 @@ def test_a_later_success_clears_the_earlier_failure(owner, jusi):
     assert response.data[0]["callback_last_error"] == ""
 
 
-def test_a_pending_callback_that_never_came_back_reads_as_a_timeout(owner, jusi):
+def test_a_pending_callback_that_never_came_back_reads_as_a_timeout(owner, duo_im):
     """Celery 停摆时那些行永远不会变成 failed。群主看到的必须是「超时」而不是
     「一切正常」 —— 这就是惰性判定不引入 beat schedule 的兑现点。"""
     install = _with_callback(owner)
@@ -667,7 +667,7 @@ def test_a_pending_callback_that_never_came_back_reads_as_a_timeout(owner, jusi)
     assert response.data[0]["callback_last_error"] == "timeout"
 
 
-def test_a_callback_still_in_flight_is_not_a_failure(owner, jusi):
+def test_a_callback_still_in_flight_is_not_a_failure(owner, duo_im):
     install = _with_callback(owner)
     _clicked(install, state="pending", age_seconds=5, mid=9005)
     response = client_for(owner).get(f"{BASE}?cid={CID}")
@@ -675,7 +675,7 @@ def test_a_callback_still_in_flight_is_not_a_failure(owner, jusi):
 
 
 def test_the_owner_can_read_the_callback_secret_so_the_receiver_can_verify_us(
-    owner, jusi
+    owner, duo_im
 ):
     """**没有这条,出站签名就只是装饰。** 我们给每次回调签了
     `X-WeMeet-Signature`,接收方拿不到密钥就验不了,只能退回「URL 保密」——
@@ -692,7 +692,7 @@ def test_the_owner_can_read_the_callback_secret_so_the_receiver_can_verify_us(
     assert response.data["secret"] == install.callback_secret
 
 
-def test_the_two_secrets_are_different_and_read_through_different_doors(owner, jusi):
+def test_the_two_secrets_are_different_and_read_through_different_doors(owner, duo_im):
     """入站密钥泄露 = 别人能冒充第三方往群里发;出站密钥泄露 = 别人能冒充我们
     去敲第三方。合并成一个接口会让它们一起被看到、一起记一条审计,而审计要
     回答的正是「谁看了哪一把」。"""
@@ -708,14 +708,14 @@ def test_the_two_secrets_are_different_and_read_through_different_doors(owner, j
 
 
 def test_reading_the_callback_secret_before_configuring_one_is_a_404_not_an_empty_string(
-    owner, jusi
+    owner, duo_im
 ):
     """空串会被当成一把合法密钥抄进对方的配置里。"""
     install = _install_for(owner)
     assert client_for(owner).get(f"{BASE}{install.pk}/callback-secret/").status_code == 404
 
 
-def test_non_owner_cannot_read_the_callback_secret(owner, member, jusi):
+def test_non_owner_cannot_read_the_callback_secret(owner, member, duo_im):
     install = _install_for(owner)
     client_for(owner).patch(
         f"{BASE}{install.pk}/",
@@ -727,7 +727,7 @@ def test_non_owner_cannot_read_the_callback_secret(owner, member, jusi):
     )
 
 
-def test_reading_the_callback_secret_is_audited(owner, jusi):
+def test_reading_the_callback_secret_is_audited(owner, duo_im):
     install = _install_for(owner)
     client_for(owner).patch(
         f"{BASE}{install.pk}/",
@@ -745,7 +745,7 @@ def test_reading_the_callback_secret_is_audited(owner, jusi):
 
 
 def test_members_get_null_for_the_callback_fields_like_every_other_credential(
-    owner, member, jusi
+    owner, member, duo_im
 ):
     """回调地址和失败分类都是配置,不是公共信息 —— 与 webhook_url 同档。"""
     install = _with_callback(owner)

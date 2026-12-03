@@ -8,10 +8,10 @@ export const hideConversation = async (cid: string): Promise<void> => {
   if (!cid) throw new Error('hideConversation: cid required')
 
   const baseURL = (
-    (import.meta.env.VITE_JUSI_IM_BASE_URL as string | undefined) ?? ''
+    (import.meta.env.VITE_DUO_IM_BASE_URL as string | undefined) ?? ''
   ).replace(/\/$/, '')
   if (!baseURL) {
-    throw new Error('VITE_JUSI_IM_BASE_URL is not configured')
+    throw new Error('VITE_DUO_IM_BASE_URL is not configured')
   }
 
   const { token } = await fetchImToken()

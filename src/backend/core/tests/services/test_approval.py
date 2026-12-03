@@ -2,7 +2,7 @@
 state machine, approver resolution (manager/head/role/user + org-owner fallback),
 and the best-effort SYSTEM→approver IM notification.
 
-JusiImAdminClient is mocked so the notification path runs without a real server.
+DuoImAdminClient is mocked so the notification path runs without a real server.
 """
 
 # pylint: disable=redefined-outer-name,unused-argument
@@ -27,10 +27,10 @@ from core.models import (
     OrgRoleChoices,
 )
 from core.services import approval
-from core.services.jusi_im import (
-    JusiImConversationResponse,
-    JusiImMessageResponse,
-    JusiImTokenResponse,
+from core.services.duo_im import (
+    DuoImConversationResponse,
+    DuoImMessageResponse,
+    DuoImTokenResponse,
 )
 from rest_framework import exceptions
 
@@ -39,17 +39,17 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def mock_im():
-    """Patch the lazily-imported JusiImAdminClient; make resolve + DM inert."""
-    with mock.patch("core.services.jusi_im.JusiImAdminClient") as ctor:
+    """Patch the lazily-imported DuoImAdminClient; make resolve + DM inert."""
+    with mock.patch("core.services.duo_im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
         instance.issue_token.side_effect = lambda external_id, ttl_seconds: (
-            JusiImTokenResponse(uid=f"imuid-{external_id}", token="t", expires_at=0)
+            DuoImTokenResponse(uid=f"imuid-{external_id}", token="t", expires_at=0)
         )
-        instance.create_direct.return_value = JusiImConversationResponse(
+        instance.create_direct.return_value = DuoImConversationResponse(
             cid="x", type="direct", owner_uid="x", members=[], created_at=0
         )
-        instance.post_message.return_value = JusiImMessageResponse(
+        instance.post_message.return_value = DuoImMessageResponse(
             mid=1, cid="x", sender_uid="sys", seq=1, ts=0
         )
         yield instance

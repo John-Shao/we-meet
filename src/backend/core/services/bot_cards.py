@@ -4,7 +4,7 @@
 ⚠️  本模块最重要的一条不变量:**按钮的 ``value`` 永远不进 body。**
 
 body 是全群可读的。外部服务往 value 里塞的东西(pipeline token、审批单号、
-内部 ID)一旦进了 body,就等于广播给了整个群,而且永久冻在消息历史和 jusi
+内部 ID)一旦进了 body,就等于广播给了整个群,而且永久冻在消息历史和 duo_im
 的全文索引里。客户端只拿 ``id``;value 由 [map_card] 单独返回,存服务端,
 点击时按 id 取。
 
@@ -441,7 +441,7 @@ def _warn(warnings: list[str], message: str) -> None:
 
 
 def card_plain(header: dict[str, Any] | None, blocks: list[dict[str, Any]]) -> str:
-    """卡片 → 纯文本。撑着会话预览、jusi 全文搜索、@我 检测,以及关键词闸门。
+    """卡片 → 纯文本。撑着会话预览、duo_im 全文搜索、@我 检测,以及关键词闸门。
 
     **按钮标签不进 plain**:它们是可点的控件不是话,进了预览会读成
     「构建失败 同意上线 查看日志」,像是机器人在念按钮。

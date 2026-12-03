@@ -17,7 +17,7 @@ from core.factories import (
     UserFactory,
 )
 from core.models import MeetingConversation, MeetingDoc, Summary, SummaryImDelivery
-from core.services.jusi_im import JusiImBadResponseError, JusiImUnreachableError
+from core.services.duo_im import DuoImBadResponseError, DuoImUnreachableError
 from core.services.meeting_summary import MeetingSummaryService
 
 pytestmark = pytest.mark.django_db
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def mock_admin_client():
-    with mock.patch("core.services.jusi_im.JusiImAdminClient") as ctor:
+    with mock.patch("core.services.duo_im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
         yield instance
@@ -126,7 +126,7 @@ def test_source_conversation_is_preferred_and_session_push_is_idempotent(
 
 @pytest.mark.parametrize(
     "error",
-    [JusiImUnreachableError("conn refused"), JusiImBadResponseError("bad response")],
+    [DuoImUnreachableError("conn refused"), DuoImBadResponseError("bad response")],
 )
 def test_source_failure_does_not_mark_summary_as_pushed(
     error, mock_admin_client, meeting_assistant
@@ -179,7 +179,7 @@ def test_partial_dm_failure_retries_only_the_pending_recipient(
     def deliver(client, assistant, user, body, **kwargs):
         attempts[user.id] += 1
         if user == failing_user and attempts[user.id] == 1:
-            raise JusiImUnreachableError("temporary")
+            raise DuoImUnreachableError("temporary")
         return f"cid-{user.id}", mock.Mock()
 
     with mock.patch(
@@ -248,10 +248,10 @@ def test_skips_failed_or_already_pushed_summary(mock_admin_client, meeting_assis
     post_direct.assert_not_called()
 
 
-def test_skips_when_jusi_im_unconfigured(
+def test_skips_when_duo_im_unconfigured(
     mock_admin_client, meeting_assistant, settings
 ):
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
     room, summary, _ = _session_summary(user_count=1)
 
     with mock.patch("core.services.meeting_summary.im_bots.post_direct") as post_direct:

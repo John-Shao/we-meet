@@ -5,7 +5,7 @@
 >
 > 涉及三个仓库：
 > - `we-meet/we-meet`（meet 前后端 + 线上 Keycloak compose + `deploy/aliyun/keycloak/` bootstrap 脚本 + `build-and-push.sh`）
-> - `we-meet/keycloak-phone-auth`（KC 手机验证码认证器插件副本；原 `Meeting/keycloak-phone-auth` 供 jusi、保持不动）
+> - `we-meet/keycloak-phone-auth`（KC 手机验证码认证器插件副本；原 `Meeting/keycloak-phone-auth` 供 duo-im-server、保持不动）
 > - `we-meet/we-meet-docs`（Docs 部署套件 `deploy/aliyun-docs/`）
 
 ## 实施结果（TL;DR）
@@ -86,7 +86,7 @@ curl -i -X POST https://meet.we-meet.online/keycloak-sms/send/ \
    ```
 3. **`compose.yaml`**：`image` 指向该 CR tag，`command: [start, --optimized]`。ECS 只 `docker compose pull && up -d`（秒起、不 build、不 OOM）。
 
-> 版本：Dockerfile `ARG KC_VERSION=25.0`（对齐线上 `id.we-meet.online`）。原 `Meeting/keycloak-phone-auth` 停在 KC26 供 jusi，两副本独立。
+> 版本：Dockerfile `ARG KC_VERSION=25.0`（对齐线上 `id.we-meet.online`）。原 `Meeting/keycloak-phone-auth` 停在 KC26 供 duo-im-server，两副本独立。
 
 ---
 

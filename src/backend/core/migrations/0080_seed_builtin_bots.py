@@ -1,14 +1,14 @@
 # Data migration — 群机器人: seed the three built-in assistant identities.
 #
 # These give the notifications we already send a face. Today 会议纪要 / 日程变更 /
-# 审批 all arrive from jusi's all-zero SYSTEM uid, which both clients render as a
+# 审批 all arrive from duo_im's all-zero SYSTEM uid, which both clients render as a
 # centred grey bar with no avatar and no name — fine for "张三 退出群聊", wrong
 # for "your meeting minutes are ready".
 #
 # Only the *identity* is seeded here. Two things are deliberately left out:
 #
-#   - ``im_uid``: minting one is an HTTP call to jusi, and this migration runs in
-#     the helm pre-upgrade job where jusi may not be reachable yet. It is minted
+#   - ``im_uid``: minting one is an HTTP call to duo_im, and this migration runs in
+#     the helm pre-upgrade job where duo_im may not be reachable yet. It is minted
 #     lazily on first use and backfilled (core.services.im_bots.resolve_bot_uid).
 #   - ``ImBotInstallation`` rows: a built-in bot joins a conversation the first
 #     time it has something to say there, not upfront for every group that ever

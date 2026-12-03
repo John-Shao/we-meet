@@ -13,7 +13,7 @@
 | we-meet | `aliyun-dev`，功能代码至 `9cd6d38e`，再取本交接文档所在最新提交 | API、Web、Celery、Agent、Helm |
 | we-meet-android | `main`，`76c97d32` | 原生记录、录音、翻译、纪要及账号隔离 |
 | we-meet-docs | `docs-dev`，`bf2a0636` 或兼容后续版本 | 独立文档幂等创建与结果查询 |
-| jusi-light-im | `main`，`99c90e3` 或兼容后续版本 | 通知幂等回执与结果查询 |
+| duo-im-server | `main`，`99c90e3` 或兼容后续版本 | 通知幂等回执与结果查询 |
 
 1. 在测试环境备份并演练迁移。Meet 执行完整迁移链到 `core.0178_capture_translation_archives`；Docs 包含 `core.0037_server_document_creation`；IM 包含迁移 `011`。按各仓库既有发布流程执行，不能只套用最后一项迁移。
 2. 先部署 Docs/IM 兼容接口，再部署 Meet API、Celery Worker 和 Beat。Beat 的 `core.tasks.summary_versions.tick_record_summaries` 承担调度、超时与恢复；能力开关必须同步到相应 Celery 进程。

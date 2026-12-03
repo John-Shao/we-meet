@@ -50,7 +50,7 @@ interface Person {
   uid: string
   /** 目录名(we-meet 侧)。 */
   name?: string
-  /** 群昵称(jusi roster 侧),应当盖过目录名。 */
+  /** 群昵称(duo-im-server roster 侧),应当盖过目录名。 */
   nickname?: string
   /** roster 里的 role —— 刻意可以与 `ownerUid` 不一致,见「群主徽章」那条。 */
   role?: string

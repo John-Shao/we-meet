@@ -9,7 +9,7 @@ import { fetchCardStates, type CardState } from '../api/cardStates'
  *
  * ## 两个来源,一条合并规则
  *
- * 1. **消息流回放** —— `card-state` 是真实的 jusi 消息(只是不自成一行),
+ * 1. **消息流回放** —— `card-state` 是真实的 duo-im-server 消息(只是不自成一行),
  *    所以它随 ws 到达、随历史加载出现。与表情回应的 `reactionsByMid` 是
  *    同一手法。
  * 2. **批量兜底** —— 往上翻到一张老卡时,它的 `card-state` 可能落在已加载

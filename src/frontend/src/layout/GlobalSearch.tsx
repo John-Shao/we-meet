@@ -185,7 +185,7 @@ interface MeetingResult {
   target: string // id (recent) or slug (scheduled)
 }
 
-// 分类标签(飞书式):缩小搜索范围。联系人 + 会议 + 消息(P1-M1,jusi p15
+// 分类标签(飞书式):缩小搜索范围。联系人 + 会议 + 消息(P1-M1,duo-im-server p15
 // 服务端全文检索经 /im/search 代理)+ 文档(P1-4 搜索入口统一 M1,Docs s2s
 // 代理)+ AI 问答(P1-4,config flag 控显隐)。
 // 类型定义在 globalSearchBus.ts —— 外部要按分类打开面板(云文档转发过来的搜索
@@ -302,7 +302,7 @@ export const SearchPalette = ({
   const members = ql && showContacts ? selectable : []
 
   // 消息全文搜索(P1-M1):≥2 字才发起(与服务端校验一致);「全部」下取少量,
-  // 「消息」标签下取满页。命中的发送者(jusi uid)批量解析成显示名。
+  // 「消息」标签下取满页。命中的发送者(duo-im-server uid)批量解析成显示名。
   const rawQ = query.trim()
   const msgSearchEnabled = showMessages && rawQ.length >= 2
   const { data: msgData, isFetching: msgFetching } = useQuery({
@@ -1039,7 +1039,7 @@ const AiPanel = ({
           {state.error === '429' ? t('search.aiQuota') : t('search.aiError')}
         </div>
       )}
-      {/* M2 拍板③:IM 源缺席弱提示(jusi 不可达/无 IM 身份),不弹窗不报错。 */}
+      {/* M2 拍板③:IM 源缺席弱提示(duo-im-server 不可达/无 IM 身份),不弹窗不报错。 */}
       {settled && state.sources.im === 'skipped' && !state.degraded && (
         <div
           className={css({

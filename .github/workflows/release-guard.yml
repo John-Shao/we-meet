@@ -229,7 +229,7 @@ jobs:
         working-directory: .
         run: >-
           docker build
-          --build-arg VITE_JUSI_IM_BASE_URL=https://im.we-meet.online
+          --build-arg VITE_DUO_IM_BASE_URL=https://im.we-meet.online
           --file src/frontend/Dockerfile
           --target frontend-production
           --tag meet-frontend:release-guard .

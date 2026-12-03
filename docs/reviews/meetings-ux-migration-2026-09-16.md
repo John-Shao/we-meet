@@ -875,7 +875,7 @@ TitleBar 的三条规则（写死在共享件里）：① 标题与备注同一�
   就会红）；并新增一段**真实浏览器**检查：夹具 `scripts/harness/title-bar-panels.tsx`
   挂起「外部联系人」面板，量标题栏 57px、标题与长备注**同一行**、备注不越出标题栏且在
   「添加」按钮左侧。截图 `test-results/title-bar-contacts-panels.png`。
-  （「我的群组」依赖 IM SDK，dev 环境没有 `VITE_JUSI_IM_BASE_URL` 会直接抛错，由 jsdom 覆盖。）
+  （「我的群组」依赖 IM SDK，dev 环境没有 `VITE_DUO_IM_BASE_URL` 会直接抛错，由 jsdom 覆盖。）
 - `ContactsRoute.test.tsx` 的群组视图用例补断言：标题栏的 `title-bar-title` /
   `title-bar-meta` 分别是「我的群组」与群组总数（备注不再另起一行）。
 - 全量 `vitest` 162 文件 / 1043 条、lint / prettier / color / foundation / `tsc -b` /

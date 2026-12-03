@@ -1,7 +1,7 @@
 # P10 — 组织架构深化（生命周期 / 字段体系 / 授权 / 部门群）
 
 **状态**：📐 设计中，未开工。本文为**设计先行**文档（约定见 P2 起的流程），拍板后按 M1→M2→M3 实施。
-**范围**：we-meet 后端 Django + 前端 React（C 端 + M 端）+ Android；部门群一节涉及 jusi-light-im（仅调用既有 admin API，不改 jusi）。
+**范围**：we-meet 后端 Django + 前端 React（C 端 + M 端）+ Android；部门群一节涉及 duo-im-server（仅调用既有 admin API，不改 duo-im-server）。
 **前置**：P1 组织地基（`Organization`/`Department`/`Membership`/`get_teams()`/通讯录只读 API/`IsOrgAdmin`）已上线；M 端 `/admin` 5 个页面已上线。
 **触发**：2026-08-01 对飞书管理后台「组织架构」逐屏调研（企业概览 / 成员与部门 / 角色管理 / 单位管理 / 用户组管理 / 字段配置 / 人事企业版）后的差距规划。
 **后续**：飞书的**邀请成员**（邀请码 / 链接 / 二维码 + 申请列表 + 审批）与本文的「添加成员」是两套机制，另见 [`p10b-invitation-system.md`](./p10b-invitation-system.md)（M4，设计待拍板）。
@@ -53,8 +53,8 @@ P1 把组织架构从零建到了「能画一棵树」：部门树（邻接表 +
 | F7 | **`resolve_users` / `resolve_subs` 只解析 `status=ACTIVE`** | `core/api/im.py:151`、`:202` | 离职一旦落地，历史消息里离职者的名字立刻退化成裸 uid。**必须与离职流程同期修** |
 | F8 | **`conversations_update` 从零重建 meta** | `core/api/im.py:620-629`（注释即"Build the complete meta"，只写 `name`/`description`） | 部门群上线后，群主改一次群名就抹掉 `kind`/`dept_id` 标识 |
 | F9 | 三条链路已按 `status=ACTIVE` 过滤 | `core/api/directory.py:34`(`get_caller_organization`)、`:238`(成员列表)、`:394`(星标)；`core/models.py:283`(`get_teams`) | **离职落地成本极低**：把 status 置 `left`，通讯录消失 / 团队授权失效 / org-scoped API 返空**全部零改动自动正确**。且已有测试在用 LEFT 验证过滤行为（`core/tests/test_api_directory_contact_prefs.py:174`） |
-| F10 | jusi 有 `RoleAdmin` + `MemberRepo.SetRole` 但**无 HTTP 路由** | `jusi-light-im/internal/domain/conv/conversation.go:39`、`internal/storage/pg/members.go:219` | 群管理员第三级 = 跨仓改造，**可独立延期**，不阻塞部门群 |
-| F11 | `ConversationSummary.meta` 已透传双端 SDK | `jusi-light-im/sdk/web/dist/index.d.ts:268` — `meta: unknown` | 部门群标识客户端直接读 meta，无需新接口 |
+| F10 | duo-im-server 有 `RoleAdmin` + `MemberRepo.SetRole` 但**无 HTTP 路由** | `duo-im-server/internal/domain/conv/conversation.go:39`、`internal/storage/pg/members.go:219` | 群管理员第三级 = 跨仓改造，**可独立延期**，不阻塞部门群 |
+| F11 | `ConversationSummary.meta` 已透传双端 SDK | `duo-im-server/sdk/web/dist/index.d.ts:268` — `meta: unknown` | 部门群标识客户端直接读 meta，无需新接口 |
 | F12 | 三个零引用字段 | `Organization.primary_domain`（`models.py:1902`，help_text 承诺"按邮箱域自动归置"但无任何逻辑读它）、`Membership.employee_no`（`:2026`）、`Department.head`（双端 DTO 都有、UI 零使用） | 三个"白捡"的低成本高价值激活点 |
 
 ---
@@ -93,7 +93,7 @@ P1 把组织架构从零建到了「能画一棵树」：部门树（邻接表 +
 | **D16** | `dept_admin` 死枚举 | **不复活为判定依据**，转为内置角色 `AdminRole`；枚举保留但标 deprecated（不删，避免 `CharField(choices)` 校验炸历史行） | 若 `dept_admin` 继续是判定依据，就有了两个权限语义源（枚举 + 角色表），必然分叉 |
 | **D17** | `IsOrgAdmin` 演进 | **保留原类行为不变**，旁挂 `HasOrgPermission(perm)` + `OrgAdminContext`（一次 JOIN 拉全，挂 `request`） | 现有 6 个 admin 模块零改动，新端点用新权限类，风险可控 |
 | **D18** | 部门群同步机制 | **显式 service 调用 + `DeptGroupSyncJob` outbox 表**，不用 signals | signals 会**静默漏掉**两条最关键的批量写路径：`admin_org.py:318` 删部门时的 `members.update(department=target)`、`move` 动作（`:333`）重写子树的 `.update()`——`QuerySet.update()` **完全不触发 signals**。且全仓零 signals，`transaction.on_commit` 是既定范式（`core/services/calendar_im_notify.py` 就是这么调的），不引入第二套隐式控制流 |
-| **D19** | 部门群 cid | 确定性 `uuid5(NAMESPACE_OID, "jusi-light-im:dept:<dept_id>")`，镜像 `MeetingConversation.cid_for_room()`（`core/models.py:1803`） | 幂等（jusi `Create` 是 CreateOrGet）；且 **cid 绑 id 不绑 path → 移动部门无需动群** |
+| **D19** | 部门群 cid | 确定性 `uuid5(NAMESPACE_OID, "duo-im-server:dept:<dept_id>")`，镜像 `MeetingConversation.cid_for_room()`（`core/models.py:1803`） | 幂等（duo-im-server `Create` 是 CreateOrGet）；且 **cid 绑 id 不绑 path → 移动部门无需动群** |
 | **D20** | 部门群默认策略 | 三级默认关 + **只在成员关系变更时加人，绝不 reconcile-add** | 用户手动退群后被系统拉回是飞书高频吐槽点。有了"绝不 reconcile-add"这条约束，**连 opt-out 表都不需要**——省一张表、省一条 API |
 | **D21** | 离职时 `department` | **保留 FK + 冻结 `left_snapshot`，但清 `is_primary=False`** | 履历完整（snapshot 给列表用，FK 给统计用）；权限已由 `status` 关死，保留 FK 无安全影响；不清 `is_primary` 会让 `unique(user, organization) where is_primary` 挡住复职 |
 | **D22** | Keycloak 离职处理 | **禁用（`enabled: false`）而非删除**；best-effort，失败打红标不回滚事务 | `core/services/deregistration.py` 那条删除路径会让审计日志、纪要、文档作者里的 `sub` 全部解析不到，历史面目全非。禁用即刻阻断登录且可逆（复职一键恢复） |
@@ -397,7 +397,7 @@ group_sync_error    = CharField(200, blank=True, default="")
 
 @staticmethod
 def cid_for_department(department_id) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_OID, f"jusi-light-im:dept:{department_id}"))
+    return str(uuid.uuid5(uuid.NAMESPACE_OID, f"duo-im-server:dept:{department_id}"))
 
 class DeptGroupSyncJob(BaseModel):
     department      = FK(Department, CASCADE, related_name="sync_jobs")
@@ -413,7 +413,7 @@ class DeptGroupSyncJob(BaseModel):
                                         name="dept_group_job_one_pending_per_kind")]
 ```
 
-**那个部分唯一约束是防调用风暴的核心**：批量导入 100 人进同一部门 → `get_or_create` 出**一个** pending `members` job，payload 的 `add_user_ids` 累积合并 → worker 一次 `add_members(cid, [100 个 uid])` = **1 次 jusi 调用**，不是 100 次。
+**那个部分唯一约束是防调用风暴的核心**：批量导入 100 人进同一部门 → `get_or_create` 出**一个** pending `members` job，payload 的 `add_user_ids` 累积合并 → worker 一次 `add_members(cid, [100 个 uid])` = **1 次 duo-im-server 调用**，不是 100 次。
 
 ---
 
@@ -473,7 +473,7 @@ meta 形状：`{"name": …, "kind": "department", "dept_id": …, "org_id": …
 - 中间失败 → 人同时在 A、B 两群：用户看到一个多余的群，能自己退，**无信息损失**
 - 反过来（先 remove）中间失败 → 人不在任何部门群：**静默失联，没人会发现**
 
-顺序不是随意的，注释里要写清楚。退避 `next_attempt_at = now + 2^attempts × 30s`，`attempts >= 5` 置 `done_at` + 写 `last_error` + `record_audit(DEPT_GROUP_SYNC_FAILED)`，管理端在部门行显示「同步异常」角标 + 重试按钮。**不无限重试**（jusi 挂一晚上会攒出几万次调用）。
+顺序不是随意的，注释里要写清楚。退避 `next_attempt_at = now + 2^attempts × 30s`，`attempts >= 5` 置 `done_at` + 写 `last_error` + `record_audit(DEPT_GROUP_SYNC_FAILED)`，管理端在部门行显示「同步异常」角标 + 重试按钮。**不无限重试**（duo-im-server 挂一晚上会攒出几万次调用）。
 
 **离职只移除部门群，不碰临时群/私聊**——临时群是用户自己的社交图，管理员无权代为退出；私聊历史是资产。
 
@@ -658,7 +658,7 @@ GET  /admin/stats/activity/?days=30 · /admin/stats/ai-usage/ · GET/PUT /admin/
 
 **消息侧其他**：
 - **@部门**（P1，零新模型）：`@` 候选列表加"部门"段（数据来自已有的 `/directory/departments/`），**发送时客户端展开**成员 uid 写进 mention 结构、显示层仍是一个 `@研发部` chip；**上限 200**，超限提示"该部门人数超过 200，请 @ 具体成员"；"屏蔽@所有人"的既有开关语义要扩展成也屏蔽 @部门（否则是绕过口）
-- **群管理员第三级**（P2）：**阻塞于 jusi 加 role 路由**（F10，跨仓），可独立延期。与 `org_role` **刻意无关**——组织管理员不该能管你的私人群；唯一联系是部门群里 `Department.head` 与 org admin 为**隐式**群管理员（计算得出，不落库，这样 HR 换人不需要一个个群改）
+- **群管理员第三级**（P2）：**阻塞于 duo-im-server 加 role 路由**（F10，跨仓），可独立延期。与 `org_role` **刻意无关**——组织管理员不该能管你的私人群；唯一联系是部门群里 `Department.head` 与 org admin 为**隐式**群管理员（计算得出，不落库，这样 HR 换人不需要一个个群改）
 - **组织变更系统消息**（P3）：只做部门群内 join/leave 的 `system` 消息，**不做私聊 DM 通知组织变更**（那是骚扰——用户的部门变了，他自己知道）
 
 ### 7.4 M 端入口与路径（F1 后续）
@@ -744,7 +744,7 @@ GET  /admin/stats/activity/?days=30 · /admin/stats/ai-usage/ · GET/PUT /admin/
 | R18 | **活跃埋点写放大** | middleware 每请求写 DB → 高频 IM 轮询能把 DB 打爆 | Redis `cache.add` 5 分钟去重 + Celery 异步 + `F()` 原子自增 |
 | R19 | **i18n 债** | 新增 4 页 × 5 语言（fr/de/nl 是 La Suite Meet upstream 遗产） | 原对策：新增 admin 文案只保 **zh/en** 高质量，fr/de/nl 走 i18next fallback 到 en，**不做机翻**（会污染 upstream 人工翻译），PR 说明中注明以免 CI i18n 检查误判。**该对策已于 2026-10-09 被推翻并还清**——它建立在一个不成立的前提上，详见下方「R19 落账」 |
 | R20 | **无 celery beat**（F5） | 活跃/审计保留期清理、`AIQuota.used_units` 校准都没有定时器 | 挂在写路径上概率触发（1/1000），符合项目既有现状零新增基础设施。真需要定时器时再独立决策引入 `django-celery-beat` |
-| R21 | **jusi 跨仓依赖**（F10） | 群管理员需要 jusi 新增 role 路由 | 该项独立可延，**不阻塞部门群**（部门群只用已有的 create/add/remove/update_meta） |
+| R21 | **duo-im-server 跨仓依赖**（F10） | 群管理员需要 duo-im-server 新增 role 路由 | 该项独立可延，**不阻塞部门群**（部门群只用已有的 create/add/remove/update_meta） |
 
 ### R19 落账：Web 端五语言文案补齐（2026-10-09）
 
@@ -814,7 +814,7 @@ GET  /admin/stats/activity/?days=30 · /admin/stats/ai-usage/ · GET/PUT /admin/
 | 组织未开启「证件」分组 | M 端连入口都不渲染；架构测试断言敏感字段名不出现在任何 `/directory/*` 响应 |
 | 离职 180 天后 | `MemberSensitiveProfile` 已清空，L1/L2 履历仍在 |
 | 搜索「zs」 | 命中「张三」（拼音首字母） |
-| 新建部门勾「创建部门群」 | jusi 里出现群且成员正确 |
+| 新建部门勾「创建部门群」 | duo-im-server 里出现群且成员正确 |
 | 成员换部门 | 30s 内群成员自动同步（先加 B 后移 A）；成员离职 → 自动移出所有部门群 |
 | 群主试图改部门群名 | 被拒并提示「部门群名称由管理员在组织架构中修改」；`meta.kind`/`dept_id` 未被抹掉 |
 | Dashboard | 昨日活跃人数/活跃率与 5 条模块趋势线，数字与手动 SQL 一致；AI 额度到 80% 出 Banner；`hard_stop=True` 时超额调用 429 |

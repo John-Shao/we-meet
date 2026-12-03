@@ -161,8 +161,8 @@ build_one() {
   want "$short" || return 0
   local img="${VOLC_CR_REGISTRY}/${VOLC_CR_NAMESPACE}/meet-${short}:${IMAGE_TAG}"
 
-  # ---- frontend special-case: pass VITE_JUSI_IM_BASE_URL build-arg ----
-  # jusi-light-im SDK 现在从 npm registry 装 (@jusi/light-im-sdk@0.1.0-alpha.x),
+  # ---- frontend special-case: pass VITE_DUO_IM_BASE_URL build-arg ----
+  # duo-im-server SDK 现在从 npm registry 装 (@jusi/light-im-sdk@0.1.0-alpha.x),
   # 不再需要 BuildKit --build-context 暴露 sibling repo. 这里只注入 vite 的
   # build-time env (见下方 frontend 分支).
   local extra=()
@@ -177,9 +177,9 @@ build_one() {
 
   if [[ "$short" == "frontend" ]]; then
     # vite 把 VITE_* env 在 build 时内联进 bundle (不是 K8s 运行时 env).
-    # 默认指向 aliyun-prod 的 IM ECS; 自定义部署 export VITE_JUSI_IM_BASE_URL=...
-    extra=(--build-arg "VITE_JUSI_IM_BASE_URL=${VITE_JUSI_IM_BASE_URL:-https://im.we-meet.online}")
-    echo "  using --build-arg VITE_JUSI_IM_BASE_URL=${VITE_JUSI_IM_BASE_URL:-https://im.we-meet.online}"
+    # 默认指向 aliyun-prod 的 IM ECS; 自定义部署 export VITE_DUO_IM_BASE_URL=...
+    extra=(--build-arg "VITE_DUO_IM_BASE_URL=${VITE_DUO_IM_BASE_URL:-https://im.we-meet.online}")
+    echo "  using --build-arg VITE_DUO_IM_BASE_URL=${VITE_DUO_IM_BASE_URL:-https://im.we-meet.online}"
   fi
 
   echo

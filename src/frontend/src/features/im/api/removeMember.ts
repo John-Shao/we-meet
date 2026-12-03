@@ -4,7 +4,7 @@ import type { ImRemoveMemberResponse } from './ApiIm'
 
 /**
  * POST /api/v1.0/im/conversations/remove-member (P9 踢人). Owner-only — the
- * backend verifies the caller is the group owner via jusi's member roster.
+ * backend verifies the caller is the group owner via duo-im-server's member roster.
  */
 export const removeMember = (
   cid: string,

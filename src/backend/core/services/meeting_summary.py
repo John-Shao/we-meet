@@ -573,13 +573,13 @@ class MeetingSummaryService:
         client, assistant, room: Room, summary: Summary, cid: str, body: str
     ) -> bool:
         """Deliver one summary to its source conversation."""
-        from core.services.jusi_im import JusiImServiceError
+        from core.services.duo_im import DuoImServiceError
 
         try:
             im_bots.post_as(
                 client, assistant, cid, body, content_type=im_cards.RICH_CARD
             )
-        except JusiImServiceError as exc:
+        except DuoImServiceError as exc:
             logger.warning(
                 "Meeting summary source push failed for room %s: %s", room.id, exc
             )
@@ -598,7 +598,7 @@ class MeetingSummaryService:
         self, client, assistant, summary: Summary, body: str
     ) -> None:
         """DM actual users, retrying only ledger rows that are still pending."""
-        from core.services.jusi_im import JusiImServiceError
+        from core.services.duo_im import DuoImServiceError
 
         recipients = self._participant_users(summary)
         if not recipients:
@@ -623,7 +623,7 @@ class MeetingSummaryService:
                     delivery.save(update_fields=["last_error", "updated_at"])
                     continue
                 cid, _ = result
-            except JusiImServiceError as exc:
+            except DuoImServiceError as exc:
                 delivery.last_error = str(exc)[:2000]
                 delivery.save(update_fields=["last_error", "updated_at"])
                 logger.warning(
@@ -668,26 +668,26 @@ class MeetingSummaryService:
           - the summary did NOT succeed (status != SUCCESS)
           - a legacy summary has no session/source conversation
           - the summary was already pushed once (idempotent — im_pushed_at != None)
-          - JUSI_IM_CONFIGURATION is not configured
+          - DUO_IM_CONFIGURATION is not configured
 
         Transport failures DO NOT raise: by design, the summary is the canonical
         artefact; the IM push is a courtesy nudge.
         """
-        from core.services.jusi_im import JusiImAdminClient
+        from core.services.duo_im import DuoImAdminClient
 
         if summary.status != Summary.Status.SUCCESS or summary.im_pushed_at is not None:
             return
 
-        cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+        cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
         if not cfg or not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
-            logger.info("P5 summary push skipped: JUSI_IM_CONFIGURATION incomplete")
+            logger.info("P5 summary push skipped: DUO_IM_CONFIGURATION incomplete")
             return
 
         # The rich card embeds the Docs action once the document has been
         # created and participant access has been granted.
         body = self._summary_rich_card_body(room, summary)
 
-        client = JusiImAdminClient(
+        client = DuoImAdminClient(
             api_url=str(cfg["api_url"]),
             admin_hmac_secret=str(cfg["admin_hmac_secret"]),
             timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),

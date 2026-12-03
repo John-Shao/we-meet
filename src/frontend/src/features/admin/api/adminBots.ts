@@ -7,14 +7,14 @@ import type { Paginated } from '@/api/Paginated'
  * 后端:`src/backend/core/api/admin_bots.py`。
  *
  * **刻意没有 create / update / destroy** —— 装机器人是群主在 C 端做的;删除
- * 要调 jusi remove_members 并在群里留痕。M 端的手段只有停用:可见、可逆。
+ * 要调 duo-im-server remove_members 并在群里留痕。M 端的手段只有停用:可见、可逆。
  * 密钥轮换也不给:那是无声的破坏(对方 CI 收到 400,群里什么都不显示)。
  */
 
 export interface AdminBot {
   id: string
   cid: string
-  /** 可能为空 —— jusi 没有 admin 读接口,投影是本表建立之后才开始攒的。 */
+  /** 可能为空 —— duo-im-server 没有 admin 读接口,投影是本表建立之后才开始攒的。 */
   conversation_name: string
   name: string
   kind: 'custom' | 'builtin'

@@ -19,7 +19,7 @@ import json
 import logging
 
 from core.services import im_bots, im_cards
-from core.services.jusi_im import JusiImServiceError
+from core.services.duo_im import DuoImServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 def broadcast(card, *, block: str, button_id: str, text: str) -> None:
     """把结果作为非冒泡控制消息广播回群里。
 
-    **只有 once 块走到这里** —— 「重跑」那类被点一百次不该在 jusi 里留一百条
+    **只有 once 块走到这里** —— 「重跑」那类被点一百次不该在 duo_im 里留一百条
     控制消息。
 
     失败只记日志不抛:点击已经记账了,广播是通知不是事实来源。客户端下次拉
@@ -51,7 +51,7 @@ def broadcast(card, *, block: str, button_id: str, text: str) -> None:
         im_bots.post_as(
             client, install.bot, card.cid, body, content_type=im_cards.CARD_STATE
         )
-    except JusiImServiceError:
+    except DuoImServiceError:
         logger.warning(
             "card-state broadcast failed mid=%s cid=%s", card.mid, card.cid,
             exc_info=True,

@@ -197,7 +197,7 @@ def test_each_session_summary_pushes_once_to_same_source_conversation(settings):
 
     assistant = mock.Mock()
     with (
-        mock.patch("core.services.jusi_im.JusiImAdminClient", return_value=client),
+        mock.patch("core.services.duo_im.DuoImAdminClient", return_value=client),
         mock.patch(
             "core.services.meeting_summary.im_bots.get_builtin",
             return_value=assistant,

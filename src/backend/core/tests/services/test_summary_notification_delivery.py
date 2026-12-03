@@ -132,8 +132,8 @@ def test_pre_send_recheck_blocks_revocation_or_changed_identity(
         elif change == "uid":
             models.User.objects.filter(pk=user.pk).update(im_uid=str(uuid.uuid4()))
         else:
-            settings.JUSI_IM_CONFIGURATION = {
-                **settings.JUSI_IM_CONFIGURATION,
+            settings.DUO_IM_CONFIGURATION = {
+                **settings.DUO_IM_CONFIGURATION,
                 "api_url": "https://other.invalid",
             }
         return ImDeliveryReceipt("not_found")

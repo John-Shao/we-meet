@@ -3,11 +3,11 @@
 > 状态：**已上线生产并实测通过（2026-08-05）**。
 >
 > 三仓 8 个 commit：
-> jusi-light-im `b74bfe5`（P23 `members.role='bot'`）；
+> duo-im-server `b74bfe5`（P23 `members.role='bot'`）；
 > we-meet `95d22cfc`（模型/协议/webhook 接收端）→ `910ef189`（管理 API、头像出图、内置助手）→ `2470acc3`（Web）→ `6e8c98cc`（显式声明 Pillow）→ `8e9aee92`（helm 补 `BOT_WEBHOOK_BASE_URL`）→ `4319bd6b`（头像出图两处线上缺陷）；
 > we-meet-android `c84b42f`。
 >
-> 上游设计文档：[`jusi-light-im/docs/phases/p23-bot-member-role.md`](https://github.com/John-Shao/jusi-light-im/blob/main/docs/phases/p23-bot-member-role.md)。
+> 上游设计文档：[`duo-im-server/docs/phases/p23-bot-member-role.md`](https://github.com/John-Shao/duo-im-server/blob/main/docs/phases/p23-bot-member-role.md)。
 > 二期见 [`p11b-im-group-bots-cards.md`](./p11b-im-group-bots-cards.md)。
 > 日程助手代理退群组织者见
 > [`p11c-calendar-assistant-proxy.md`](./p11c-calendar-assistant-proxy.md)。
@@ -31,10 +31,10 @@
 
 | # | 决策 | 理由 |
 |---|---|---|
-| **D1** | **webhook 请求体、签名算法、错误码与飞书逐字兼容** | 这是功能的意义所在——团队原本推飞书的 CI 发包脚本**改一个 URL** 就能同时推到 we-meet。签名是 `key=f"{ts}\n{secret}"`、`data=b""`、base64，`timestamp`/`sign` 在 JSON body 顶层（不是 header），与我们自家的 jusi/push HMAC **完全不同**，别「顺手统一」 |
+| **D1** | **webhook 请求体、签名算法、错误码与飞书逐字兼容** | 这是功能的意义所在——团队原本推飞书的 CI 发包脚本**改一个 URL** 就能同时推到 we-meet。签名是 `key=f"{ts}\n{secret}"`、`data=b""`、base64，`timestamp`/`sign` 在 JSON body 顶层（不是 header），与我们自家的 duo-im-server/push HMAC **完全不同**，别「顺手统一」 |
 | **D2** | **机器人不建 Django `User` 行**，独立 `ImBot` + `ImBotInstallation` 两张表 | `resolve_users`/`_org_users_by_ids` 用 `is_device=False` 过滤真人。机器人既要躲在那个标记后面（不进通讯录/选人器）又要能被 resolve（气泡要显示名字头像），自相矛盾 |
-| **D3** | 身份与安装**拆两张表** | jusi P23 之后 roster 不含机器人，「这个群有哪些机器人」只能本地回答；且内置助手是 **1 身份对 N 群** |
-| **D4** | jusi 侧新增 `members.role='bot'`（P23） | 机器人**必须是成员**，否则 `admin/messages.go` 把 sender 静默改写成全零 SYSTEM。但 roster / 成员数 / 群主继承三处排除它。`ListMemberUIDs` **刻意不排除**——扇出和 sender 校验都靠它 |
+| **D3** | 身份与安装**拆两张表** | duo-im-server P23 之后 roster 不含机器人，「这个群有哪些机器人」只能本地回答；且内置助手是 **1 身份对 N 群** |
+| **D4** | duo-im-server 侧新增 `members.role='bot'`（P23） | 机器人**必须是成员**，否则 `admin/messages.go` 把 sender 静默改写成全零 SYSTEM。但 roster / 成员数 / 群主继承三处排除它。`ListMemberUIDs` **刻意不排除**——扇出和 sender 校验都靠它 |
 | **D5** | **头像由服务端出图**，三端只读 `avatar_url` | 否则三端各实现一遍调色板，且离线推送没地方渲染。8 档色板存的是**下标** |
 | **D6** | 管理面走标准 REST `/api/v1.0/im/bots/` | 双端都要普通 CRUD；而 `core/api/im.py` 那批全是无 pk 的 `@action`，不适合带 id 的资源 |
 | **D7** | 权限 **owner-only**（建/改/删/看凭据），列表全体成员可读但凭据字段返回 `null` | webhook 是**往群里写**的凭据，「任何成员都能悄悄开一个」不成立；但「群里有什么在说话」大家都该看见 |
@@ -62,7 +62,7 @@
 
 三条约定：
 
-- **`plain` 是派生投影，客户端不得渲染它。** 它撑着三处零改动：会话列表预览、jusi 全文搜索的 tsvector 源、@我 检测。
+- **`plain` 是派生投影，客户端不得渲染它。** 它撑着三处零改动：会话列表预览、duo-im-server 全文搜索的 tsvector 源、@我 检测。
 - **`img` 降级成 `[图片]`** —— 机器人没有图片上传通道，`img_key` 永远 resolve 不出来。
 - **非 `http(s)` 的 `href` 退成纯文本**，保住字、去掉链接。一条 `javascript:` href 就是一个可点的攻击面，而 webhook 正文是外部可控的。双端各有单测守着（Web `richText.test.ts`、Android `RichTextParserTest`）。
 
@@ -86,17 +86,17 @@
 > UID 解析失败等无法确认的技术异常仍走 SYSTEM。详见
 > [`p11c-calendar-assistant-proxy.md`](./p11c-calendar-assistant-proxy.md)。
 
-日程卡片的主路径仍以**组织者身份**发送，那是 P8-UX 拍板的设计（见 [`p8-im-calendar-integration.md`](./p8-im-calendar-integration.md)）。只有 jusi 明确判定组织者已经退出来源群时才落到日程助手；拿不到 UID 等技术异常走 SYSTEM。**把主路径也改成助手是回归，不是统一。**
+日程卡片的主路径仍以**组织者身份**发送，那是 P8-UX 拍板的设计（见 [`p8-im-calendar-integration.md`](./p8-im-calendar-integration.md)）。只有 duo-im-server 明确判定组织者已经退出来源群时才落到日程助手；拿不到 UID 等技术异常走 SYSTEM。**把主路径也改成助手是回归，不是统一。**
 
-### R3 — 发布顺序：jusi 先升，we-meet 后升
+### R3 — 发布顺序：duo-im-server 先升，we-meet 后升
 
-反了的话 `add_bots` 被老 jusi 忽略 → 机器人不入群 → `POST /admin/messages` 把 sender **静默降级成全零 SYSTEM**，机器人消息全部退化成灰条，**且 HTTP 仍返回 200，没有任何报错**。
+反了的话 `add_bots` 被老 duo-im-server 忽略 → 机器人不入群 → `POST /admin/messages` 把 sender **静默降级成全零 SYSTEM**，机器人消息全部退化成灰条，**且 HTTP 仍返回 200，没有任何报错**。
 
-见 jusi P23 文档「兼容性」节。这条同样适用于以后任何「jusi 加字段、we-meet 用字段」的改动。
+见 duo-im-server P23 文档「兼容性」节。这条同样适用于以后任何「duo-im-server 加字段、we-meet 用字段」的改动。
 
 ### R4 — 投递后必须断言 `sender_uid`
 
-因为 R3 那个降级是静默的、没有异常可捕，`core/services/im_bots.py` 的 `post_as` 在投递**之后**比对 jusi 返回的 `sender_uid`。这是事后发现不是预防，但没有它就连事后都发现不了。改动投递路径时别把这个断言优化掉。
+因为 R3 那个降级是静默的、没有异常可捕，`core/services/im_bots.py` 的 `post_as` 在投递**之后**比对 duo-im-server 返回的 `sender_uid`。这是事后发现不是预防，但没有它就连事后都发现不了。改动投递路径时别把这个断言优化掉。
 
 ### R5 — 三层限流只有 settings 默认值，**没有写进 helm values**
 
@@ -106,9 +106,9 @@
 
 ### R6 — 迁移 `0080` 不触网、不写 `im_uid`
 
-迁移跑在 helm `pre-upgrade` hook 里，**那个时点 jusi 可能还不可达**。所以 `0080_seed_builtin_bots.py` 用确定性的 uuid5 主键种三个内置助手，绝不调用 jusi 铸造 uid。uid 是运行时惰性铸造的（`resolve_bot_uid`）。
+迁移跑在 helm `pre-upgrade` hook 里，**那个时点 duo-im 可能还不可达**。所以 `0080_seed_builtin_bots.py` 用确定性的 uuid5 主键种三个内置助手，绝不调用 duo-im 铸造 uid。uid 是运行时惰性铸造的（`resolve_bot_uid`）。
 
-配套：`resolve_bot_uid` 对 jusi 返回的 uid 做**长度校验**后才落库——`im_uid` 是 36 字符列，畸形响应原本会在别人的审批流程中途炸出 `DataError`。
+配套：`resolve_bot_uid` 对 duo-im-server 返回的 uid 做**长度校验**后才落库——`im_uid` 是 36 字符列，畸形响应原本会在别人的审批流程中途炸出 `DataError`。
 
 ### R7 — `avatar_key` 必须以 `bot/` 开头
 
@@ -140,15 +140,15 @@
 
 ⚠️ 标记的两处是 Android 的 `mergedTextOf` 和 `snippetOf`：它们带 `else -> ""`，**Kotlin 编译器不会提醒**。`MessageBubble` 的 sealed 分发会报错，那两处不会——漏了就是引用/合并转发拿到空快照。
 
-**预览短路必须在 parse 之前**：jusi 的 200 字截断会切坏 JSON，但服务端给的 `plain` 截断了仍是人话。先 parse 再短路 = 预览恒空。
+**预览短路必须在 parse 之前**：duo-im-server 的 200 字截断会切坏 JSON，但服务端给的 `plain` 截断了仍是人话。先 parse 再短路 = 预览恒空。
 
 ### R11 — `@所有人` 的 locale 限制（二期已部分治理）
 
 后端写进 `plain` 的 `AT_EVERYONE` 恒为中文 `@所有人`，而客户端的匹配词来自各自 locale 资源（Android `im_mention_everyone`：en=`Everyone`、de=`Alle`…）。所以**非中文用户对机器人的 @所有人 过去完全无感**。
 
-**当前状态**：Android 已改为**结构判定**（`at` 标签 `uid == "all"`），对全部 5 个语种成立（`we-meet-android` `60e12df`，二期 C2(a)）。**尚未治理**的是人手发的纯文本——`client.sendText()` 直连 jusi 不过后端，**没有任何服务端归一化点**，只能靠客户端别名集合，见二期 C2(b)。
+**当前状态**：Android 已改为**结构判定**（`at` 标签 `uid == "all"`），对全部 5 个语种成立（`we-meet-android` `60e12df`，二期 C2(a)）。**尚未治理**的是人手发的纯文本——`client.sendText()` 直连 duo-im-server 不过后端，**没有任何服务端归一化点**，只能靠客户端别名集合，见二期 C2(b)。
 
-另有一条已知遗留：jusi 侧完全不做 mention 判定，`mute_at_all` 是纯客户端标志——设了「@所有人不提示」的人**离线推送照样会被吵到**。
+另有一条已知遗留：duo-im-server 侧完全不做 mention 判定，`mute_at_all` 是纯客户端标志——设了「@所有人不提示」的人**离线推送照样会被吵到**。
 
 ### R12 — 降级路径的 `catch` 里至少要 `logger.error`
 
@@ -165,7 +165,7 @@
 
 ## 5. 三仓改动面
 
-### jusi-light-im（`b74bfe5`）
+### duo-im-server（`b74bfe5`）
 
 `schema/009_member_role_bot.sql` 放宽 `members_role_check` 并加 `members_cid_role_idx`；`ListMembers`/`EarliestOtherMember`/`array_agg`/两个群主转让函数加 `AND role <> 'bot'`；`addMembersRequest` 加 `AddBots`。详见上游 P23 文档。
 
@@ -199,7 +199,7 @@
 
 ## 6. 部署顺序
 
-1. **jusi 先升**（P23 + `009` 迁移）——见 R3
+1. **duo-im-server 先升**（P23 + `009` 迁移）——见 R3
 2. we-meet `helm upgrade`（**不是只换镜像**，否则不触发 migrate hook，`0079`/`0080` 会漏）
 3. Android 发包
 

@@ -117,7 +117,7 @@ def test_an_upstream_override_reaches_the_group_not_just_the_database(action):
     ],
 )
 def test_nothing_new_means_no_second_control_message(action, body, why):
-    """没改文案就别多播 —— 每一条 card-state 都是 jusi 里一条真实消息。"""
+    """没改文案就别多播 —— 每一条 card-state 都是 duo_im 里一条真实消息。"""
     with _delivered(body), mock.patch("core.services.card_state.broadcast") as broadcast:
         deliver_card_callback(str(action.pk))
 

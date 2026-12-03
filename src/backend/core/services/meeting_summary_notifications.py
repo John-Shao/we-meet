@@ -35,7 +35,7 @@ def _dispatch(pk):
 
 
 def _origins():
-    config = settings.JUSI_IM_CONFIGURATION or {}
+    config = settings.DUO_IM_CONFIGURATION or {}
     api_url = str(config.get("api_url", "")).rstrip("/")
     ImDeliveryClient(api_url, config.get("admin_hmac_secret", ""))
     base = str(settings.APPLICATION_BASE_URL or "").rstrip("/")

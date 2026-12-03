@@ -2,8 +2,8 @@
 Docs document (via the server-to-server create-for-owner endpoint), persist the
 MeetingDoc link, and grant the actual participants reader access.
 
-DocsClient (and JusiImAdminClient) are mocked so the test needs neither a running
-Docs server nor jusi-light-im.
+DocsClient (and DuoImAdminClient) are mocked so the test needs neither a running
+Docs server nor duo_im.
 """
 
 # pylint: disable=redefined-outer-name,unused-argument
@@ -48,8 +48,8 @@ def mock_docs_client():
 
 @pytest.fixture
 def mock_im_client():
-    """Patch JusiImAdminClient so the doc-link IM push is observable but inert."""
-    with mock.patch("core.services.jusi_im.JusiImAdminClient") as ctor:
+    """Patch DuoImAdminClient so the doc-link IM push is observable but inert."""
+    with mock.patch("core.services.duo_im.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
         yield instance

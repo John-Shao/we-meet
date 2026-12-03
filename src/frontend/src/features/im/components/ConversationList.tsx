@@ -38,7 +38,7 @@ interface Props {
    * cids whose direct peer has 他的消息特别提醒 on → 🔔 marker.
    *
    * ⚠️ Callers must exclude muted conversations: there the bypass cannot happen
-   * (jusi drops muted members before the push webhook), so a "will notify you"
+   * (duo-im-server drops muted members before the push webhook), so a "will notify you"
    * icon next to the 免打扰 dot would be a promise we do not keep.
    */
   specialAlertCids?: Set<string>

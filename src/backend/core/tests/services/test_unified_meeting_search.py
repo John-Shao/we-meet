@@ -31,7 +31,7 @@ def summary_enabled(settings):
     settings.MEETING_VERSIONED_SUMMARY_ENABLED = True
     settings.MEETING_SUMMARY_REVIEW_ENABLED = True
     settings.DASHSCOPE_API_KEY = "test-provider"
-    settings.JUSI_IM_CONFIGURATION = {}
+    settings.DUO_IM_CONFIGURATION = {}
 
 
 def test_online_sources_use_record_permissions_and_date_range():

@@ -29,12 +29,12 @@ from django.conf import settings
 
 from core.services import im_bots, im_cards
 from core.services.im_provisioning import resolve_uid
-from core.services.jusi_im import (
-    JusiImAdminClient,
-    JusiImConversationAccessDeniedError,
-    JusiImSenderNotMemberError,
-    JusiImServiceError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImAdminClient,
+    DuoImConversationAccessDeniedError,
+    DuoImSenderNotMemberError,
+    DuoImServiceError,
+    DuoImUnreachableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,13 +52,13 @@ class SourceConversationVerificationUnavailable(Exception):
     """IM could not provide a trustworthy membership answer."""
 
 
-def _make_client() -> JusiImAdminClient | None:
+def _make_client() -> DuoImAdminClient | None:
     """Settings → admin client;未配置返回 None(推送直接跳过)。"""
-    cfg = getattr(settings, "JUSI_IM_CONFIGURATION", None)
+    cfg = getattr(settings, "DUO_IM_CONFIGURATION", None)
     if not cfg or not cfg.get("api_url") or not cfg.get("admin_hmac_secret"):
-        logger.warning("calendar_im_notify: JUSI_IM_CONFIGURATION missing, skip push")
+        logger.warning("calendar_im_notify: DUO_IM_CONFIGURATION missing, skip push")
         return None
-    return JusiImAdminClient(
+    return DuoImAdminClient(
         api_url=str(cfg["api_url"]),
         admin_hmac_secret=str(cfg["admin_hmac_secret"]),
         timeout_seconds=float(cfg.get("request_timeout_seconds") or 5),
@@ -149,7 +149,7 @@ def private_personal_card(card: dict) -> dict:
     return {key: value for key, value in card.items() if key != "visibility"}
 
 
-def _organizer_sender_uid(client: JusiImAdminClient, organizer) -> str | None:
+def _organizer_sender_uid(client: DuoImAdminClient, organizer) -> str | None:
     """组织者的 IM uid:优先 ``User.im_uid`` 缓存,缺则 issue_token 惰性注册
     并回填缓存(镜像 im.py `_resolve_uid`/`_cache_im_uid`)。失败返回 None →
     调用方退 SYSTEM 身份(客户端渲染居中通知)。"""
@@ -161,12 +161,12 @@ def _organizer_sender_uid(client: JusiImAdminClient, organizer) -> str | None:
     external_id = str(getattr(organizer, "sub", None) or organizer.pk)
     try:
         resolved = client.issue_token(external_id=external_id, ttl_seconds=60)
-    except JusiImUnreachableError:
+    except DuoImUnreachableError:
         # A network/5xx failure is not evidence that the organizer cannot send.
         # Let reminder delivery remain retryable; best-effort event cards catch
         # the same exception at their outer boundary.
         raise
-    except JusiImServiceError:
+    except DuoImServiceError:
         logger.warning(
             "calendar_im_notify: organizer uid resolve failed for user %s",
             organizer.pk,
@@ -197,15 +197,15 @@ def verify_source_membership(user, cid: str) -> None:
     try:
         resolved = client.issue_token(external_id=external_id, ttl_seconds=60)
         roster = client.get_members(cid, resolved.token)
-    except JusiImConversationAccessDeniedError as exc:
+    except DuoImConversationAccessDeniedError as exc:
         raise SourceConversationAccessDenied(
             "not a member of this conversation"
         ) from exc
-    except JusiImServiceError as exc:
+    except DuoImServiceError as exc:
         raise SourceConversationVerificationUnavailable(str(exc)) from exc
 
     # A successful roster response should contain the authenticated user. If
-    # jusi violates that contract, fail closed as unavailable instead of making
+    # duo_im violates that contract, fail closed as unavailable instead of making
     # an authorization guess.
     if not any(member.get("uid") == resolved.uid for member in roster):
         raise SourceConversationVerificationUnavailable(
@@ -225,7 +225,7 @@ def verify_source_membership(user, cid: str) -> None:
 
 
 def post_with_organizer_fallback(
-    client: JusiImAdminClient,
+    client: DuoImAdminClient,
     cid: str,
     body: str,
     *,
@@ -249,7 +249,7 @@ def post_with_organizer_fallback(
                 require_sender_membership=True,
             )
             return "organizer"
-        except JusiImSenderNotMemberError:
+        except DuoImSenderNotMemberError:
             logger.info(
                 "calendar_im_notify: organizer left cid=%s; using calendar assistant",
                 cid,
@@ -291,7 +291,7 @@ def push_card(cid: str, card: dict, *, organizer=None) -> None:
             organizer=organizer,
             content_type=CONTENT_TYPE,
         )
-    except JusiImServiceError:
+    except DuoImServiceError:
         logger.warning(
             "calendar_im_notify: push %s failed for cid=%s event=%s",
             card.get("kind"),

@@ -8,7 +8,7 @@
 
 - **we-meet 现状**：v1.16.0，纯 web 客户端，后端（`suitenumerique/meet` 的 rebase）原本无任何移动端能力。
 - **参考实现**：同团队早期 fork `jusi_meet_suite1.9`（v1.9.0）已建成完整移动端后端，其 `docs/mobile-integration-*.md` 是现有 Android App 依赖的 API 契约。
-- **目标**：把 jusi 已验证的移动端后端按"只扩展不修改"方式移植进 we-meet，使现有 Android App 经少量适配即可对接；App 首版聚焦**会议核心 + 个人资料**。
+- **目标**：把 duo-im-server 已验证的移动端后端按"只扩展不修改"方式移植进 we-meet，使现有 Android App 经少量适配即可对接；App 首版聚焦**会议核心 + 个人资料**。
 - **本期不纳入**：device-api（IoT 推流）、discover/UGC、AI 智能体 —— 列为后续阶段。
 
 ## 2. 总体认知
@@ -33,7 +33,7 @@
 | 新建 `core/api/mobile_auth.py` | `SendOtpView`、`VerifyOtpView`、`MobileAuthThrottle`，火山引擎 SMS 发送 + Keycloak Token Exchange |
 | 改 `core/urls.py` | **仅追加** 2 条 path：`api/mobile/auth/send-otp/`、`api/mobile/auth/verify-otp/` |
 
-OTP 用户首次携 token 调 API 时，`OIDCAuthentication`（`OIDC_CREATE_USER=true`）自动建 Django 用户，无需改鉴权。jusi 的 `keycloak_sms.py`（Keycloak 自带登录页走短信）本期不需要，已舍弃。
+OTP 用户首次携 token 调 API 时，`OIDCAuthentication`（`OIDC_CREATE_USER=true`）自动建 Django 用户，无需改鉴权。duo-im-server 的 `keycloak_sms.py`（Keycloak 自带登录页走短信）本期不需要，已舍弃。
 
 ### A2. 房间：8 位数字 slug + 结束动作
 
@@ -82,7 +82,7 @@ OTP 用户首次携 token 调 API 时，`OIDCAuthentication`（`OIDC_CREATE_USER
 - [ ] 阿里云 OSS：`we-meet-video`（主桶）、`we-meet-avatar`、`we-meet-cover` 三个桶**均保持私有**（阻止公共访问开启）
 - [ ] Helm `values.meet.yaml`：`AWS_S3_*` 指向 OSS（`oss-cn-shenzhen.aliyuncs.com` / `cn-shenzhen`）；`values.secrets.yaml` 填 OSS 的 AK/SK
 - [ ] Keycloak：`token-exchange` 特性开启（compose 加 `KC_FEATURES` 后重建容器）；`meet-service` 机密客户端 + 服务账户角色（见 `deploy/aliyun/keycloak/bootstrap-mobile.sh`）
-- [ ] 火山引擎 SMS：`VOLC_SMS_*` 已复用 jusi 配置
+- [ ] 火山引擎 SMS：`VOLC_SMS_*` 已复用 duo-im-server 配置
 - [ ] `python manage.py migrate`（含 `0020`/`0021`）
 - [ ] CI/Docker 跑 `pytest` 全量回归
 

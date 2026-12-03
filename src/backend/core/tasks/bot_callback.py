@@ -113,7 +113,7 @@ def _succeed(action, install, body: dict) -> None:
         # 广播的话,上游的文案要等到下次重新拉叠加层才看得见 —— 一个要刷新
         # 才生效的「实时覆盖」等于没有。
         #
-        # 只在真的改了文案时才播:上游原样回一句「W009 同意上线」不该在 jusi
+        # 只在真的改了文案时才播:上游原样回一句「W009 同意上线」不该在 duo_im
         # 里多留一条控制消息。
         card_state.broadcast(
             action.card,

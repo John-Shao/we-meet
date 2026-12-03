@@ -3,7 +3,7 @@
 状态:P0/P1/P3 全部完成(2026-07-18 收口);P2 日历未开始
 背景:AI 线(含 `meeting_summary_closure.md`)暂缓,优先补齐基础功能差距。
 调研依据:`docs/research/competitor-gap-feishu-wecom-dingtalk-2026-07.md` §四/§五
-原则:只扩展不修改;涉及 jusi-light-im 的部分只列需求与接口约定,其服务端实现须按惯例在 jusi-light-im 仓库先出 `docs/phases/pN-*.md` 再开干。
+原则:只扩展不修改;涉及 duo-im-server 的部分只列需求与接口约定,其服务端实现须按惯例在 duo-im-server 仓库先出 `docs/phases/pN-*.md` 再开干。
 
 优先级总览:
 
@@ -39,16 +39,16 @@
 
 **触发源(三个,分期接入)**
 1. **日历提醒**(M1,纯 we-meet 侧):`core/services/calendar_reminders.py` 仅把来源会话日程回推原会话；无来源日程只走消息列表聚合入口，不追加设备直推；幂等沿用 `reminder_pushed_at`。
-   - ⚠️ 订正(2026-07-18 盘点):**此直连方案已过时,勿实现**。M2 上线后提醒已被离线链路天然覆盖——`_push_one` 经 jusi admin `POST /admin/messages` 注入的提醒文本,与普通消息走同一条 `MessagePublished`(p14)→ 离线成员 → push-hook → `notify_offline` → 个推链路(admin 注入不在 NonBumpingContentTypes 过滤名单)。再直连个推 = 同一提醒**双推**。M1 的增量收敛为零代码,仅验证链路。
-2. **IM 离线消息**(M2,依赖 jusi):jusi-light-im 投递时发现接收方无活跃连接 → 回调 we-meet 内部端点 `POST /api/agent/push-hook/`(HMAC 内部鉴权,参照 `core/api/agent_internal.py` 的 X-Agent-Token 模式)→ Django 查 token 发个推。
+   - ⚠️ 订正(2026-07-18 盘点):**此直连方案已过时,勿实现**。M2 上线后提醒已被离线链路天然覆盖——`_push_one` 经 duo-im-server admin `POST /admin/messages` 注入的提醒文本,与普通消息走同一条 `MessagePublished`(p14)→ 离线成员 → push-hook → `notify_offline` → 个推链路(admin 注入不在 NonBumpingContentTypes 过滤名单)。再直连个推 = 同一提醒**双推**。M1 的增量收敛为零代码,仅验证链路。
+2. **IM 离线消息**(M2,依赖 duo-im-server):duo-im-server 投递时发现接收方无活跃连接 → 回调 we-meet 内部端点 `POST /api/agent/push-hook/`(HMAC 内部鉴权,参照 `core/api/agent_internal.py` 的 X-Agent-Token 模式)→ Django 查 token 发个推。
    - 节流:同一 (user, cid) 在 N 秒窗口内聚合为一条「你有 x 条新消息」;@提及 与 DING 级消息(如未来有)绕过聚合。
    - 正文脱敏开关:默认「{发送者}: {摘要}」,可配置为仅「你有新消息」。
-   - ⚠️ jusi 回调里带的是 jusi uid,Django 侧需要反向映射 uid→user(现有 provisioning 已存映射)。
+   - ⚠️ duo-im-server 回调里带的是 duo-im-server uid,Django 侧需要反向映射 uid→user(现有 provisioning 已存映射)。
 3. **会议事件**(M3):被邀入会/会议开始等,复用同一 PushService。
 
 ### 验收与分期
 - M1:token 注册 + 来源会话日历提醒可达。✅ 已完成(2026-08-11 收敛:提醒只回原来源会话，不为无来源日程建群或直推；组织者留群时以组织者发送，退群后由日程助手补位；reminders CronJob 启用后默认每分钟运行。)
-- M2:IM 离线消息推送 + 聚合节流 + deep link 直达会话(jusi 侧先出 pN 设计)。✅ 已完成(jusi p14 + 个推通知路径真机实测通过;三坑见 §排障)
+- M2:IM 离线消息推送 + 聚合节流 + deep link 直达会话(duo-im-server 侧先出 pN 设计)。✅ 已完成(duo-im-server p14 + 个推通知路径真机实测通过;三坑见 §排障)
 - M3:会议事件 + 通知设置(免打扰时段,存 we-meet 侧用户偏好)。✅ 已完成(会议事件:「被邀入会」随 P4/p19 走 notify_call 上线,会议开始提醒即日历提醒链路。免打扰时段 2026-07-18 上线:`PushPreference`(OneToOne,墙上钟按 `User.timezone` 解释,跨午夜合法,start==end=全天)+ `GET/PUT push/preferences/` + `notify_offline` 发送前过滤;**来电有意穿透**(实时呼叫错过成本高,飞书「电话穿透」同款默认);App 设置页「消息免打扰」开关+起止时间。含迁移 0057,部署需 migrate)
 - 端到端验收:A 给 B 发消息,B 杀进程 → B 锁屏收到通知 → 点击直达该会话。
 
@@ -57,15 +57,15 @@
 ## P1 消息全文搜索
 
 ### 分工
-**jusi-light-im(需先出 pN 设计文档,此处仅需求约定)**
+**duo-im-server(需先出 pN 设计文档,此处仅需求约定)**
 - 端点:`GET /search/messages?q=&cid=&limit=&cursor=`(admin HMAC + 以 uid 为主体)。
 - 范围:仅该 uid 为成员的会话;已撤回/已删除(含服务端 delete)消息必须排除。
 - 中文检索:允许 n-gram/trigram 方案起步(SQLite FTS5 或等价),不强求分词器;返回命中片段偏移用于高亮。
 - 排序:时间倒序起步,相关度后置。
 
 **we-meet 后端**
-- `ImViewSet` 新增 action `GET /api/v1.0/im/search/?q=`,代理 jusi 端点。
-- ⚠️ 调用前 resolve sub→jusi uid(裸 sub 撞 FK 报 500);结果中的对端实体按组织过滤解析(跨组织解析不到是数据边界,非 bug)。
+- `ImViewSet` 新增 action `GET /api/v1.0/im/search/?q=`,代理 duo-im-server 端点。
+- ⚠️ 调用前 resolve sub→duo-im-server uid(裸 sub 撞 FK 报 500);结果中的对端实体按组织过滤解析(跨组织解析不到是数据边界,非 bug)。
 
 **Web 前端**
 - `layout/GlobalSearch.tsx`:补「消息」标签(现 L117-119 注释预留位),结果项 = 会话名 + 发送者 + 高亮片段 + 时间。
@@ -74,7 +74,7 @@
 **Android**:Messages tab 顶部搜索入口,复用 bridge 与同一端点(M3)。
 
 ### 分期
-- M1:jusi 端点 + Web「消息」标签(点击先只进会话不定位)。✅ 已完成(jusi p15 + commit 167ad26d)
+- M1:duo-im-server 端点 + Web「消息」标签(点击先只进会话不定位)。✅ 已完成(duo-im-server p15 + commit 167ad26d)
 - M2:ChatPane 按 seq 定位加载 + 高亮闪烁。✅ 已完成(2026-07-17,commit 47ea7504;`?seq&t` 深链 + beforeSeq=seq+11 开窗 + 双向翻页 + 锚点黄底渐隐 +「跳至最新」;稍后处理跳转同路径)
 - M3:Android 入口。✅ 已完成(2026-07-18,android commit bbd3c97;全局搜索页=会话本地过滤+消息服务端检索双分区,命中进会话按 seq 回翻定位[200/页×5 页上限]+高亮 2.5s;原会话列表内本地过滤下线)
 
@@ -115,18 +115,18 @@
 
 ## P3 IM 体验打磨
 
-### D1 撤回/表情回应迁 jusi 服务端原生(一致性债务清偿)
+### D1 撤回/表情回应迁 duo-im-server 服务端原生(一致性债务清偿)
 - 现状:两者均为**客户端控制消息约定**(ChatPane L361-453),多端各自聚合——新端(iOS 规划中)每来一个就要重写一遍约定,且历史拉取时序敏感。
-- 需求(jusi pN):`POST /messages/{seq}/recall`、`POST /messages/{seq}/reactions`(add/remove),消息行携带 `recalled` 标记与 `reactions` 聚合;推送增量事件。
+- 需求(duo-im-server pN):`POST /messages/{seq}/recall`、`POST /messages/{seq}/reactions`(add/remove),消息行携带 `recalled` 标记与 `reactions` 聚合;推送增量事件。
 - 迁移:双读过渡——客户端优先读服务端字段,兼容渲染历史控制消息;双写一个版本后停发控制消息。
 
-### D2 稍后处理(飞书标志性,可完全 we-meet 侧实现,不动 jusi)
+### D2 稍后处理(飞书标志性,可完全 we-meet 侧实现,不动 duo-im-server)
 - 模型:`ImLaterItem(user, cid, seq, snippet_snapshot, created_at, done_at)`(we-meet 后端,纯新增)。
 - 端点:标记/列表/完成;Web 消息右键菜单(`MessageContextMenu`)加「稍后处理」,全局入口挂 IM 侧栏,badge 计数。
 - 快照存 snippet 是为了消息被撤回/删除后列表仍可渲染墓碑态。
 
-### D3 Pin 消息(群共享,依赖 jusi)——【2026-07-06 更新:立项为 jusi p17,排 p16 之后】
-- 会话级置顶消息列表,群内成员共见 → 状态在 jusi 侧。详细设计见 jusi-light-im 仓 `docs/phases/p17-pinned-messages.md`(ws pin 帧 + `GET /v1/conversations/{cid}/pins` 快照列表,上限 50,unpin=本人或群 owner/admin,撤回读取时过滤)。
+### D3 Pin 消息(群共享,依赖 duo-im-server)——【2026-07-06 更新:立项为 duo-im-server p17,排 p16 之后】
+- 会话级置顶消息列表,群内成员共见 → 状态在 duo-im-server 侧。详细设计见 duo-im-server 仓 `docs/phases/p17-pinned-messages.md`(ws pin 帧 + `GET /v1/conversations/{cid}/pins` 快照列表,上限 50,unpin=本人或群 owner/admin,撤回读取时过滤)。
 - Web:会话头部 Pin 栏 + 列表抽屉(infoPanel 模式);跳转定位依赖 P1-M2。
 
 ### D4 残留清理(随手项,可穿插)
@@ -135,12 +135,12 @@
 
 ### 分期
 - M1:D2 稍后处理 + D4 清理(全部 we-meet 侧,无外部依赖,可先行)。✅ 已完成(2026-07-06,commit 37f45032;confirm 残留核实为零)
-- M2:D1 服务端化(jusi p16)。✅ 已完成(2026-07-18 盘点确认:服务端/双端 SDK/双端客户端均已上线,客户端只写原生+双读兜底,未走双写阶段;详见 jusi 仓 p16 文档实施注记)
-- M3:D3 Pin(jusi p17)。✅ 已完成(双端 PinnedBar 已上线;「点条目跳转定位」子项曾因依赖 P1-M2 留白仅展示,2026-07-18 于 P1 收口后补齐——Web 走 ChatPane 锚定,Android 走 locateToSeq 回翻+高亮)
+- M2:D1 服务端化(duo-im-server p16)。✅ 已完成(2026-07-18 盘点确认:服务端/双端 SDK/双端客户端均已上线,客户端只写原生+双读兜底,未走双写阶段;详见 duo-im-server 仓 p16 文档实施注记)
+- M3:D3 Pin(duo-im-server p17)。✅ 已完成(双端 PinnedBar 已上线;「点条目跳转定位」子项曾因依赖 P1-M2 留白仅展示,2026-07-18 于 P1 收口后补齐——Web 走 ChatPane 锚定,Android 走 locateToSeq 回翻+高亮)
 
 ---
 
-## 跨仓依赖汇总(jusi-light-im 需立项的 pN)
+## 跨仓依赖汇总(duo-im-server 需立项的 pN)
 
 | pN 议题 | 服务 | 被依赖方 |
 |---|---|---|
@@ -149,7 +149,7 @@
 | 撤回/回应服务端原生 | P3-M2 | 多端一致性 |
 | Pin 列表 | P3-M3 | IM UX |
 
-四项已立项为 jusi-light-im 的 p14(离线投递回调)/ p15(消息搜索)/ p16(撤回/回应原生化)/ p17(Pin 消息)四个阶段;p14、p15 可并行,p16 在后(p15 的 recalled 排除依赖它),p17 最后(依赖 p16 语义与帧范式)。
+四项已立项为 duo-im-server 的 p14(离线投递回调)/ p15(消息搜索)/ p16(撤回/回应原生化)/ p17(Pin 消息)四个阶段;p14、p15 可并行,p16 在后(p15 的 recalled 排除依赖它),p17 最后(依赖 p16 语义与帧范式)。
 
 ## 部署与测试公共项
 - 所有 migration 纯新增;生产发布走 `helm upgrade`(只换镜像会漏迁移)。
@@ -158,7 +158,7 @@
 
 ## P0 离线推送上线接线(已落地)
 
-推送链路:**jusi-light-im 检测会话全员离线 → 打签名 webhook 给 we-meet 后端 `/api/agent/push-hook/` → 后端经个推「通知」下发设备**。两侧共享同一个 webhook HMAC 密钥,必须逐字符一致。
+推送链路:**duo-im-server 检测会话全员离线 → 打签名 webhook 给 we-meet 后端 `/api/agent/push-hook/` → 后端经个推「通知」下发设备**。两侧共享同一个 webhook HMAC 密钥,必须逐字符一致。
 
 ### 个推通知 payload 三坑(2026-07-07 荣耀 HONOR 300 实测,`core/services/push_send.py`)
 
@@ -174,27 +174,27 @@
 
 | 变量 | 位置 | 性质 | 值 |
 |---|---|---|---|
-| `PUSH_WEBHOOK_URL` | jusi `deploy/k3s/.../values.prod.yaml`(config→ConfigMap) | 非机密 | `https://meet.we-meet.online/api/agent/push-hook/` |
-| `PUSH_WEBHOOK_SECRET` | jusi `secret:` 块空占位 + `secret.yaml` 模板;`06-deploy-jusi.sh` 从 ECS `/etc/jusi-secrets/PUSH_WEBHOOK_SECRET` 软读并 `--set` 注入 | **机密** | `openssl rand -hex 32` |
-| `IM_PUSH_WEBHOOK_SECRET` | we-meet `values.secrets.yaml`(**gitignored**,backend.envVars) | **机密** | **= jusi 的 `PUSH_WEBHOOK_SECRET`** |
+| `PUSH_WEBHOOK_URL` | duo-im-server `deploy/k3s/.../values.prod.yaml`(config→ConfigMap) | 非机密 | `https://meet.we-meet.online/api/agent/push-hook/` |
+| `PUSH_WEBHOOK_SECRET` | duo-im-server `secret:` 块空占位 + `secret.yaml` 模板;`06-deploy-duo-im.sh` 从 ECS `/etc/duo-im-secrets/PUSH_WEBHOOK_SECRET` 软读并 `--set` 注入 | **机密** | `openssl rand -hex 32` |
+| `IM_PUSH_WEBHOOK_SECRET` | we-meet `values.secrets.yaml`(**gitignored**,backend.envVars) | **机密** | **= duo-im-server 的 `PUSH_WEBHOOK_SECRET`** |
 | `GETUI_APP_ID/APP_KEY/MASTER_SECRET` | we-meet `values.secrets.yaml` | **机密**(MasterSecret 仅此一处) | 个推控制台凭证 |
 | `PUSH_CONTENT_VISIBLE` | we-meet `values.meet.yaml`(committed) | 非机密开关 | `True`=带发件人+正文预览 / `False`=仅「你有新消息」 |
 
-`.dist` 模板与 `.env.example` 只放占位符,**真实机密严禁入库**(webhook secret 曾误入 jusi `.env.example`,已清)。
+`.dist` 模板与 `.env.example` 只放占位符,**真实机密严禁入库**(webhook secret 曾误入 duo-im-server `.env.example`,已清)。
 
 ### ECS 手动步(仓库放不了,和 `ADMIN_HMAC_SECRET` 同套路)
 
-jusi ECS(im.we-meet.online / 腾讯云 `159.75.95.21`)上落 webhook 密钥文件:
+duo-im-server ECS(im.we-meet.online / 腾讯云 `159.75.95.21`)上落 webhook 密钥文件:
 ```bash
 echo -n '<与 we-meet IM_PUSH_WEBHOOK_SECRET 同值>' \
-  | sudo tee /etc/jusi-secrets/PUSH_WEBHOOK_SECRET >/dev/null
-sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
+  | sudo tee /etc/duo-im-secrets/PUSH_WEBHOOK_SECRET >/dev/null
+sudo chmod 600 /etc/duo-im-secrets/PUSH_WEBHOOK_SECRET
 ```
-缺此文件而 `PUSH_WEBHOOK_URL` 已设时,jusi 启动校验 fail-fast(secret<32)。
+缺此文件而 `PUSH_WEBHOOK_URL` 已设时,duo-im-server 启动校验 fail-fast(secret<32)。
 
 ### Step-by-step 部署方案
 
-涉及两台 ECS,**顺序不可换**(先被依赖方后依赖方):jusi(im.we-meet.online / 腾讯云 `159.75.95.21`)→ we-meet(aliyun-sjy,后端+前端在同一 K3s)→ APK。命令引用各仓既有部署脚本,不手搓 helm flag。
+涉及两台 ECS,**顺序不可换**(先被依赖方后依赖方):duo-im(im.we-meet.online / 腾讯云 `159.75.95.21`)→ we-meet(aliyun-sjy,后端+前端在同一 K3s)→ APK。命令引用各仓既有部署脚本,不手搓 helm flag。
 
 #### 前置(一次性,只在首次上推送时做)
 
@@ -202,19 +202,19 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
   ```bash
   openssl rand -hex 32     # 记为 $WEBHOOK  —— 已用 4805a70c…f5f8
   ```
-- **[S0-b] jusi ECS 落密钥文件**(SSH 到 `159.75.95.21`):
+- **[S0-b] duo-im-server ECS 落密钥文件**(SSH 到 `159.75.95.21`):
   ```bash
-  echo -n '<$PUSH_WEBHOOK_SECRET>' | sudo tee /etc/jusi-secrets/PUSH_WEBHOOK_SECRET >/dev/null
-  sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
+  echo -n '<$PUSH_WEBHOOK_SECRET>' | sudo tee /etc/duo-im-secrets/PUSH_WEBHOOK_SECRET >/dev/null
+  sudo chmod 600 /etc/duo-im-secrets/PUSH_WEBHOOK_SECRET
   ```
 - **[S0-c] we-meet ECS 填 secrets**(SSH 到 aliyun-sjy,`/opt/we-meet`):
   ⚠️ **`values.secrets.yaml` 是 gitignored 的,`git pull` 不会同步它——开发机上的
   改动到不了 ECS,必须直接在 ECS 本地编辑这份文件**(否则 helm 渲染出的后端 env 缺
   这几个 key,`push-hook` 静默 fail-closed 404,而 `PUSH_CONTENT_VISIBLE` 这种来自
   已提交 `values.meet.yaml` 的键却正常,极易误判为已生效)。在 `backend.envVars` 段
-  (与 `JUSI_IM_ADMIN_HMAC_SECRET` 并列,4 空格缩进)补:
+  (与 `DUO_IM_ADMIN_HMAC_SECRET` 并列,4 空格缩进)补:
   ```yaml
-      IM_PUSH_WEBHOOK_SECRET: <$WEBHOOK>        # 与 S0-a / jusi PUSH_WEBHOOK_SECRET 同值
+      IM_PUSH_WEBHOOK_SECRET: <$WEBHOOK>        # 与 S0-a / duo-im-server PUSH_WEBHOOK_SECRET 同值
       GETUI_APP_ID: "<appId>"
       GETUI_APP_KEY: "<appKey>"
       GETUI_MASTER_SECRET: "<masterSecret>"     # 仅服务端,严禁进 APK/前端
@@ -222,18 +222,18 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
   改完必须重跑阶段二的 helm upgrade 才生效,并用 `printenv` 复验这 4 个 key 都在
   (只见 `PUSH_CONTENT_VISIBLE` = 机密没进,回来补这步)。
 
-#### 阶段一 · jusi-light-im(纯增量,先上不影响老客户端)
+#### 阶段一 · duo-im-server(纯增量,先上不影响老客户端)
 
-- **[S1-a]** SSH 到 jusi ECS,拉代码:`cd /opt/jusi-light-im && git pull origin main`。
+- **[S1-a]** SSH 到 duo-im-server ECS,拉代码:`cd /opt/duo-im-server && git pull origin main`。
 - **[S1-b]** 构建镜像并导入 k3s:`bash scripts/deploy/06a-build-local.sh`(本地镜像模式),
   或已有 registry 镜像时跳过。
-- **[S1-c]** 部署:`sudo -E bash scripts/deploy/06-deploy-jusi.sh`
-  (`LOCAL_IMAGE=true` 走本地镜像;脚本自动从 `/etc/jusi-secrets/*` 读 secret 并
+- **[S1-c]** 部署:`sudo -E bash scripts/deploy/06-deploy-duo-im.sh`
+  (`LOCAL_IMAGE=true` 走本地镜像;脚本自动从 `/etc/duo-im-secrets/*` 读 secret 并
   `--set`,tag 默认取 `git rev-parse --short HEAD`)。
 - **[S1-d] 验证**:
   ```bash
-  kubectl -n jusi rollout status deploy/jusi-light-im --timeout=120s
-  kubectl -n jusi exec deploy/jusi-light-im -- printenv | grep -E 'PUSH_WEBHOOK_(URL|SECRET)'
+  kubectl -n duo-im rollout status deploy/duo-im-server --timeout=120s
+  kubectl -n duo-im exec deploy/duo-im-server -- printenv | grep -E 'PUSH_WEBHOOK_(URL|SECRET)'
   # URL 应为 https://meet.we-meet.online/api/agent/push-hook/;SECRET 非空且 =$WEBHOOK
   ```
   日志无 `push webhook secret too short` / 启动 panic 即通过。
@@ -264,7 +264,7 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
   ```
   **必须 4 行齐**。若只见 `PUSH_CONTENT_VISIBLE`(它来自已提交的 `values.meet.yaml`),
   说明机密没进 → 回 **[S0-c]** 在 ECS 本地补 `values.secrets.yaml` 再重跑 S2-c。
-  `IM_PUSH_WEBHOOK_SECRET` 的值应与 jusi pod 里 `PUSH_WEBHOOK_SECRET` 逐字符相同。
+  `IM_PUSH_WEBHOOK_SECRET` 的值应与 duo-im-server pod 里 `PUSH_WEBHOOK_SECRET` 逐字符相同。
   前端(`meet-frontend`)随本次 helm 一并滚,已内置 `@jusi/light-im-sdk@0.1.0-alpha.8`。
 
 #### 阶段三 · Android APK
@@ -276,7 +276,7 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
 
 1. App 登录 → 后端 `DevicePushToken` 表出现该用户 + cid 行(`provider=getui`)。
 2. 用户 A **杀进程离线**,用户 B 发消息给 A。
-3. jusi 日志出现 webhook 投递;we-meet 后端 `push-hook` 200,`push_send` 调个推成功。
+3. duo-im-server 日志出现 webhook 投递;we-meet 后端 `push-hook` 200,`push_send` 调个推成功。
 4. A 通知栏收到(正文由 `PUSH_CONTENT_VISIBLE` 决定)。
 5. 点通知 → 深链 `wemeet://im?cid=` 直达对应会话。
 
@@ -284,7 +284,7 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
 
 ### 回滚
 
-- **jusi**:`helm -n jusi rollback jusi-light-im`(或重跑 06 到旧 tag)。推送是尽力而为、
+- **duo-im**:`helm -n duo-im rollback duo-im-server`(或重跑 06 到旧 tag)。推送是尽力而为、
   发布侧单点触发,回滚不影响收发消息主链路。
 - **we-meet**:`helm -n meet rollback meet`。迁移纯新增、无破坏性,**不需要回滚 DB**;
   旧镜像忽略新表即可。
@@ -294,4 +294,4 @@ sudo chmod 600 /etc/jusi-secrets/PUSH_WEBHOOK_SECRET
 2. ~~**P0**:离线推送正文默认带消息摘要还是仅「你有新消息」(涉及通知栏隐私口径)?~~ → 已解:`PUSH_CONTENT_VISIBLE` 开关,默认 `True`(带发件人+正文),可切隐私模式。
 3. **P1**:消息搜索结果是否进全局搜索「全部」混排,还是仅独立「消息」标签(建议先独立标签,混排等相关度排序)?
 4. **P2**:重复日程物化窗口 60 天是否够(影响「查看明年例会」场景;可配 settings)?
-5. **P3**:稍后处理与 Pin 的取舍——若只做一个,建议稍后处理(零 jusi 依赖、个人价值即时)。
+5. **P3**:稍后处理与 Pin 的取舍——若只做一个,建议稍后处理(零 duo-im-server 依赖、个人价值即时)。

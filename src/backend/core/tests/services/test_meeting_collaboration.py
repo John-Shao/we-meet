@@ -97,7 +97,7 @@ def test_notification_retry_freezes_outbound_message(material, settings):
     from core.services import collaboration_notifications as notices
 
     record, owner, peer, _ = material
-    settings.JUSI_IM_CONFIGURATION = {
+    settings.DUO_IM_CONFIGURATION = {
         "api_url": "http://unused",
         "admin_hmac_secret": "test",
     }
@@ -105,7 +105,7 @@ def test_notification_retry_freezes_outbound_message(material, settings):
     notice = models.MeetingCollaborationNotice.objects.get()
     with (
         patch.object(notices, "available", return_value=True),
-        patch.object(notices, "JusiImAdminClient"),
+        patch.object(notices, "DuoImAdminClient"),
         patch.object(notices, "resolve_uid", return_value=str(peer.pk)),
         patch.object(notices.im_bots, "get_builtin"),
         patch.object(

@@ -579,7 +579,7 @@ def test_no_button_ever_carries_its_value():
     """整个回调设计里最重要的一条不变量 —— 单独一条断言,不落 fixture。
 
     body 是全群可读的。外部服务塞在 value 里的 pipeline token 一旦进了 body,
-    就永久冻在消息历史和 jusi 的全文索引里。
+    就永久冻在消息历史和 duo_im 的全文索引里。
     """
     # 按**键名白名单**断言,而不是在整个 JSON 里 grep "value" —— fields 的
     # {label, value} 是展示数据,本来就该叫这个名字,两者只是撞了字面量。

@@ -12,20 +12,20 @@ from core.models import CalendarEvent, EventStatusChoices, MeetingConversation
 from core.services import calendar_im_notify
 from core.services.calendar_recurrence import materialize_parent
 from core.services.calendar_reminders import push_due_reminders
-from core.services.jusi_im import (
-    JusiImBadResponseError,
-    JusiImMessageResponse,
-    JusiImSenderNotMemberError,
-    JusiImUnreachableError,
+from core.services.duo_im import (
+    DuoImBadResponseError,
+    DuoImMessageResponse,
+    DuoImSenderNotMemberError,
+    DuoImUnreachableError,
 )
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def jusi_settings(settings):
-    settings.JUSI_IM_CONFIGURATION = {
-        "api_url": "http://jusi.test",
+def duo_im_settings(settings):
+    settings.DUO_IM_CONFIGURATION = {
+        "api_url": "http://duo_im.test",
         "admin_hmac_secret": "x" * 32,
         "request_timeout_seconds": 5,
     }
@@ -34,10 +34,10 @@ def jusi_settings(settings):
 
 @pytest.fixture
 def mock_admin_client():
-    with mock.patch("core.services.calendar_reminders.JusiImAdminClient") as ctor:
+    with mock.patch("core.services.calendar_reminders.DuoImAdminClient") as ctor:
         instance = mock.Mock()
         ctor.return_value = instance
-        instance.post_message.return_value = JusiImMessageResponse(
+        instance.post_message.return_value = DuoImMessageResponse(
             mid=1, cid="source-cid", sender_uid="uid-owner", seq=1, ts=0
         )
         yield instance
@@ -70,7 +70,7 @@ def _make_event(  # noqa: PLR0913 - compact test fixture factory
 
 
 def test_no_source_event_never_posts_or_falls_back_to_meeting_group(
-    jusi_settings, mock_admin_client
+    duo_im_settings, mock_admin_client
 ):
     now = timezone.now()
     event = _make_event(
@@ -89,7 +89,7 @@ def test_no_source_event_never_posts_or_falls_back_to_meeting_group(
     assert event.reminder_outcome == ""
 
 
-def test_source_reminder_posts_strictly_as_organizer(jusi_settings, mock_admin_client):
+def test_source_reminder_posts_strictly_as_organizer(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
 
@@ -105,7 +105,7 @@ def test_source_reminder_posts_strictly_as_organizer(jusi_settings, mock_admin_c
     assert event.reminder_pushed_at is not None
 
 
-def test_private_source_reminder_hides_the_title(jusi_settings, mock_admin_client):
+def test_private_source_reminder_hides_the_title(duo_im_settings, mock_admin_client):
     now = timezone.now()
     _make_event(
         start_at=now + timedelta(minutes=5),
@@ -120,10 +120,10 @@ def test_private_source_reminder_hides_the_title(jusi_settings, mock_admin_clien
     assert "周会" not in body
 
 
-def test_organizer_departure_uses_calendar_assistant(jusi_settings, mock_admin_client):
+def test_organizer_departure_uses_calendar_assistant(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
-    mock_admin_client.post_message.side_effect = JusiImSenderNotMemberError("left")
+    mock_admin_client.post_message.side_effect = DuoImSenderNotMemberError("left")
     assistant_result = mock.Mock(sender_uid="uid-calendar-assistant")
 
     with mock.patch.object(
@@ -144,14 +144,14 @@ def test_organizer_departure_uses_calendar_assistant(jusi_settings, mock_admin_c
     assert event.reminder_outcome == "delivered"
 
 
-def test_assistant_failure_falls_back_to_system(jusi_settings, mock_admin_client):
+def test_assistant_failure_falls_back_to_system(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
-    ok = JusiImMessageResponse(
+    ok = DuoImMessageResponse(
         mid=2, cid="source-cid", sender_uid="system", seq=2, ts=0
     )
     mock_admin_client.post_message.side_effect = [
-        JusiImSenderNotMemberError("left"),
+        DuoImSenderNotMemberError("left"),
         ok,
     ]
 
@@ -166,10 +166,10 @@ def test_assistant_failure_falls_back_to_system(jusi_settings, mock_admin_client
     assert event.reminder_outcome == "delivered"
 
 
-def test_transient_failure_stays_retryable(jusi_settings, mock_admin_client):
+def test_transient_failure_stays_retryable(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
-    mock_admin_client.post_message.side_effect = JusiImUnreachableError("timeout")
+    mock_admin_client.post_message.side_effect = DuoImUnreachableError("timeout")
 
     assert push_due_reminders(now=now) == 0
     event.refresh_from_db()
@@ -182,13 +182,13 @@ def test_transient_failure_stays_retryable(jusi_settings, mock_admin_client):
 
 
 def test_organizer_uid_lookup_network_failure_stays_retryable(
-    jusi_settings, mock_admin_client
+    duo_im_settings, mock_admin_client
 ):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
     event.organizer.im_uid = ""
     event.organizer.save(update_fields=["im_uid"])
-    mock_admin_client.issue_token.side_effect = JusiImUnreachableError("timeout")
+    mock_admin_client.issue_token.side_effect = DuoImUnreachableError("timeout")
 
     assert push_due_reminders(now=now) == 0
 
@@ -198,10 +198,10 @@ def test_organizer_uid_lookup_network_failure_stays_retryable(
     assert event.reminder_outcome == ""
 
 
-def test_permanently_invalid_source_is_refused(jusi_settings, mock_admin_client):
+def test_permanently_invalid_source_is_refused(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
-    mock_admin_client.post_message.side_effect = JusiImBadResponseError("404")
+    mock_admin_client.post_message.side_effect = DuoImBadResponseError("404")
 
     assert push_due_reminders(now=now) == 1
 
@@ -211,7 +211,7 @@ def test_permanently_invalid_source_is_refused(jusi_settings, mock_admin_client)
 
 
 def test_at_start_reminder_is_sent_inside_started_grace(
-    jusi_settings, mock_admin_client
+    duo_im_settings, mock_admin_client
 ):
     now = timezone.now()
     event = _make_event(start_at=now - timedelta(minutes=2), reminders=[0])
@@ -224,7 +224,7 @@ def test_at_start_reminder_is_sent_inside_started_grace(
 
 
 def test_event_older_than_grace_is_not_stale_backfilled(
-    jusi_settings, mock_admin_client
+    duo_im_settings, mock_admin_client
 ):
     now = timezone.now()
     event = _make_event(start_at=now - timedelta(minutes=6), reminders=[0])
@@ -236,7 +236,7 @@ def test_event_older_than_grace_is_not_stale_backfilled(
     assert event.reminder_pushed_at is None
 
 
-def test_two_day_reminder_is_in_scan_window(jusi_settings, mock_admin_client):
+def test_two_day_reminder_is_in_scan_window(duo_im_settings, mock_admin_client):
     now = timezone.now()
     event = _make_event(start_at=now + timedelta(days=2), reminders=[2880])
 
@@ -246,7 +246,7 @@ def test_two_day_reminder_is_in_scan_window(jusi_settings, mock_admin_client):
     assert event.reminder_outcome == "delivered"
 
 
-def test_idempotency_and_window_gates(jusi_settings, mock_admin_client):
+def test_idempotency_and_window_gates(duo_im_settings, mock_admin_client):
     now = timezone.now()
     due = _make_event(start_at=now + timedelta(minutes=5), reminders=[10])
     _make_event(start_at=now + timedelta(hours=2), reminders=[10])
@@ -264,7 +264,7 @@ def test_idempotency_and_window_gates(jusi_settings, mock_admin_client):
 
 
 def test_materialized_recurrence_occurrences_each_remind_once(
-    jusi_settings,
+    duo_im_settings,
     mock_admin_client,
 ):
     now = timezone.now()

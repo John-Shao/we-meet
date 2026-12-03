@@ -571,7 +571,7 @@ class DirectoryMemberViewSet(
         Same-org visibility is enforced by get_queryset (cross-org → 404). Any
         reveal of ANOTHER member's number posts a `phone-viewed` system message
         into the direct conversation so the owner is notified (best-effort — a
-        jusi hiccup never blocks the reveal). Revealing one's own number is a
+        duo_im hiccup never blocks the reveal). Revealing one's own number is a
         no-op notice-wise.
         """
         membership = self.get_object()

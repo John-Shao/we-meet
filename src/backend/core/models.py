@@ -277,7 +277,7 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
     im_uid = models.CharField(
         _("IM uid"),
         help_text=_(
-            "Cached jusi-light-im internal uid, backfilled on first IM token issue. "
+            "Cached duo_im internal uid, backfilled on first IM token issue. "
             "Lets the IM bridge resolve conversation members (uids) → display names."
         ),
         max_length=36,
@@ -6444,11 +6444,11 @@ class TranscriptChunk(BaseModel):
             )
 
 
-# ---- P5: meeting ↔ jusi-light-im group bridge ----
+# ---- P5: meeting ↔ duo_im group bridge ----
 
 
 class MeetingConversation(BaseModel):
-    """1:1 mapping between a Room and its jusi-light-im group conversation.
+    """1:1 mapping between a Room and its duo_im group conversation.
 
     `cid` is deterministic from `room_id` (UUIDv5) — this is what makes our
     ensure-group endpoint naturally idempotent: concurrent calls converge to the
@@ -6456,7 +6456,7 @@ class MeetingConversation(BaseModel):
 
     Room ON DELETE SET NULL: removing a Room does NOT delete the IM conversation
     — the chat history persists so "after-meeting discussion" stays available
-    (this is jusi-light-im's whole value-add on top of LiveKit).
+    (this is duo_im's whole value-add on top of LiveKit).
     """
 
     room = models.OneToOneField(
@@ -6470,7 +6470,7 @@ class MeetingConversation(BaseModel):
     cid = models.CharField(
         max_length=64,
         unique=True,
-        help_text=_("jusi-light-im conversation id (UUIDv5 from room id)"),
+        help_text=_("duo_im conversation id (UUIDv5 from room id)"),
     )
     summary_pushed_at = models.DateTimeField(
         null=True,
@@ -6493,7 +6493,7 @@ class MeetingConversation(BaseModel):
     @staticmethod
     def cid_for_room(room_id) -> str:
         """Deterministic cid for a room. Stable across processes / restarts."""
-        return str(uuid.uuid5(uuid.NAMESPACE_OID, f"jusi-light-im:room:{room_id}"))
+        return str(uuid.uuid5(uuid.NAMESPACE_OID, f"duo_im:room:{room_id}"))
 
 
 # ---- P3: meeting ↔ La Suite Docs document bridge ----
@@ -9217,9 +9217,9 @@ class ImLaterItem(BaseModel):
     """A per-user「稍后处理」bookmark on one IM message (P3-M1, see
     docs/features/foundation_p0_p3.md §P3-D2).
 
-    Lives entirely on the we-meet side: jusi-light-im has no per-user flag
+    Lives entirely on the we-meet side: duo_im has no per-user flag
     store, and a later-bookmark is strictly personal state (never shared with
-    other members), so no jusi roster round-trip is needed at mark time.
+    other members), so no duo_im roster round-trip is needed at mark time.
     ``snippet`` / ``sender_name`` are snapshots taken when the user marks the
     message, so the later-list still renders (as a tombstone-ish row) after
     the original message is recalled or deleted.
@@ -9285,7 +9285,7 @@ class ImBot(BaseModel):
     no push tokens; and ``resolve_users`` filters people with
     ``is_device=False``, so a bot-as-User would have to both hide behind that
     flag and stay resolvable — a contradiction. Uniqueness against real people
-    is instead enforced where it matters, in jusi: ``users.external_id`` is
+    is instead enforced where it matters, in duo_im: ``users.external_id`` is
     globally unique and a bot's is ``bot:<pk>``, which no Keycloak sub can
     collide with.
     """
@@ -9320,7 +9320,7 @@ class ImBot(BaseModel):
         help_text=_("Index into the shared bot palette; used to re-render the swatch."),
     )
     #: Minted lazily on first use, never in a migration — the migrate job runs
-    #: where jusi may be unreachable.
+    #: where duo_im may be unreachable.
     im_uid = models.CharField(
         _("IM uid"),
         max_length=36,
@@ -9369,15 +9369,15 @@ class ImBot(BaseModel):
 
 
 class ImConversation(BaseModel):
-    """we-meet 这一侧对 jusi 会话的**投影**,只存治理要用的字段(二期线 B)。
+    """we-meet 这一侧对 duo_im 会话的**投影**,只存治理要用的字段(二期线 B)。
 
     ## 为什么要有它
 
-    jusi **没有任何 admin 读接口** —— `POST /conversations` 是 create-or-get,
+    duo_im **没有任何 admin 读接口** —— `POST /conversations` 是 create-or-get,
     拿它来查一个群不但查不到,还会**建**一个。所以 M 端「这个机器人装在哪个群」
     要显示群名,只能本地投影。
 
-    而 we-meet 恰好是群名的**唯一写入方**:jusi 侧改 meta 只有
+    而 we-meet 恰好是群名的**唯一写入方**:duo_im 侧改 meta 只有
     `PATCH /admin/conversations/{cid}` 一条路,门是 admin HMAC。写路径顺手记
     一份,天然是准的;读路径零外部依赖 —— **治理页最该可用的时刻,恰好可能是
     IM 在抽风的时刻**。
@@ -9483,7 +9483,7 @@ class ImBotInstallation(BaseModel):
     """A bot's presence in one conversation, plus its webhook credential and the
     three security settings 飞书 offers (signature / keywords / IP allowlist).
 
-    Exists because P23 removes bots from the jusi roster: once
+    Exists because P23 removes bots from the duo_im roster: once
     ``GET /v1/conversations/{cid}/members`` no longer returns them, "which bots
     are in this group" can only be answered locally.
     """
@@ -9597,7 +9597,7 @@ class ImBotInstallation(BaseModel):
 class ImCardMessage(BaseModel):
     """一条已投递的 ``rich-card`` —— **服务端这一侧的权威记录**(二期 A2)。
 
-    jusi 改不了已发消息的 body(全仓唯一的 ``UPDATE messages`` 是撤回的
+    duo_im 改不了已发消息的 body(全仓唯一的 ``UPDATE messages`` 是撤回的
     ``SET recalled_at``),所以按钮状态走**叠加层**:结果单独记在这里、单独
     广播,客户端渲染时叠在卡片上。
 
@@ -9611,10 +9611,10 @@ class ImCardMessage(BaseModel):
        只住在这里,**永远不进 body**。见 ``services/bot_cards`` 文件头。
     """
 
-    #: jusi 的消息 id。全局唯一 —— 一条消息只会有一张卡。
-    mid = models.BigIntegerField(_("jusi message id"), unique=True)
+    #: duo_im 的消息 id。全局唯一 —— 一条消息只会有一张卡。
+    mid = models.BigIntegerField(_("duo_im message id"), unique=True)
     cid = models.CharField(_("conversation id"), max_length=64, db_index=True)
-    #: 发这张卡的安装。删掉机器人时卡片记录跟着走(消息本身留在 jusi 里,
+    #: 发这张卡的安装。删掉机器人时卡片记录跟着走(消息本身留在 duo_im 里,
     #: 按钮从此点不动 —— 这比留一堆指向不存在机器人的活按钮诚实)。
     installation = models.ForeignKey(
         ImBotInstallation,
@@ -9624,7 +9624,7 @@ class ImCardMessage(BaseModel):
         blank=True,
     )
     #: ``button_id`` → ``{text, style, action, block, resolve}``。从 body 派生,
-    #: 但**存下来而不是每次重新解析**:body 在 jusi 那边,取一次要过网络。
+    #: 但**存下来而不是每次重新解析**:body 在 duo_im 那边,取一次要过网络。
     buttons = models.JSONField(_("button definitions"), default=dict, blank=True)
     #: ``button_id`` → 发送方给的 value。**永不下发**。
     values = models.JSONField(_("button values"), default=dict, blank=True)
@@ -9650,7 +9650,7 @@ class ImCardAction(BaseModel):
       **部分唯一约束**保证:并发时第二个人拿 409,而不是两条结果都写进去。
       约束放在数据库而不是应用层,因为「先查再写」在两个 worker 之间必然漏。
     * ``each`` —— 重跑这类。谁都能点,不 resolve、**也不广播** ——
-      一张卡被点 200 次不该在 jusi 里留 200 条控制消息。
+      一张卡被点 200 次不该在 duo_im 里留 200 条控制消息。
     """
 
     card = models.ForeignKey(

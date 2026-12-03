@@ -11,7 +11,7 @@
 |------|------------|---------|---------|
 | `we-meet` | `aliyun-dev` @ `21b64040` | **后端**：审批 urge/delegate（迁移 `0048_approvaldelegation`）、日历日期范围过滤 + **组织者对象权限** + 改期同步 Room；**前端**：审批列表分页、日历事件编辑/删除、日历按日期窗口拉取 | 后端镜像 build + rollout + **migrate**；前端镜像 build + rollout |
 | `we-meet-android` | `main` @ `1b25fd1` | App：IM 一期 + **二期**（富消息接收渲染 / 长按菜单 / 语音 / @提及 / 转发·合并转发）+ 通讯录 + 日历（含**编辑·删除**）+ **审批模块** + 5 Tab；版本 **0.2.0**（versionCode 2） | 构建 APK + 分发 |
-| `jusi-light-im` | `main` @ `32dac0e` | Android SDK（对齐 web alpha.7）；已在 `origin/main`，服务端零变更 | **无需操作** |
+| `duo-im-server` | `main` @ `32dac0e` | Android SDK（对齐 web alpha.7）；已在 `origin/main`，服务端零变更 | **无需操作** |
 
 关键依赖链：
 - App **日历编辑/删除** 的授权依赖后端 `组织者对象权限`（`678daebf`）。
@@ -22,7 +22,7 @@
 
 用 demo 手机号 13800000000–009 取 `<access_token>`：
 
-- [ ] jusi-light-im ≥ P13（群成员/已读/会话设置）——Web 端已读回执、置顶免打扰在线即已就位。
+- [ ] duo-im-server ≥ P13（群成员/已读/会话设置）——Web 端已读回执、置顶免打扰在线即已就位。
 - [ ] we-meet 桥接与业务端点返回 200：
 
   ```bash
@@ -37,7 +37,7 @@
 ```bash
 cd d:/workspace/we-meet/we-meet          && git push origin aliyun-dev
 cd d:/workspace/we-meet/we-meet-android  && git push origin main
-# jusi-light-im 已在 origin/main，跳过
+# duo-im-server 已在 origin/main，跳过
 ```
 
 ## 3. 后端发布（**含迁移，必须先于 App 分发**）
@@ -89,7 +89,7 @@ cd d:/workspace/we-meet/we-meet-android  && git push origin main
 
 ## 5. Android APK 构建（0.2.0）
 
-- [ ] **构建机前置**：JDK 17；`jusi-light-im` 在同级 `D:\workspace\we-meet\jusi-light-im` 且在 `main`
+- [ ] **构建机前置**：JDK 17；`duo-im-server` 在同级 `D:\workspace\we-meet\duo-im-server` 且在 `main`
   （composite build 从源码编译 SDK）。
 - [ ] **版本号**：已是 `versionCode 2` / `versionName 0.2.0`，无需再改。
 - [ ] **确认生产配置**：`gradle.properties` 默认生产三件套（`meet` / `id` / `im.we-meet.online`）；
@@ -137,7 +137,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - [ ] 推 0.2.0 内测包，功能说明：IM 升级（语音/引用/撤回/表情/@/转发）+ 日历编辑删除 + 新增审批模块
 - [ ] 观察面：
   - App：`adb logcat` 关注 `ImSession` / `ChatVM` / `ApprovalVM` / `CalendarVM` 的 warning
-  - 服务端：jusi WS 连接数；we-meet 的 `im/users/resolve`、`calendar-events`、`approvals` QPS（新增调用源）
+  - 服务端：duo-im-server WS 连接数；we-meet 的 `im/users/resolve`、`calendar-events`、`approvals` QPS（新增调用源）
   - PostHog 默认关闭（key 空），无新增埋点风险
 
 ## 9. 回滚预案
@@ -147,7 +147,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 后端 | `kubectl -n meet rollout undo deploy/meet-backend`。迁移 `0048_approvaldelegation` 是**新增表**，旧代码忽略它，向后兼容，**无需回滚迁移** |
 | 前端 | `kubectl -n meet rollout undo deploy/meet-frontend`（或重建上一提交镜像 + rollout） |
 | App | 停止分发新包，重发上一版 APK（versionCode 回退需卸载重装，内测阶段可接受） |
-| jusi-light-im | 本次无变更，无需回滚 |
+| duo-im-server | 本次无变更，无需回滚 |
 
 ## 10. 已知风险
 
@@ -156,7 +156,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 后端未先上线就分发 App | 日历编辑/删除授权、审批可能异常 → **严格按 Step 3 → 5 顺序** |
 | 迁移 `0048` 漏跑 | 审批委托相关报 relation 不存在 → Step 3 阶段 C 的 `showmigrations` 必须确认 `[X]` |
 | release 包无签名配置 | 内测先用 debug 签名；正式发布前补 keystore（第 5 节） |
-| 构建机缺 `../jusi-light-im` 同级仓库 | composite build 直接报错，按第 5 节前置摆放 |
+| 构建机缺 `../duo-im-server` 同级仓库 | composite build 直接报错，按第 5 节前置摆放 |
 | 审批 UI 真机渲染未验 | 开发环境模拟器 screencap 全黑（GPU 问题，App 实际运行正常/无崩溃）；审批界面渲染以真机冒烟为准 |
 | 语音录制链路 | 模拟器常无麦克风，录音发送以真机为准 |
 | Web 日历「编辑」不同步参会人 | 设计如此（后端 update 不同步 attendees），App 编辑模式同样隐藏参会人选择 |

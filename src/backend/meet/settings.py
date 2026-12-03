@@ -936,22 +936,22 @@ class Base(Configuration):
         "url": values.Value(environ_name="LIVEKIT_API_URL", environ_prefix=None),
     }
 
-    # jusi-light-im (IM bridge — see core/services/jusi_im.py + core/api/im.py)
-    JUSI_IM_CONFIGURATION = {
+    # duo_im (IM bridge — see core/services/duo_im.py + core/api/im.py)
+    DUO_IM_CONFIGURATION = {
         "api_url": values.Value(
-            environ_name="JUSI_IM_API_URL", environ_prefix=None, default=""
+            environ_name="DUO_IM_API_URL", environ_prefix=None, default=""
         ),
         "ws_url": values.Value(
-            environ_name="JUSI_IM_WS_URL", environ_prefix=None, default=""
+            environ_name="DUO_IM_WS_URL", environ_prefix=None, default=""
         ),
         "admin_hmac_secret": SecretFileValue(
-            environ_name="JUSI_IM_ADMIN_HMAC_SECRET", environ_prefix=None
+            environ_name="DUO_IM_ADMIN_HMAC_SECRET", environ_prefix=None
         ),
         "default_ttl_seconds": values.IntegerValue(
-            86400, environ_name="JUSI_IM_TOKEN_TTL", environ_prefix=None
+            86400, environ_name="DUO_IM_TOKEN_TTL", environ_prefix=None
         ),
         "request_timeout_seconds": values.FloatValue(
-            5.0, environ_name="JUSI_IM_TIMEOUT_S", environ_prefix=None
+            5.0, environ_name="DUO_IM_TIMEOUT_S", environ_prefix=None
         ),
     }
 
@@ -1102,7 +1102,7 @@ class Base(Configuration):
     )
 
     # P0 离线推送 (docs/features/foundation_p0_p3.md §P0):
-    #   webhook_secret — 校验 jusi-light-im p14 webhook(与其 PUSH_WEBHOOK_SECRET
+    #   webhook_secret — 校验 duo_im p14 webhook(与其 PUSH_WEBHOOK_SECRET
     #                    一致);未设置时 /api/agent/push-hook/ fail-closed 404。
     #   getui_* — 个推 REST v2 凭证;未配置时推送降级 no-op(webhook 仍 200)。
     PUSH_CONFIGURATION = {
@@ -1959,11 +1959,11 @@ class Test(Base):
         "url": "http://127.0.0.1.nip.io:7880",
     }
 
-    # jusi-light-im — secrets are padded to satisfy the >=32 char check in JusiImAdminClient.
-    JUSI_IM_CONFIGURATION = {
+    # duo_im — secrets are padded to satisfy the >=32 char check in DuoImAdminClient.
+    DUO_IM_CONFIGURATION = {
         "api_url": "http://127.0.0.1.nip.io:8080",
         "ws_url": "ws://127.0.0.1.nip.io:8080/v1/ws",
-        "admin_hmac_secret": "test-jusi-im-hmac-secret-padded-to-32!",
+        "admin_hmac_secret": "test-duo_im-hmac-secret-padded-to-32!",
         "default_ttl_seconds": 3600,
         "request_timeout_seconds": 1.0,
     }

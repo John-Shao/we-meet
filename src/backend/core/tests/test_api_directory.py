@@ -264,7 +264,7 @@ def test_api_reveal_phone_cross_org_404():
 
 
 def test_api_reveal_phone_notice_failure_still_returns():
-    """A jusi hiccup in the notice must not fail the reveal."""
+    """A duo_im hiccup in the notice must not fail the reveal."""
     org = factories.OrganizationFactory()
     me = factories.UserFactory(email="me@acme.com")
     peer = factories.UserFactory(email="peer@acme.com", phone="13911112222")
@@ -275,7 +275,7 @@ def test_api_reveal_phone_notice_failure_still_returns():
     client.force_login(me)
     with mock.patch(
         "core.api.directory.send_phone_viewed_notice",
-        side_effect=RuntimeError("jusi down"),
+        side_effect=RuntimeError("duo_im down"),
     ):
         resp = client.post(f"/api/v1.0/directory/members/{peer.id}/reveal-phone/")
 

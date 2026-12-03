@@ -9,7 +9,7 @@ initial **markdown** content (Docs converts it to its internal yjs format via a 
 microservice). Used to land a meeting summary as a collaborative Doc (妙记).
 
 Design + spike findings: docs/phases/p3-collab-docs.md. Mirrors the shape of
-core/services/jusi_im.py (typed result + Unreachable/BadResponse error split).
+core/services/duo_im.py (typed result + Unreachable/BadResponse error split).
 """
 
 from __future__ import annotations

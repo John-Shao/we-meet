@@ -41,7 +41,7 @@ export const isWebUrl = (href: unknown): href is string => {
 /**
  * 从**原始字符串**里抠出 `plain`,不经过 `JSON.parse`。
  *
- * 会话列表的 `last_message` 被 jusi 截断过,截断的 JSON 解析不出来 —— 但截断的
+ * 会话列表的 `last_message` 被 duo-im-server 截断过,截断的 JSON 解析不出来 —— 但截断的
  * plain 仍然是人话。所以预览的短路必须在 parse **之前**;后端把 `plain` 序列化
  * 成第一个键也是为了这个(排在最后的话它整段落在截断点之外,抠也抠不到)。
  *

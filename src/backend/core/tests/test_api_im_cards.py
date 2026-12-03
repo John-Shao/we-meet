@@ -20,7 +20,7 @@ from rest_framework.test import APIClient
 from core import models
 from core.api import throttling
 from core.factories import UserFactory
-from core.services.jusi_im import JusiImMessageResponse
+from core.services.duo_im import DuoImMessageResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -94,7 +94,7 @@ def member():
 
 @pytest.fixture(autouse=True)
 def _im(request):
-    """把成员校验和 jusi 投递都打桩 —— 这组测试验的是我们自己的状态机。"""
+    """把成员校验和 duo_im 投递都打桩 —— 这组测试验的是我们自己的状态机。"""
     if "no_im_stub" in request.keywords:
         yield None
         return
@@ -107,7 +107,7 @@ def _im(request):
     ):
         membership.return_value = mock.Mock()
         factory.return_value = mock.Mock()
-        post_as.return_value = JusiImMessageResponse(
+        post_as.return_value = DuoImMessageResponse(
             mid=999, cid=CID, sender_uid="bot", seq=8, ts=1781700000
         )
         yield post_as
@@ -217,7 +217,7 @@ def test_blocks_resolve_independently(card, member, _im):
 
 
 def test_an_each_block_never_resolves_and_never_broadcasts(card, member, _im):
-    """一张卡被点一百次不该在 jusi 里留一百条控制消息。"""
+    """一张卡被点一百次不该在 duo_im 里留一百条控制消息。"""
     for _ in range(3):
         assert click(UserFactory(), button_id="b2").status_code == 200
     assert models.ImCardAction.objects.filter(button_id="b2").count() == 3
@@ -278,9 +278,9 @@ def test_the_overlay_reports_expiry_so_clients_can_grey_the_buttons(card, member
 
 def test_a_failed_broadcast_does_not_lose_the_click(card, member, _im):
     """点击已经记账了;广播是通知不是事实来源。客户端下次拉叠加层照样拿得到。"""
-    from core.services.jusi_im import JusiImUnreachableError  # noqa: PLC0415
+    from core.services.duo_im import DuoImUnreachableError  # noqa: PLC0415
 
-    _im.side_effect = JusiImUnreachableError("down")
+    _im.side_effect = DuoImUnreachableError("down")
     response = click(member, button_id="b0")
     assert response.status_code == 200
     assert models.ImCardAction.objects.filter(resolves=True).count() == 1

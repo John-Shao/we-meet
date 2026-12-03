@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from core.services.jusi_im import JusiImAdminClient
+from core.services.duo_im import DuoImAdminClient
 
 CREATE_PATH = "/admin/messages/idempotent"
 RESULT_PATH = "/admin/messages/receipt"
@@ -51,7 +51,7 @@ class ImDeliveryClient:
         ):
             raise ValueError("Configure the IM service origin.")
         self._url = api_url.rstrip("/")
-        self._signer = JusiImAdminClient(self._url, secret)
+        self._signer = DuoImAdminClient(self._url, secret)
 
     def create(self, key, payload):
         if not isinstance(payload, dict) or set(payload) != {
