@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import type { Client, ConversationSummary } from '@duo/duo-im-sdk'
+import type { Client, ConversationSummary } from 'duo-im-sdk'
 import { RiCalendarScheduleLine, RiListCheck3 } from '@remixicon/react'
 
 import { css } from '@/styled-system/css'

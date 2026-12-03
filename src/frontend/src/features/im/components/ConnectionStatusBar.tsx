@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import type { ConnectionState } from '@duo/duo-im-sdk'
+import type { ConnectionState } from 'duo-im-sdk'
 
 import { css, cx } from '@/styled-system/css'
 

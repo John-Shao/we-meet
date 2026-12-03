@@ -1,4 +1,4 @@
-import type { Message } from '@duo/duo-im-sdk'
+import type { Message } from 'duo-im-sdk'
 
 import type { CreateTaskPayload } from '@/features/tasks/api/ApiTask'
 

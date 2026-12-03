@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Message } from '@duo/duo-im-sdk'
+import type { Message } from 'duo-im-sdk'
 
 import { messageTaskDescription, messageTaskSource } from './messageTask'
 

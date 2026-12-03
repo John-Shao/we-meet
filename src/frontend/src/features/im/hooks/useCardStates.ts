@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { Message } from '@duo/duo-im-sdk'
+import type { Message } from 'duo-im-sdk'
 
 import { fetchCardStates, type CardState } from '../api/cardStates'
 

@@ -5,7 +5,7 @@ import type {
   ConversationSummary,
   MsgOutPayload,
   ReadOutPayload,
-} from '@duo/duo-im-sdk'
+} from 'duo-im-sdk'
 
 const KEY = ['im', 'conversations'] as const
 

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { ConversationSummary } from '@duo/duo-im-sdk'
+import type { ConversationSummary } from 'duo-im-sdk'
 
 import { fetchImToken } from '@/features/im/api/fetchImToken'
 import { resolveGroupAvatars } from '@/features/im/api/groupAvatar'

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import type { ConversationSummary } from '@duo/duo-im-sdk'
+import type { ConversationSummary } from 'duo-im-sdk'
 import { RiMessage3Line } from '@remixicon/react'
 
 import { css } from '@/styled-system/css'

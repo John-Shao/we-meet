@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Client, ConversationSummary } from '@duo/duo-im-sdk'
+import type { Client, ConversationSummary } from 'duo-im-sdk'
 
 import { GroupMembersPage } from './GroupMembersPage'
 

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import type { ConversationSummary } from '@duo/duo-im-sdk'
+import type { ConversationSummary } from 'duo-im-sdk'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ConversationList } from './ConversationList'

@@ -1,4 +1,4 @@
-import type { Client } from '@duo/duo-im-sdk'
+import type { Client } from 'duo-im-sdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deleteConversation } from './deleteConversation'

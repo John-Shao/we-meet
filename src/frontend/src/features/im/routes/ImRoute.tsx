@@ -20,7 +20,7 @@ import type {
   ConversationSummary,
   ConvMember,
   Message,
-} from '@duo/duo-im-sdk'
+} from 'duo-im-sdk'
 
 import { createDirectConversationByUserId } from '../api/createDirectConversation'
 import { createGroupConversation } from '../api/createGroupConversation'

@@ -1,4 +1,4 @@
-import { Client, type ClientOptions } from '@duo/duo-im-sdk'
+import { Client, type ClientOptions } from 'duo-im-sdk'
 
 import { fetchImToken } from '../api/fetchImToken'
 

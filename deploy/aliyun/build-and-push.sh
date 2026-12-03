@@ -162,7 +162,7 @@ build_one() {
   local img="${VOLC_CR_REGISTRY}/${VOLC_CR_NAMESPACE}/meet-${short}:${IMAGE_TAG}"
 
   # ---- frontend special-case: pass VITE_DUO_IM_BASE_URL build-arg ----
-  # duo-im-server SDK 现在从 npm registry 装 (@duo/duo-im-sdk@0.1.0-alpha.x),
+  # duo-im-server SDK 现在从 npm registry 装 (duo-im-sdk@0.1.0-alpha.x),
   # 不再需要 BuildKit --build-context 暴露 sibling repo. 这里只注入 vite 的
   # build-time env (见下方 frontend 分支).
   local extra=()

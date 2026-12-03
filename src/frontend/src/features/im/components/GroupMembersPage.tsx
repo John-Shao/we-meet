@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Client, ConversationSummary } from '@duo/duo-im-sdk'
+import type { Client, ConversationSummary } from 'duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 import { SearchBox } from '@/primitives'

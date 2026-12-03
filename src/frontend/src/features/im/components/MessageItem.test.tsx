@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { Message } from '@duo/duo-im-sdk'
+import type { Message } from 'duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 

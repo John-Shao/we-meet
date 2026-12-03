@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSnapshot } from 'valtio'
 import { RiPhoneLine, RiVidiconLine } from '@remixicon/react'
-import type { Client, ConversationSummary, Message } from '@duo/duo-im-sdk'
+import type { Client, ConversationSummary, Message } from 'duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 import { fetchApi } from '@/api/fetchApi'

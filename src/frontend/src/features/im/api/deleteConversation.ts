@@ -1,4 +1,4 @@
-import type { Client } from '@duo/duo-im-sdk'
+import type { Client } from 'duo-im-sdk'
 
 import { hideConversation } from './hideConversation'
 

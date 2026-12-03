@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Client, ReadMarker, ReadOutPayload } from '@duo/duo-im-sdk'
+import type { Client, ReadMarker, ReadOutPayload } from 'duo-im-sdk'
 
 /** cid → { uid → last_read_seq } read-marker map for the open conversation. */
 export type ReadMap = Record<string, number>

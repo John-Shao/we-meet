@@ -1,6 +1,6 @@
 # IM 跨仓发布「三波曲」运行手册
 
-> 适用场景:一次改动**同时涉及** duo-im-server(IM 后端,腾讯云)、`@duo/duo-im-sdk`(npm 包)、we-meet(产品端,阿里云)三方时的协调发布流程。
+> 适用场景:一次改动**同时涉及** duo-im-server(IM 后端,腾讯云)、`duo-im-sdk`(npm 包)、we-meet(产品端,阿里云)三方时的协调发布流程。
 > 典型例子:P7(会话生命周期)、P8(会话事件)、P9(群管理)——凡是 duo-im-server 改了能力、SDK 暴露了新 API、we-meet 前端要用上,都走这套。
 > 单端改动(只动 we-meet 前端、或只修 duo-im-server 一个 bug)不需要整套,挑对应那一波即可。
 
@@ -70,7 +70,7 @@ cd src/frontend && npm install
 git add package-lock.json && git commit -m "🔒 锁定 light-im-sdk <版本> integrity"
 ```
 
-或者**手写**(当 `npm install` 受本地代理影响失败时,最稳):把 ② 发布 notice 里的 `integrity` 值,直接填进 `src/frontend/package-lock.json` 的 `node_modules/@duo/duo-im-sdk` 条目(同时确认 `version`/`resolved` 也指向新版),再提交。
+或者**手写**(当 `npm install` 受本地代理影响失败时,最稳):把 ② 发布 notice 里的 `integrity` 值,直接填进 `src/frontend/package-lock.json` 的 `node_modules/duo-im-sdk` 条目(同时确认 `version`/`resolved` 也指向新版),再提交。
 
 > 经验:`npm ci` 报错信息里 `but got sha512-...` 那串,就是 registry 上的真实哈希,可直接拿来填。
 
@@ -117,7 +117,7 @@ kubectl -n meet exec deploy/meet-backend -- python manage.py migrate --no-input
 ## 验收(每波各自先自验,再整体 E2E)
 
 - **① duo-im-server**:`rollout status` 成功 + `get pods` Running;必要时 `GET /v1/conversations/{cid}/members` 等新端点可达。
-- **② SDK**:`npm view @duo/duo-im-sdk version` 是新版;notice 的 integrity 已记录。
+- **② SDK**:`npm view duo-im-sdk version` 是新版;notice 的 integrity 已记录。
 - **③ we-meet**:两个镜像 push 成功 + rollout 成功;前端打开 `/im` 验本次新功能。
 
 > 整体 E2E 以"本次改了什么"为准列清单(如 P9:消息显示名 / 群头部 / 建群锁自己 / 群信息页花名册+群主+改名+踢人+转让+退群 / 拉人 / @提及 / 各类系统消息)。

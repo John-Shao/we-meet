@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import type { ConversationSummary } from '@duo/duo-im-sdk'
+import type { ConversationSummary } from 'duo-im-sdk'
 
 import { resolveImUsers } from '../api/resolveImUsers'
 import { resolveGroupAvatars } from '../api/groupAvatar'
