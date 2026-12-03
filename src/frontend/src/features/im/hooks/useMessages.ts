@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Client, Message, MsgOutPayload } from '@jusi/light-im-sdk'
+import type { Client, Message, MsgOutPayload } from '@duo/duo-im-sdk'
 
 const keyOf = (cid: string) => ['im', 'messages', cid] as const
 

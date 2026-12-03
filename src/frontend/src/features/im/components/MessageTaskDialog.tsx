@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Message } from '@jusi/light-im-sdk'
+import type { Message } from '@duo/duo-im-sdk'
 import { RiCalendarLine, RiMessage2Line, RiUser3Line } from '@remixicon/react'
 
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/Modal'

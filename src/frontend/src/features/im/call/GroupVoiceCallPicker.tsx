@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import type { Client } from '@jusi/light-im-sdk'
+import type { Client } from '@duo/duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 import { Button, SelectableListRow } from '@/primitives'

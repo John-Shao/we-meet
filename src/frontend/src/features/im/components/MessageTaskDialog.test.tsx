@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Message } from '@jusi/light-im-sdk'
+import type { Message } from '@duo/duo-im-sdk'
 
 import type { ApiTask } from '@/features/tasks/api/ApiTask'
 

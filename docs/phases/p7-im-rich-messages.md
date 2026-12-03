@@ -17,7 +17,7 @@ we-meet 自研 IM 目前只能发纯文本。对标飞书/微信,「发图片」
 
 | 件 | 现状 |
 |---|---|
-| IM SDK | `@jusi/light-im-sdk` `Client.sendText(cid, body, {contentType})` **透传任意 `content_type` + 字符串 `body`**;Message `{mid,cid,sender_uid,seq,content_type,body,ts}`。已用 `'system'`,其余按文本渲染 |
+| IM SDK | `@duo/duo-im-sdk` `Client.sendText(cid, body, {contentType})` **透传任意 `content_type` + 字符串 `body`**;Message `{mid,cid,sender_uid,seq,content_type,body,ts}`。已用 `'system'`,其余按文本渲染 |
 | 发送 | `MessageInput.tsx`(纯文本输入)→ `ChatPane.tsx onSend` → `client.sendText(cid,text)`(无 contentType) |
 | 渲染 | `MessageItem.tsx`:`content_type==='system'` 居中胶囊,其余文本气泡(`renderBody` 处理 @mention) |
 | 历史/实时 | `hooks/useMessages.ts`:`loadHistory` 拉一页 + `onMessage` 实时追加(按 mid 去重、seq 排序);无乐观更新 |

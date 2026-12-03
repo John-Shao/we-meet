@@ -1,6 +1,6 @@
 import { proxy } from 'valtio'
 
-import { CallEvent, type CallPayload, type Client } from '@jusi/light-im-sdk'
+import { CallEvent, type CallPayload, type Client } from '@duo/duo-im-sdk'
 
 import { createDirectConversationByUserId } from '../api/createDirectConversation'
 

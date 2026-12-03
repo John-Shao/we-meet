@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Client, ConnectionState } from '@jusi/light-im-sdk'
+import type { Client, ConnectionState } from '@duo/duo-im-sdk'
 
 import { getImClient } from '../sdk/singleton'
 

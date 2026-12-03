@@ -265,7 +265,7 @@ sudo chmod 600 /etc/duo-im-secrets/PUSH_WEBHOOK_SECRET
   **必须 4 行齐**。若只见 `PUSH_CONTENT_VISIBLE`(它来自已提交的 `values.meet.yaml`),
   说明机密没进 → 回 **[S0-c]** 在 ECS 本地补 `values.secrets.yaml` 再重跑 S2-c。
   `IM_PUSH_WEBHOOK_SECRET` 的值应与 duo-im-server pod 里 `PUSH_WEBHOOK_SECRET` 逐字符相同。
-  前端(`meet-frontend`)随本次 helm 一并滚,已内置 `@jusi/light-im-sdk@0.1.0-alpha.8`。
+  前端(`meet-frontend`)随本次 helm 一并滚,已内置 `@duo/duo-im-sdk@0.1.0-alpha.8`。
 
 #### 阶段三 · Android APK
 

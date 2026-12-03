@@ -5,7 +5,7 @@ import { RiSearchLine, RiSparklingLine, RiTaskLine } from '@remixicon/react'
 import ReactMarkdown from 'react-markdown'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ConversationSummary } from '@jusi/light-im-sdk'
+import type { ConversationSummary } from '@duo/duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 import { Modal } from '@/components/Modal'

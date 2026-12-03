@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Client } from '@jusi/light-im-sdk'
+import type { Client } from '@duo/duo-im-sdk'
 
 import { resolveImUsers } from '../api/resolveImUsers'
 

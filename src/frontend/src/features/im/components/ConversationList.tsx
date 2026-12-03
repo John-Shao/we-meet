@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConversationSummary } from '@jusi/light-im-sdk'
+import type { ConversationSummary } from '@duo/duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 import { StateHint } from '@/components/StateHint'

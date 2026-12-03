@@ -5,7 +5,7 @@ import type {
   ConversationSummary,
   MsgOutPayload,
   ReadOutPayload,
-} from '@jusi/light-im-sdk'
+} from '@duo/duo-im-sdk'
 
 const KEY = ['im', 'conversations'] as const
 

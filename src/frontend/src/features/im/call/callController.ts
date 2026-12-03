@@ -5,7 +5,7 @@ import {
   type CallMedia,
   type CallPayload,
   type Client,
-} from '@jusi/light-im-sdk'
+} from '@duo/duo-im-sdk'
 
 import { fetchApi } from '@/api/fetchApi'
 import { navigateTo } from '@/navigation/navigateTo'

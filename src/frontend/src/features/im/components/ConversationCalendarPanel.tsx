@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { RiUserFollowLine } from '@remixicon/react'
-import type { Client, ConversationSummary } from '@jusi/light-im-sdk'
+import type { Client, ConversationSummary } from '@duo/duo-im-sdk'
 
 import { Button, SearchBox } from '@/primitives'
 import { css } from '@/styled-system/css'

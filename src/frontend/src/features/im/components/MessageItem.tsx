@@ -8,7 +8,7 @@ import {
   RiPhoneLine,
   RiVidiconLine,
 } from '@remixicon/react'
-import type { Message } from '@jusi/light-im-sdk'
+import type { Message } from '@duo/duo-im-sdk'
 
 import { css } from '@/styled-system/css'
 
