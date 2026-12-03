@@ -11,8 +11,8 @@
 | Kubernetes namespace | `meet` |
 | Egress release / Deployment | `recording-egress` / `meet-livekit-egress` |
 | 官方 Helm chart | `egress` 1.8.4 |
-| Egress 镜像 | `jusi-cn-guangzhou.cr.volces.com/we-meet/livekit-egress:v1.14.1` |
-| 后端镜像 | `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:23b302061-recording-98a45accc0` |
+| Egress 镜像 | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/livekit-egress:v1.14.1` |
+| 后端镜像 | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:23b302061-recording-98a45accc0` |
 | Egress 实例数 | 1；更新策略为 Recreate |
 | 请求资源 | 2 CPU / 4 GiB 内存 / 1 GiB 临时磁盘 |
 | 资源上限 | 3 CPU / 6 GiB 内存 / 8 GiB 临时磁盘 |

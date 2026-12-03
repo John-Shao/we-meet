@@ -2,9 +2,9 @@
   "date": "2026-10-09",
   "production_url": "https://meet.we-meet.online",
   "backend_commit": "3fd572f6b773c1b4b506f9c2d71f9c142ef06d4a",
-  "backend_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:3fd572f6b",
+  "backend_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:3fd572f6b",
   "backend_image_digests": [
-    "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:9c55a24b52ed57ecdf6d4dd735477110860a927c4828b7c80756cd2530e83c4f"
+    "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:9c55a24b52ed57ecdf6d4dd735477110860a927c4828b7c80756cd2530e83c4f"
   ],
   "android_implementation_commit": "7961947b",
   "helm_revision_before": 460,

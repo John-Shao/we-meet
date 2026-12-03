@@ -15,7 +15,7 @@ PID 前置变更已完成。以下是首次部署前的候选快照；用户随�
 | 权限 | task namespace 的 Pod create/get/list/delete；无 ClusterRole |
 | task 网络 | 默认拒绝，只放行 DNS 和 Gateway Broker；无 API token/hostPath/Docker socket |
 
-已再次检查本机可用源镜像：Gateway `we-meet-work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb`，Pi `we-meet-work-agent@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033`。拟发布到 `jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway` 和 `.../work-agent-pi`；发布后重新确认 registry digest，不把本机 digest 或离线渲染当作生产镜像已可拉取。
+已再次检查本机可用源镜像：Gateway `we-meet-work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb`，Pi `we-meet-work-agent@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033`。拟发布到 `duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway` 和 `.../work-agent-pi`；发布后重新确认 registry digest，不把本机 digest 或离线渲染当作生产镜像已可拉取。
 
 TLS SAN 为 `meet-work-review.meet-work-review.svc.cluster.local`。在 Gateway namespace 创建 `meet-work-review-tls`（tls.crt/tls.key/ca.crt）、随机 Gateway token Secret、`meet-work-review-provider`。Qwen 复用生产 `meet/meet-ai-credentials` 的 `DASHSCOPE_API_KEY`，只在内存复制这个字段，不复制整份业务 Secret、不导出 key、不改原 key。任务 namespace 仅放公共 CA 和必要的 registry 拉取 Secret；业务 namespace 仅准备 token/公共 CA 客户端 Secret，暂不更新业务 Deployment。
 

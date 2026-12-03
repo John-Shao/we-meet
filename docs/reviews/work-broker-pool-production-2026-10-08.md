@@ -6,8 +6,8 @@
 
 | 部署组件 | 不可变镜像 |
 | --- | --- |
-| Gateway | `jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295` |
-| Pi worker | `jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911` |
+| Gateway | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295` |
+| Pi worker | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911` |
 
 每个 Broker 独立持有 httpx 0.28.1 Client，默认总连接 16、空闲连接 8、空闲保留 60 秒；池等待最多 2 秒且不超过本次请求超时。凭证逐请求注入，拒绝 Cookie，不自动重试收费 POST 或跟随重定向；任务鉴权、预算预占及用量记账继续独立执行。JSON/SSE 保持有界读取，审批前释放上游响应，退出时停止新借用并在既有响应释放后关闭池。
 

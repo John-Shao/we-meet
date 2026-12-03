@@ -7,7 +7,7 @@
 源码提交 `e92f9eec4540a9b16dc107a421523beefc87f681`，Release guard [37644693656](https://github.com/John-Shao/we-meet/actions/runs/37644693656) 成功。候选从干净 git archive 构建，target 为 backend-production，amd64、root 与现有业务运行方式一致：
 
 ```text
-jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61
+duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61
 ```
 
 Registry digest 与构建元数据一致。实际生产镜像中的 Python 源码及 uv.lock/pyproject.toml 与源码 archive 一致，revision label 匹配。隔离 PostgreSQL 上验证默认关闭、名单账号与其他账号区分、远程排队/原设备领取，以及名单撤销后的停止回报；不挂载业务源码替换镜像内容。使用 Build 配置进行隔离 ORM/API 验证，未把缺少开发依赖的生产镜像视为 pytest 运行环境。本地 Work 回归 106 项通过、6 项 opt-in 跳过，发布验证 52 项通过。没有真实模型调用。

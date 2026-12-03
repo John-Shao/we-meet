@@ -15,7 +15,7 @@
 | meet 计算节点 | 阿里云 aliyun-sjy（4C8G，深圳） | **京东云新机（4C16G）** | 只有它搬家 |
 | 域名 | `we-meet.online`（meet/livekit/id） | **不变** | 只换 A 记录指向的公网 IP |
 | Keycloak | 阿里云 aliyun-zlm（2C2G，`id.we-meet.online`） | **不动** | 域名不变 → meet client redirect URI 无需改 |
-| 火山 CR 镜像仓库 | `jusi-cn-guangzhou.cr.volces.com/we-meet/*` | **不动** | 外部依赖，与计算节点解耦 |
+| 火山 CR 镜像仓库 | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/*` | **不动** | 外部依赖，与计算节点解耦 |
 | 阿里云 OSS 媒体桶 | `we-meet-video` 等（`oss-cn-shenzhen.aliyuncs.com`） | **不动** | 两机指同一个桶，媒体**不用迁** |
 | 火山方舟 LLM | `ARK_API_KEY` | **不动** | — |
 | PostgreSQL 数据 | aliyun-sjy in-cluster PVC | **迁**（`pg_dump` → 灌入新机） | 迁移窗口唯一要搬的数据 |

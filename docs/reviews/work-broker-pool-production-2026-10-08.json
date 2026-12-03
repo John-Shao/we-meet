@@ -13,13 +13,13 @@
   },
   "images": {
     "gateway": {
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway:broker-pool-e46fe710f",
-      "reference": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway:broker-pool-e46fe710f",
+      "reference": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295",
       "id": "sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295"
     },
     "pi": {
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi:broker-pool-e46fe710f",
-      "reference": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi:broker-pool-e46fe710f",
+      "reference": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911",
       "id": "sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911"
     }
   },
@@ -60,35 +60,35 @@
         "name": "meet-backend",
         "pod": "meet-backend-84c6d7d596-ntgjx",
         "image_ids": [
-          "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
+          "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
         ]
       },
       {
         "name": "meet-backend-ai",
         "pod": "meet-backend-ai-6cd5445697-lknwg",
         "image_ids": [
-          "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
+          "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
         ]
       },
       {
         "name": "meet-celery-backend",
         "pod": "meet-celery-backend-66768f7cf4-g95x4",
         "image_ids": [
-          "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
+          "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
         ]
       },
       {
         "name": "meet-celery-beat",
         "pod": "meet-celery-beat-5959b6d577-7pfdf",
         "image_ids": [
-          "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
+          "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
         ]
       },
       {
         "name": "meet-celery-work",
         "pod": "meet-celery-work-c98c97676-vjl8z",
         "image_ids": [
-          "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
+          "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61"
         ]
       }
     ],
@@ -128,15 +128,15 @@
       "model_broker.py": "4c0c66d882fee5f0bd63a0f971137ecb810fd2c3f880c78c7edc87cc32a8b850",
       "__init__.py": "9f58417d414e8a0aa2fbe45c63d41bd315f5fd82f524ce8513cad669f0fdf6e1"
     },
-    "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295",
-    "worker_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911",
+    "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295",
+    "worker_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:ba1d14128961b2d7e7eaa2c4d72adb4623f5ef8e0dfc9afa787152840eac3911",
     "historical_jobs_unchanged": true,
     "historic_jobs": 10,
     "task_pods_remaining": 0,
     "gateway_uid_unchanged": true,
     "gateway_ready": 1,
     "gateway_image_ids": [
-      "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295"
+      "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:3d97bb6cdda064fdf1c3c0a9ee622e36da57762827f52469dd76ac0c2ea97295"
     ],
     "live_validation": {
       "synthetic_reviews": [

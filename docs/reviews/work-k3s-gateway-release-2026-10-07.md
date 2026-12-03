@@ -19,8 +19,8 @@
 
 镜像已实际推送并核对 registry digest：
 
-- Gateway：`jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb`
-- Pi：`jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033`
+- Gateway：`duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb`
+- Pi：`duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033`
 
 生产复用原 `meet/meet-ai-credentials` 中的 `DASHSCOPE_API_KEY`，只在服务器内存复制这个字段到 Gateway 的 `meet-work-review-provider`。原 Secret 未修改，key 未写入 Git 或下载到开发机。注册表凭据仅复制目标 registry 的 auths 条目。任务 namespace 不含供应商或业务 Secret；任务无 API token，Gateway 无 Secret 读取和集群级权限。
 

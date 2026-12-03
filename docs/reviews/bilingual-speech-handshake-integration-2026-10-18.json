@@ -194,7 +194,7 @@
     "date": "2026-10-17",
     "revision": 495,
     "helm_status": "deployed",
-    "registry": "jusi-cn-guangzhou.cr.volces.com",
+    "registry": "duo-agent-cn-guangzhou.cr.volces.com",
     "history": [
       {
         "revision": 486,
@@ -239,7 +239,7 @@
     ],
     "all_workloads_ready": true,
     "pull_secret_hosts": [
-      "jusi-cn-guangzhou.cr.volces.com"
+      "duo-agent-cn-guangzhou.cr.volces.com"
     ],
     "pending_pods": 0,
     "backend_pull_policy": "Always",

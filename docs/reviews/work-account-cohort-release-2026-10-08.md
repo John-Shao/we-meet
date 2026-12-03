@@ -15,7 +15,7 @@
 全部 7 个消费者恢复：
 
 ```text
-jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d
+duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d
 ```
 
 四个新功能开关均为 False。候选镜像关闭阶段已验证 `closed`、空名单；回退的旧镜像没有新增账号准入模块，最终关闭由四个功能开关保证。真实演示账号 HTTPS 验证：能力均关闭，新派发返回 503，原设备重新领取终态任务返回 409，重复取消保持 failed，成果列表为空。运行中取消/撤销仍由离线契约验证覆盖，本轮没有为此创建第二条生产任务。

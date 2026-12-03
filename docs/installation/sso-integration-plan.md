@@ -82,7 +82,7 @@ curl -i -X POST https://meet.we-meet.online/keycloak-sms/send/ \
 2. **PC build + push 火山 CR**（纳入统一脚本，keycloak 为可选模块、tag 固定 `25.0-phone`、Dockerfile 在外部仓库）：
    ```bash
    bash deploy/aliyun/build-and-push.sh keycloak
-   # → jusi-cn-guangzhou.cr.volces.com/we-meet/keycloak:25.0-phone
+   # → duo-agent-cn-guangzhou.cr.volces.com/we-meet/keycloak:25.0-phone
    ```
 3. **`compose.yaml`**：`image` 指向该 CR tag，`command: [start, --optimized]`。ECS 只 `docker compose pull && up -d`（秒起、不 build、不 OOM）。
 

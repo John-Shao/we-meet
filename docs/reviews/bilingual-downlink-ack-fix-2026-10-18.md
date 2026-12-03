@@ -30,7 +30,7 @@ Windows 与无网络、无主机挂载的不可变 Linux 镜像各通过 **174 �
 
 ## 部署范围与复核
 
-Helm **496 → 497，deployed**，仅更新 `meet-agent-capture-translation`，镜像 `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:145de4647`，部署源码与已测镜像一致。主 APK 无需更换，仍使用 work.7。
+Helm **496 → 497，deployed**，仅更新 `meet-agent-capture-translation`，镜像 `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:145de4647`，部署源码与已测镜像一致。主 APK 无需更换，仍使用 work.7。
 
 首次预演将“上一版 Helm 清单”与保护脚本保留的“现网后端规格”直接比较而被拦截，未部署。随后逐项确认被保留规格与现网完全相同，再通过只变更网关镜像的检查；发布后所有 Deployment/CronJob 规格哈希与该计划一致。账号仍仅开放原有一个账号，其他账号取票 403；后端镜像、资源、断句与语言识别参数均未调整。
 

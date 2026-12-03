@@ -203,7 +203,7 @@
   "agents_image_regression": {
     "recorded_at": "2026-10-18T05:53:50.809935+00:00",
     "source_commit": "938b16649408b2c690752b9c318256b89746b3b8",
-    "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
+    "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
     "image_id": "sha256:62693f182559c699ee43fde27daf10af3fd8f9f31bb5a8474ac7214ce6672f90",
     "os": "linux",
     "architecture": "amd64",
@@ -289,7 +289,7 @@
         "--target",
         "backend-production",
         "-t",
-        "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
+        "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
         "-f",
         "Dockerfile",
         "."
@@ -298,7 +298,7 @@
       "completed_at": "2026-10-18T05:52:43.872457+00:00",
       "exit": 0,
       "log": "mainline-build-backend-20261018.log",
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
       "image_id": "sha256:5f3e92dbe0ba6ec41af72dd47bf8a5ab371a2d37bf8cdb86bd4992682b5d4e64",
       "platform": "linux/amd64",
       "registry_pushed": false
@@ -317,7 +317,7 @@
         "--build-arg",
         "APT_MIRROR=mirrors.aliyun.com",
         "-t",
-        "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
+        "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
         "-f",
         "src/agents/Dockerfile",
         "src/agents"
@@ -326,7 +326,7 @@
       "completed_at": "2026-10-18T05:52:57.885491+00:00",
       "exit": 0,
       "log": "mainline-build-agents-20261018.log",
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
       "image_id": "sha256:62693f182559c699ee43fde27daf10af3fd8f9f31bb5a8474ac7214ce6672f90",
       "platform": "linux/amd64",
       "registry_pushed": false
@@ -335,7 +335,7 @@
   "pushed_images": [
     {
       "module": "backend",
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:938b16649",
       "source_commit": "938b16649408b2c690752b9c318256b89746b3b8",
       "local_image_id": "sha256:5f3e92dbe0ba6ec41af72dd47bf8a5ab371a2d37bf8cdb86bd4992682b5d4e64",
       "pushed_digest": "sha256:5f3e92dbe0ba6ec41af72dd47bf8a5ab371a2d37bf8cdb86bd4992682b5d4e64",
@@ -345,7 +345,7 @@
     },
     {
       "module": "agents",
-      "tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
+      "tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:938b16649",
       "source_commit": "938b16649408b2c690752b9c318256b89746b3b8",
       "local_image_id": "sha256:62693f182559c699ee43fde27daf10af3fd8f9f31bb5a8474ac7214ce6672f90",
       "pushed_digest": "sha256:62693f182559c699ee43fde27daf10af3fd8f9f31bb5a8474ac7214ce6672f90",

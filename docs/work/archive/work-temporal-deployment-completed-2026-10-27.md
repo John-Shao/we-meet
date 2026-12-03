@@ -25,7 +25,7 @@
 | # | 步骤 | 状态 | 证据 |
 |---|---|---|---|
 | 2.1 | 拉取 Temporal 镜像 | ✓ 完成 | `docker pull temporalio/auto-setup:1.25.0` 成功 |
-| 2.2 | 推送到 Volcano CR | ✓ 完成 | `jusi-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0` |
+| 2.2 | 推送到 Volcano CR | ✓ 完成 | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0` |
 | 2.3 | 创建 ConfigMap | ✓ 完成 | `kubectl get configmap temporal-config -n work-staging` |
 | 2.4 | 创建 Service | ✓ 完成 | `kubectl get svc temporal-server -n work-staging` 显示 7233/7243/9090 端口 |
 | 2.5 | 部署 Temporal Server | ✓ 完成 | `kubectl get pods -n work-staging -l app=temporal-server` 显示 2 副本 Running |
@@ -37,7 +37,7 @@
 |---|---|---|---|
 | 3.1 | 创建 Python Worker 代码 | ✓ 完成 | `deploy/aliyun/temporal/worker/worker.py` |
 | 3.2 | 构建 Worker 镜像 | ✓ 完成 | `meet-temporal-worker:1.0.0` (289MB) |
-| 3.3 | 推送到 Volcano CR | ✓ 完成 | `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-temporal-worker:1.0.0` |
+| 3.3 | 推送到 Volcano CR | ✓ 完成 | `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-temporal-worker:1.0.0` |
 | 3.4 | 创建 Deployment | ✓ 完成 | `kubectl get deployment temporal-worker -n work-staging` 显示 2 副本 |
 | 3.5 | 验证 Worker 启动 | ✓ 完成 | 日志显示 "Worker started, listening on task queue: work-r0a-run" |
 
@@ -73,14 +73,14 @@
 │  │   └── Schemas: temporal, temporal_visibility             │
 │  │                                                          │
 │  ├── temporal-server (2 replicas)                           │
-│  │   └── Image: jusi-cn-guangzhou.cr.volces.com/...         │
+│  │   └── Image: duo-agent-cn-guangzhou.cr.volces.com/...         │
 │  │   └── gRPC: 7233 (cluster-internal)                      │
 │  │   └── HTTP: 7243 (cluster-internal)                      │
 │  │   └── Metrics: 9090 (Prometheus)                         │
 │  │   └── Schema version: 1.14                               │
 │  │                                                          │
 │  ├── temporal-worker (2 replicas)                           │
-│  │   └── Image: jusi-cn-guangzhou.cr.volces.com/...         │
+│  │   └── Image: duo-agent-cn-guangzhou.cr.volces.com/...         │
 │  │   └── Task queue: work-r0a-run                           │
 │  │   └── Language: Python 3.11                              │
 │  │   └── SDK: temporalio 1.9.0                              │
@@ -140,8 +140,8 @@ src/backend/meet/settings.py           # +28 lines (TEMPORAL_* settings)
 
 | 镜像 | Tag | Size | Registry |
 |---|---|---|---|
-| temporalio/auto-setup | 1.25.0 | 180MB | jusi-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0 |
-| meet-temporal-worker | 1.0.0 | 289MB | jusi-cn-guangzhou.cr.volces.com/we-meet/meet-temporal-worker:1.0.0 |
+| temporalio/auto-setup | 1.25.0 | 180MB | duo-agent-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0 |
+| meet-temporal-worker | 1.0.0 | 289MB | duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-temporal-worker:1.0.0 |
 
 ## 6. 网络与安全
 

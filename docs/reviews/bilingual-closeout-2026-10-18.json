@@ -48,8 +48,8 @@
       "allowed_account_count": 1,
       "active_translation_sessions": 0
     },
-    "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:145de4647",
-    "gateway_image_id": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents@sha256:fdd1bd60315a48c61c6460a2fe6641c3edc0d5b8a18a8636642bf4e7d8b46609",
+    "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:145de4647",
+    "gateway_image_id": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents@sha256:fdd1bd60315a48c61c6460a2fe6641c3edc0d5b8a18a8636642bf4e7d8b46609",
     "gateway_restarts": 0,
     "backend_restarts": 2,
     "pending_pods": []

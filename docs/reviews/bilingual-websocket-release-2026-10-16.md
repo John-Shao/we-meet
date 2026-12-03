@@ -102,7 +102,7 @@ Android 最终内部候选源码为 `b428f412c28bd5a0b8b45ba2ab7f1826e2276005`�
 
 [不含凭据的预检与镜像清单](bilingual-registry-migration-preflight-2026-10-17.json)记录 6 个不可变镜像引用、21 处 Deployment/CronJob 镜像使用。Docker 镜像存储的 `.Id` 在本次环境中是 OCI 索引标识，不误称为配置对象摘要；迁移校验使用源/目标清单的实际 SHA-256。
 
-用户随后告知原仓库已恢复，转为继续使用 `jusi-cn-guangzhou.cr.volces.com`。新地址配置提交 `fa09617d7` 已由 `b524f714f` 撤回；新仓库验证进程已停止，独立 containerd 及临时缓存已清理，未修改生产节点的镜像缓存。新实例镜像副本及各 Docker 凭据配置保留，没有切换生产拉取 Secret、Helm values 或运行镜像。此前归档及其校验和不改写。
+用户随后告知原仓库已恢复，转为继续使用 `duo-agent-cn-guangzhou.cr.volces.com`。新地址配置提交 `fa09617d7` 已由 `b524f714f` 撤回；新仓库验证进程已停止，独立 containerd 及临时缓存已清理，未修改生产节点的镜像缓存。新实例镜像副本及各 Docker 凭据配置保留，没有切换生产拉取 Secret、Helm values 或运行镜像。此前归档及其校验和不改写。
 
 原仓库恢复验证使用集群原有 `meet-dockerconfig`：后端与翻译网关的拉取令牌、清单均为 200，摘要与正在运行的版本一致。原有集群凭据与 Helm 475 中的凭据一致，无需轮换。发布前完整资源比较只允许七个后端 Deployment/CronJob 的 `IfNotPresent` 应急策略恢复为 `Always`，镜像、功能开关及 Ingress null 覆盖均不变。服务器隔离发布检出已更新至 `b524f714f`，包括 401/403 失败即停止的发布门禁；该源码的[四项 CI](https://github.com/John-Shao/we-meet/actions/runs/39016855223)全部通过。
 

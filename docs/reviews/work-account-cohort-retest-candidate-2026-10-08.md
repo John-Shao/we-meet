@@ -9,7 +9,7 @@ Android 候选为 `5116140dc92b71dc05d5866ae4170e82e85d5034`。专用 `.fixturec
 服务端沿用已验证的候选镜像，不包含本轮客户端预算修改：
 
 ```text
-jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61
+duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:e80b10e82eebea449076901453cf0669838fbd33aaae5afd176f6ab44b948e61
 ```
 
 候选源码为 `e92f9eec4540a9b16dc107a421523beefc87f681`，原候选镜像验证及 CI 证据继续适用。客户端修复提交 `9db9d2f71b395d5548301a54716c81a0edafa1a0` 的 [发布检查 37652070078](https://github.com/John-Shao/we-meet/actions/runs/37652070078) 已成功；新的操作助手、清单及 Android 修复在执行前也必须通过各自 CI。

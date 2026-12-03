@@ -14,8 +14,8 @@
     "runtime_version": "1.0.4",
     "model": "qwen3.8-flash",
     "supplier": "dashscope",
-    "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb",
-    "worker_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033",
+    "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb",
+    "worker_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033",
     "business_deployment_changed": false,
     "k3s_restarted": false
   },
@@ -159,7 +159,7 @@
       "review_output_format": "json_schema",
       "review_schema_sha256": "8857bdbf8d3f8dcb27d15dcaf0f5df141dc67ad2e14257785b67cd0146ae6741",
       "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033",
+      "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:5c460c1b1ef5e5d9ce0d70ba3c274bf05f08a5bbb730865c0b68d41662b9a033",
       "execution": "kubernetes",
       "kubernetes_runtime": {
         "namespace": "meet-work-review-tasks",
@@ -584,7 +584,7 @@
     },
     "gateway_ready_replicas": 1,
     "deployment_uid": "d042e27f-608f-46a7-82d6-672ca2bc30f7",
-    "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb",
+    "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:9d0ec059f8a5dd9e70935e5c0d40ba4b2605fce4e685c202ea21e216a7958adb",
     "tls_certificate": [
       "notBefore=Oct  7 13:08:51 2026 GMT",
       "notAfter=Oct  7 13:08:51 2027 GMT",

@@ -4309,7 +4309,7 @@
         "process_exit": 0
       }
     ],
-    "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+    "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
     "updated_at": "2026-10-18T00:29:18.373888+00:00",
     "completed": true
   },
@@ -4319,7 +4319,7 @@
     "date": "2026-10-17",
     "revision": 495,
     "helm_status": "deployed",
-    "registry": "jusi-cn-guangzhou.cr.volces.com",
+    "registry": "duo-agent-cn-guangzhou.cr.volces.com",
     "history": [
       {
         "revision": 486,
@@ -4364,7 +4364,7 @@
     ],
     "all_workloads_ready": true,
     "pull_secret_hosts": [
-      "jusi-cn-guangzhou.cr.volces.com"
+      "duo-agent-cn-guangzhou.cr.volces.com"
     ],
     "pending_pods": 0,
     "backend_pull_policy": "Always",

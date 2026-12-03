@@ -228,10 +228,10 @@
     "production_read_only_audit": {
       "revision": 495,
       "helm_status": "deployed",
-      "registry": "jusi-cn-guangzhou.cr.volces.com",
+      "registry": "duo-agent-cn-guangzhou.cr.volces.com",
       "all_workloads_ready": true,
       "pull_secret_hosts": [
-        "jusi-cn-guangzhou.cr.volces.com"
+        "duo-agent-cn-guangzhou.cr.volces.com"
       ],
       "pending_pods": 0,
       "backend_pull_policy": "Always",
@@ -259,7 +259,7 @@
   ],
   "raw_comparisons": {
     "language-cleanup-real-comparison-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "fixture_admission": true,
@@ -1326,7 +1326,7 @@
       "harness_sha256": "cbb7c001c70d4de14c1281f2820e2445900b5bb9a69396c54a414d6768299e35"
     },
     "language-cleanup-handshake-recheck-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "fixture_admission": true,

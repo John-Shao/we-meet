@@ -5,7 +5,7 @@
 候选源码提交为 `41dd33f0a923abd889612e9ac3baa30823a44ddc`，镜像 tag 为 `work-align-41dd33f0a`。已推送并从 registry 核实的发布引用：
 
 ```text
-jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d
+duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d
 ```
 
 镜像从干净 Git archive 构建，使用 backend-production target 和 DOCKER_USER=root，与现有镜像的默认用户一致。打包的 Python 文件及依赖清单哈希匹配源码，依赖锁与生产 API 镜像相同；核对不覆盖生成的邮件和静态资源，不宣称整个构建可逐字节复现。

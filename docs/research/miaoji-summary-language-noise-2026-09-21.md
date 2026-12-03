@@ -52,7 +52,7 @@
 
 实现与证据提交 `eb9f94dca` 已推送。由该提交的 Git archive 构建 backend-production，未包含其他窗口的未提交改动；镜像已推送：
 
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:eb9f94dca`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:eb9f94dca`
 - Registry digest：`sha256:52be242f22fc56da69bf9547f6964101183303ecbb3bf74d2dfc770361ff49b1`
 
 让在途长文纪要完成后，在生产主机执行：

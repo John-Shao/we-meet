@@ -47,7 +47,7 @@ R9 从“无共同基线/只有笼统 incomplete”推进到“有可执行 v1 �
 
 ## 固定镜像交付
 
-代码提交 `4913647f5d51559786e70e53f6c2d08c99b4c897` 已推送。production agents 镜像 `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:4913647f5` 已构建/推送，digest 为 `sha256:2bd728b275f99e78fff313aa090742aab05bb15c2da2b3c0d936791187db274a`。镜像使用仓库锁定依赖，在禁网 Linux 容器内重复通过 51 项运行链路回归；不与本地 62 项相加冒充独立测试数。质量语料未打入镜像。
+代码提交 `4913647f5d51559786e70e53f6c2d08c99b4c897` 已推送。production agents 镜像 `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:4913647f5` 已构建/推送，digest 为 `sha256:2bd728b275f99e78fff313aa090742aab05bb15c2da2b3c0d936791187db274a`。镜像使用仓库锁定依赖，在禁网 Linux 容器内重复通过 51 项运行链路回归；不与本地 62 项相加冒充独立测试数。质量语料未打入镜像。
 
 生产主机执行：
 

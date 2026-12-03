@@ -60,7 +60,7 @@ Helm 390（backend/frontend/agents `696a7768f`，包含 `ae4db984b`）已部署�
 
 实现与证据提交 `2b84e9838` 已推送。采用该提交的 Git archive 构建，未带入其他窗口的未提交修改。backend production 镜像已推送：
 
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:2b84e9838`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:2b84e9838`
 - Registry digest：`sha256:7468c07d9944b90aa3e959fa953776967b7c3a9f5d97faeaab290dde7aa987f8`
 
 生产主机执行：

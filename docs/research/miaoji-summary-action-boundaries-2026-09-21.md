@@ -43,7 +43,7 @@
 
 实现与证据 `7ee54f11e` 已提交推送。由固定提交 Git archive 构建 backend-production，未带入其他窗口未提交改动；仓库推送完成：
 
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:7ee54f11e`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:7ee54f11e`
 - Digest：`sha256:2217fd6bb9262b95c0088ff28dd40b1c018ace30f84447def669e8d764ce488d`
 
 在途长文纪要完成后执行：

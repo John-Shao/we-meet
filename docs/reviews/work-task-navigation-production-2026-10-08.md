@@ -5,8 +5,8 @@
 ## 发布版本与范围
 
 - 最终源码：`6de1358fa752360493878a99d18348db517df023`；[发布 CI 37754846680](https://github.com/John-Shao/we-meet/actions/runs/37754846680) 四项检查通过。
-- 镜像标签：`jusi-cn-guangzhou.cr.volces.com/we-meet/meet-frontend:6de1358fa`。
-- 实际运行镜像：`jusi-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:cd698bf771256e45ed697307dae2886aa5144ca2b0d11e1327763010ee804ad4`。
+- 镜像标签：`duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-frontend:6de1358fa`。
+- 实际运行镜像：`duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:cd698bf771256e45ed697307dae2886aa5144ca2b0d11e1327763010ee804ad4`。
 - 构建环境：本机 WSL Ubuntu-22.04，`linux/amd64`、`frontend-production` target、运行用户 `nginx`。构建上下文来自该提交的 `git archive`，包含前端、设计 tokens、Docker ignore 和入口脚本；本地未提交文档和私有验收文件未进入镜像。
 - 访问地址：[生产 Work 页面](https://meet.we-meet.online/work?view=new)。
 

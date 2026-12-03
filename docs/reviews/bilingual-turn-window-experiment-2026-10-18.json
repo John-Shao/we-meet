@@ -455,7 +455,7 @@
   },
   "provider_reports": {
     "joint-vad-plain-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "module_override_only_in_separate_probe_process": true,
@@ -2125,7 +2125,7 @@
       }
     },
     "joint-vad-pause-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "module_override_only_in_separate_probe_process": true,
@@ -2939,7 +2939,7 @@
       }
     },
     "joint-vad-provider-only-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "module_override_only_in_separate_probe_process": true,
@@ -4243,7 +4243,7 @@
       }
     },
     "joint-vad-alternating-20261018.json": {
-      "gateway_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
+      "gateway_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-agents:9ff292335",
       "production_deployment_changed": false,
       "production_feature_flag_changed": false,
       "module_override_only_in_separate_probe_process": true,
@@ -8507,7 +8507,7 @@
     "date": "2026-10-17",
     "revision": 495,
     "helm_status": "deployed",
-    "registry": "jusi-cn-guangzhou.cr.volces.com",
+    "registry": "duo-agent-cn-guangzhou.cr.volces.com",
     "history": [
       {
         "revision": 486,
@@ -8552,7 +8552,7 @@
     ],
     "all_workloads_ready": true,
     "pull_secret_hosts": [
-      "jusi-cn-guangzhou.cr.volces.com"
+      "duo-agent-cn-guangzhou.cr.volces.com"
     ],
     "pending_pods": 0,
     "backend_pull_policy": "Always",

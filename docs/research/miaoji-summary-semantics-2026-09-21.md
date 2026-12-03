@@ -51,7 +51,7 @@
 
 实现与证据提交 `e03b50ee6` 已推送；从固定提交 Git archive 构建，未包含其他窗口未提交改动。backend production 镜像已构建并推送：
 
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:e03b50ee6`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:e03b50ee6`
 - Registry digest：`sha256:e8f45ed59d6a1eb2483f255595124afe6de1da27e8f325650e903de2af6fb451`
 
 让在途长文纪要完成后，在生产主机执行：

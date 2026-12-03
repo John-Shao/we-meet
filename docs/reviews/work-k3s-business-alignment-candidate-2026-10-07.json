@@ -16,8 +16,8 @@
   },
   "release_candidate": {
     "source_commit": "41dd33f0a923abd889612e9ac3baa30823a44ddc",
-    "published_tag": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:work-align-41dd33f0a",
-    "immutable_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d",
+    "published_tag": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:work-align-41dd33f0a",
+    "immutable_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d",
     "amd64_manifest_digest": "sha256:236ba81810004df633051f3ac196b99249844b0b3569499d0c7fa8ed3b818f05",
     "registry_digest_verified": true,
     "effective_default_user": "root",
@@ -28,7 +28,7 @@
       "generated_mail_and_static_assets_excluded": true
     },
     "source_scope": {
-      "production_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
+      "production_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
       "candidate_baseline_commit": "41dd33f0a923abd889612e9ac3baa30823a44ddc",
       "changed": [
         "core/api/assistant_translation.py",
@@ -160,7 +160,7 @@
           {
             "index": 0,
             "name": "meet",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
             "resources": {
               "limits": {
                 "memory": "1Gi"
@@ -222,7 +222,7 @@
           {
             "index": 0,
             "name": "meet",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6",
             "resources": {
               "limits": {
                 "cpu": "1",
@@ -285,7 +285,7 @@
           {
             "index": 0,
             "name": "meet",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
             "resources": {
               "limits": {
                 "memory": "1Gi"
@@ -343,7 +343,7 @@
           {
             "index": 0,
             "name": "celery-beat",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
             "resources": {
               "limits": {
                 "memory": "512Mi"
@@ -405,7 +405,7 @@
           {
             "index": 0,
             "name": "work",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13",
             "resources": {
               "limits": {
                 "cpu": "1",
@@ -470,7 +470,7 @@
           {
             "index": 0,
             "name": "meet",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e",
             "resources": {
               "limits": {
                 "memory": "1Gi"
@@ -526,7 +526,7 @@
           {
             "index": 0,
             "name": "meet",
-            "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e",
+            "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e",
             "resources": {
               "limits": {
                 "memory": "1Gi"
@@ -597,12 +597,12 @@
           {
             "op": "test",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
           },
           {
             "op": "replace",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -637,7 +637,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
       },
       {
         "kind": "Deployment",
@@ -663,12 +663,12 @@
           {
             "op": "test",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
           },
           {
             "op": "replace",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -703,7 +703,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
       },
       {
         "kind": "Deployment",
@@ -729,12 +729,12 @@
           {
             "op": "test",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
           },
           {
             "op": "replace",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -769,7 +769,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
       },
       {
         "kind": "Deployment",
@@ -795,12 +795,12 @@
           {
             "op": "test",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
           },
           {
             "op": "replace",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -835,7 +835,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
       },
       {
         "kind": "Deployment",
@@ -861,12 +861,12 @@
           {
             "op": "test",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
           },
           {
             "op": "replace",
             "path": "/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -901,7 +901,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:56741fb434bb38893cafaa64842b2ca627e7e4e29e3e482d4fca7a05b92e2c13"
       },
       {
         "kind": "CronJob",
@@ -927,12 +927,12 @@
           {
             "op": "test",
             "path": "/spec/jobTemplate/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e"
           },
           {
             "op": "replace",
             "path": "/spec/jobTemplate/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -967,7 +967,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:61ac48cecc32c20ff7d6309f25e207eb4344b71efb684ab2820c0c33b003b4a0"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:61ac48cecc32c20ff7d6309f25e207eb4344b71efb684ab2820c0c33b003b4a0"
       },
       {
         "kind": "CronJob",
@@ -993,12 +993,12 @@
           {
             "op": "test",
             "path": "/spec/jobTemplate/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend:d7478257e"
           },
           {
             "op": "replace",
             "path": "/spec/jobTemplate/spec/template/spec/containers/0/image",
-            "value": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+            "value": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
           },
           {
             "op": "add",
@@ -1033,7 +1033,7 @@
             }
           }
         ],
-        "rollback_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:61ac48cecc32c20ff7d6309f25e207eb4344b71efb684ab2820c0c33b003b4a0"
+        "rollback_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:61ac48cecc32c20ff7d6309f25e207eb4344b71efb684ab2820c0c33b003b4a0"
       }
     ],
     "executed": true,
@@ -1101,9 +1101,9 @@
     ]
   },
   "baseline_business_images": [
-    "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
+    "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:05589638d0cee8c9fe6daa2424dbcf0408d3a183d7820c6c8367ce608d13d8d6"
   ],
   "business_images": [
-    "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
+    "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-backend@sha256:5ff2640ff755c22d02ccb4453541a976aba9330c1ecc19e177331eb8e231648d"
   ]
 }

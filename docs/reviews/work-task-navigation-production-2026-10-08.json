@@ -7,8 +7,8 @@
   "release_method": "fenced frontend Deployment image patch; no remote build",
   "deployment": {
     "source_commit": "6de1358fa752360493878a99d18348db517df023",
-    "image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:cd698bf771256e45ed697307dae2886aa5144ca2b0d11e1327763010ee804ad4",
-    "previous_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:58d90be25d282ebffaa6df4d9b00f5ad22ae84f4c7814dfb801baf78ed28883d",
+    "image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:cd698bf771256e45ed697307dae2886aa5144ca2b0d11e1327763010ee804ad4",
+    "previous_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:58d90be25d282ebffaa6df4d9b00f5ad22ae84f4c7814dfb801baf78ed28883d",
     "build_location": "local WSL Ubuntu-22.04",
     "uid_unchanged": true,
     "only_frontend_image_changed": true,
@@ -113,7 +113,7 @@
     "rollback_script": "/var/lib/we-meet-work-maintenance/cohort-6de1358fa-layout/rollback.py",
     "model_calls": 0
   },
-  "original_image": "jusi-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:266fa1b7d53869b35f348782496510b32fabfe13df0b0db9644927c892665021",
+  "original_image": "duo-agent-cn-guangzhou.cr.volces.com/we-meet/meet-frontend@sha256:266fa1b7d53869b35f348782496510b32fabfe13df0b0db9644927c892665021",
   "local_work_tests": 39,
   "work_database_migrations": 0,
   "helm_upgrade": false,

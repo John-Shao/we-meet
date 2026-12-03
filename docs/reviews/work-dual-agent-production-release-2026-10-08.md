@@ -28,8 +28,8 @@
 
 生产适配器已独立更新至 **0.3.5**，上游 Pi 保持 **1.0.4**、模型保持 `qwen3.8-flash`。Gateway 和 Pi worker 镜像分别固定为：
 
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:87501e5fb151e859873cd0e1513de896916a986200414d75d3268377dabfb87d`
-- `jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:1842512b12733f3d33be5f094472731d749954afc0f4c00fbe81c87bca1135fa`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:87501e5fb151e859873cd0e1513de896916a986200414d75d3268377dabfb87d`
+- `duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:1842512b12733f3d33be5f094472731d749954afc0f4c00fbe81c87bca1135fa`
 
 两者来自干净源 `1a316cdac5721c9ac2421322020e59e990861bbf`，其 [CI 37711324716](https://github.com/John-Shao/we-meet/actions/runs/37711324716) 四项通过。前一候选 `9da4aabd1` 的部署保护测试因旧 Helm `env: null` 失败；该镜像没有上线，修复兼容性并保留回归后才发布当前版本。升级前全部业务入口关闭，PVC 数据库备份 quick_check 为 ok，SHA-256 `82171d3239a89bca7d1b7256312dfcc2ca9d27a5e83506cdae32ef1f199c3471`；Gateway UID、TLS/CA、Secret、存储和网络边界保持，历次版本快照及备份继续保留。
 
