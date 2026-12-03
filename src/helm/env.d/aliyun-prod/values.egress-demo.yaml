@@ -3,7 +3,7 @@
 fullnameOverride: meet-livekit-egress
 replicaCount: 1
 image:
-  repository: jusi-cn-guangzhou.cr.volces.com/we-meet/livekit-egress
+  repository: duo-agent-cn-guangzhou.cr.volces.com/we-meet/livekit-egress
   tag: v1.14.1
   pullPolicy: IfNotPresent
 deploymentStrategy:

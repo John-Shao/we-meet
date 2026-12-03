@@ -321,7 +321,7 @@ Gateway 的供应商凭据在独立 namespace Secret；当前 Qwen 使用现有�
 2. 从同一候选构建 `kubernetes-gateway` 和 `pi` 两个 Docker target，推送到集群可访问的 registry。构建目录不得包含 `.env`、私有回执或供应商 key。以下 Bash 示例在仓库根目录、Linux/WSL 构建环境执行；填写发布标签，记录两个镜像的实际 `linux/amd64` digest 和源码来源。
 
    ```bash
-   AGENT_REGISTRY='jusi-cn-guangzhou.cr.volces.com/we-meet'
+   AGENT_REGISTRY='duo-agent-cn-guangzhou.cr.volces.com/we-meet'
    AGENT_TAG='<候选源码提交或发布标签>'
    docker buildx build --platform linux/amd64 --provenance=false \
      --target kubernetes-gateway -t "$AGENT_REGISTRY/work-agent-gateway:$AGENT_TAG" \
@@ -342,8 +342,8 @@ Gateway 的供应商凭据在独立 namespace Secret；当前 Qwen 使用现有�
 
    ```bash
    COHORT_RELEASE_ID='cohort-e92f9eec4-retest-032'
-   AGENT_GATEWAY_IMAGE='jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:<完整摘要>'
-   AGENT_WORKER_IMAGE='jusi-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:<完整摘要>'
+   AGENT_GATEWAY_IMAGE='duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-gateway@sha256:<完整摘要>'
+   AGENT_WORKER_IMAGE='duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-agent-pi@sha256:<完整摘要>'
    AGENT_ADAPTER_VERSION='<候选适配器的 x.y.z>'
    sudo python3 deploy/aliyun/configure-work-cohort-review.py disable --release-id "$COHORT_RELEASE_ID"
    sudo python3 deploy/aliyun/update-work-gateway.py \

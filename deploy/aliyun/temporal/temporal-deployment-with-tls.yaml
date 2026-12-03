@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: temporal
-          image: jusi-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0
+          image: duo-agent-cn-guangzhou.cr.volces.com/we-meet/temporal-auto-setup:1.25.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 7233

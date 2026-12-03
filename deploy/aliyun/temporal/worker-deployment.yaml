@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: worker
-          image: jusi-cn-guangzhou.cr.volces.com/we-meet/work-r0a-worker:1.0.1
+          image: duo-agent-cn-guangzhou.cr.volces.com/we-meet/work-r0a-worker:1.0.1
           imagePullPolicy: Always
           env:
             - name: TEMPORAL_ADDRESS
