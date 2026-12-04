@@ -19,7 +19,7 @@
 ## 基线与范围
 
 - 分支：`feature/meeting-remote-control`，起点 `origin/aliyun-dev` / `d9e81a9eadcf79aef275081273a6e2a0a5fc33e6`，创建时已拉取远端确认一致。
-- 独立工作目录：`D:/workspace/jusi-meet/.worktrees/we-meet-remote-control`。
+- 独立工作目录：`D:/workspace/we-meet/.worktrees/we-meet-remote-control`。
 - 原 `we-meet` 工作区的未提交业务改动保留；仅复制[设计方案](../plan/meeting-remote-control-design-2026-10-14.md)与[历史评审](meeting-remote-control-design-review-2026-10-14.md)。原 AI 平台变更不作为本功能隐含依赖。
 - 实施范围保留方案首期：PC Web/Windows 桌面控制 Windows 被控设备、本人原生同意、同会议授权、屏幕与输入绑定、键鼠/文本、暂停/撤销、故障释放和审计。P4 平台扩展仍为后续阶段，不宣称已实现。
 
@@ -280,7 +280,7 @@ WTS 字段语义依据 [WTSINFOEX_LEVEL1_W](https://learn.microsoft.com/en-us/wi
 
 ## 第十批：干净依赖构建与完整桌面包启动
 
-新增隔离验证检出 `D:/workspace/jusi-meet/.worktrees/we-meet-remote-control-verify`。桌面与前端 `node_modules` 均为新安装的普通目录，不是 junction；分别由本分支锁文件执行 `npm ci --no-audit --no-fund` 安装 288 和 1119 个包。Python 内置运行时也在该检出重新构建，使用固定嵌入式 Python 摘要和带哈希依赖锁，导入检查及 410 个文件的资源清单验证通过。此处证明干净检出能够独立安装和构建，不声称含编译时间戳的安装器具备字节级可复现性。
+新增隔离验证检出 `D:/workspace/we-meet/.worktrees/we-meet-remote-control-verify`。桌面与前端 `node_modules` 均为新安装的普通目录，不是 junction；分别由本分支锁文件执行 `npm ci --no-audit --no-fund` 安装 288 和 1119 个包。Python 内置运行时也在该检出重新构建，使用固定嵌入式 Python 摘要和带哈希依赖锁，导入检查及 410 个文件的资源清单验证通过。此处证明干净检出能够独立安装和构建，不声称含编译时间戳的安装器具备字节级可复现性。
 
 - 修复前端产物来源校验遗漏：控制页面直接引用 `desktop/src/remote-control`，现在将该源码树纳入输入摘要；共享协议变化后，旧前端包不能通过校验。新增反向用例后 9 项来源校验通过。
 - 完整包继续包含现有 Work 运行时；补齐 `httpx.exe` 的后续重签排除，避免已固定的运行时文件摘要在正式签名流程中被改写。
@@ -547,7 +547,7 @@ A 端结束后隐藏输入区域和文本/快捷键工具，关闭按钮使用�
 
 核对 `.github/workflows/release-guard.yml` 后确认，原 Windows 作业只安装桌面依赖，第二十二批新增 SDK 测试却需要前端依赖，原文件名会使普通 `npm test` 在该环境失败。现改名为 `remote-control-sdk.integration.cjs`，保留专用命令及远控组合入口。Windows 作业先运行独立桌面测试，再编译原生程序、运行不调用真实 SendInput 的清理/崩溃/组合键 harness，随后安装前端依赖运行 SDK 集成；原生摘要和报告上传并保留 14 天。Linux 后端作业补入六个远控测试文件，复用原有锁定依赖、PostgreSQL 与 Redis 服务。
 
-CI 配置提交为 `9317ab1d5b6d41dc94f9cd714fae8f3fdaebc56b`。新建独立工作树 `D:/workspace/jusi-meet/.worktrees/we-meet-remote-control-ci`，按 Windows 作业的安装顺序执行验证；两个 node_modules 均由 npm ci 独立产生，没有使用链接。
+CI 配置提交为 `9317ab1d5b6d41dc94f9cd714fae8f3fdaebc56b`。新建独立工作树 `D:/workspace/we-meet/.worktrees/we-meet-remote-control-ci`，按 Windows 作业的安装顺序执行验证；两个 node_modules 均由 npm ci 独立产生，没有使用链接。
 
 | 检查 | 实际结果与范围 |
 | --- | --- |

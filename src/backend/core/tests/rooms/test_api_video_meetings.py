@@ -27,7 +27,7 @@ def test_pending_includes_future_pages_but_excludes_started_closed_and_ai():
     )
     session = factories.MeetingSessionFactory(room=started)
     factories.RoomFactory(users=[(user, "owner")], ended_at=now)
-    factories.RoomFactory(users=[(user, "owner")], name="__JUSI_AI_SESSION__-test")
+    factories.RoomFactory(users=[(user, "owner")], name="__WE_AI_SESSION__-test")
     factories.RoomFactory()  # Another user's private appointment.
     client = APIClient()
     client.force_login(user)

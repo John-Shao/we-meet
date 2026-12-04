@@ -70,11 +70,11 @@ python manage.py purge_voiceprints --limit 100
 实际模型复现需已审核的外部权重和独立运行环境：
 
 ```powershell
-$env:VOICEPRINT_FLOW_PYTHON='D:/workspace/jusi-meet/.worktrees/we-meet-speaker-identity/src/voiceprint/.venv/Scripts/python.exe'
-$env:VOICEPRINT_TEST_MODEL_DIR='D:/workspace/jusi-meet/work/voiceprint-research-2026-10-10/encoder-pack-v1'
+$env:VOICEPRINT_FLOW_PYTHON='D:/workspace/we-meet/.worktrees/we-meet-speaker-identity/src/voiceprint/.venv/Scripts/python.exe'
+$env:VOICEPRINT_TEST_MODEL_DIR='D:/workspace/we-meet/work/voiceprint-research-2026-10-10/encoder-pack-v1'
 $env:VOICEPRINT_TEST_ENCODER_SHA256='f8b8aa2a5a7e7ddc9043b4979a07bbefca13bfd402a0464a19c1974ea1f6a71a'
-& 'D:/workspace/jusi-meet/we-meet/src/backend/.venv/Scripts/python.exe' `
-  'D:/workspace/jusi-meet/work/run-speaker-identity-validation.py' `
+& 'D:/workspace/we-meet/we-meet/src/backend/.venv/Scripts/python.exe' `
+  'D:/workspace/we-meet/work/run-speaker-identity-validation.py' `
   core/tests/test_voiceprint_qwen_flow.py -q
 ```
 

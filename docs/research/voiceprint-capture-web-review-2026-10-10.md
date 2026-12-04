@@ -30,7 +30,7 @@
 PowerShell 复现浏览器验证（在 `src/frontend` 下执行）：
 
 ```powershell
-$env:VOICEPRINT_REVIEW_ARTIFACT_DIR='D:/workspace/jusi-meet/work/voiceprint-capture-web-review-2026-10-10'
+$env:VOICEPRINT_REVIEW_ARTIFACT_DIR='D:/workspace/we-meet/work/voiceprint-capture-web-review-2026-10-10'
 node scripts/review-capture-diarization-web.mjs
 ```
 

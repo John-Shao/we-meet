@@ -1362,7 +1362,7 @@ OpenHands 的推荐对象是 Software Agent SDK / Agent Server，其官方定位
 
 用户最新决定覆盖第 19 节的候选顺序：先做 dsh PoC，再用 Pi 对照；业务与执行器通过自有版本化协议保持独立更新。PoC 对照、本机工作空间及业务协调的前序证据见 `docs/reviews/work-*-2026-10-07.*`。
 
-本阶段先完善 Windows 自包含运行环境、一键安装、逐次命令/文件修改脚本审批、签名运行环境升级与回退，再新增设备/工作空间登记、Android 远程任务派发、桌面人工领取和手机状态/成果查看。Android 仓库为 `D:\workspace\jusi-meet\we-meet-android`；用户确认暂不开发 iOS。桌面与 Android、后端接口已实现并验证，版本与验收边界见 [交付评审](../../reviews/work-delivery-and-android-2026-10-07.md)。
+本阶段先完善 Windows 自包含运行环境、一键安装、逐次命令/文件修改脚本审批、签名运行环境升级与回退，再新增设备/工作空间登记、Android 远程任务派发、桌面人工领取和手机状态/成果查看。Android 仓库为 `D:\workspace\we-meet\we-meet-android`；用户确认暂不开发 iOS。桌面与 Android、后端接口已实现并验证，版本与验收边界见 [交付评审](../../reviews/work-delivery-and-android-2026-10-07.md)。
 
 当前 Windows 候选未签名，Android 为 debug 测试包。正式 Windows 签名证书和运行时更新信任根尚未提供，正式发布与签名升级入口均拒绝未配置状态。生产未部署，开关默认关闭（2026-10-07 当日状态，已被 2026-10-08 生产记录覆盖）；干净 Windows 安装、完整正式发布签名和真实账号 Android→桌面全链路 UI 验收仍需发布准备阶段完成。
 

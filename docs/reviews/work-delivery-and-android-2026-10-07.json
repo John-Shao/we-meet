@@ -44,7 +44,7 @@
       "intendedUse": "Internal acceptance; unsigned installers are not formal releases"
     },
     "android": {
-      "file": "D:\\workspace\\jusi-meet\\we-meet-android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+      "file": "D:\\workspace\\we-meet\\we-meet-android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
       "application_id": "com.we.meet",
       "version": "0.3.0-work.1",
       "version_code": 3,

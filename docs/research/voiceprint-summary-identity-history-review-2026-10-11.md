@@ -25,7 +25,7 @@ Web 与 Android 在每个受影响的 AI 纪要／章节版本中展示“身份
 | Android 原生 UI | 隔离 API 29 模拟器 `emulator-5556` 的 2 项测试通过（最终 3.637 秒），覆盖身份提示、无身份变化的历史版本、旧内容与固定原文引用点击；中文、320dp、1.5 倍字号、暗色图已拉取并检查，提示完整换行，保留原文入口 |
 | 静态检查 | 后端修改文件 Ruff、新增测试格式及两库 `git diff --check` 通过；五组 Android XML 与 Web 文案逐字一致、Unicode 正确 |
 
-最终截图：`D:/workspace/jusi-meet/work/summary-identity-history-chinese-large-dark-2026-10-11.png`。Android 构建日志及兼容性 XML 在工作目录／测试输出内保留。最初新增文案经 PowerShell 管道写入时 Unicode 损坏，资源链接失败；已改正为 UTF-8 原文、逐字校验并重新构建。后端新增导出用例最初误将服务的两个返回值解包为三个，修正测试后最终 67 项全部通过。重复运行不累加为独立测试数量。
+最终截图：`D:/workspace/we-meet/work/summary-identity-history-chinese-large-dark-2026-10-11.png`。Android 构建日志及兼容性 XML 在工作目录／测试输出内保留。最初新增文案经 PowerShell 管道写入时 Unicode 损坏，资源链接失败；已改正为 UTF-8 原文、逐字校验并重新构建。后端新增导出用例最初误将服务的两个返回值解包为三个，修正测试后最终 67 项全部通过。重复运行不累加为独立测试数量。
 
 ## 边界与后续工作
 

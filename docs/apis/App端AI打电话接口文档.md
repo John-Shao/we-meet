@@ -94,14 +94,14 @@ App 端默认的 `AuthInterceptor` 会给每个请求注入 OIDC Bearer。**`sta
 
 ```json
 {
-  "name": "__JUSI_AI_SESSION__-1717603200000",
+  "name": "__WE_AI_SESSION__-1717603200000",
   "access_level": "public"
 }
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `name` | string | 是 | 房间显示名。App 端用前缀 `__JUSI_AI_SESSION__-` + 创建时戳，便于服务端审计区分纯 AI 会话 |
+| `name` | string | 是 | 房间显示名。App 端用前缀 `__WE_AI_SESSION__-` + 创建时戳，便于服务端审计区分纯 AI 会话 |
 | `access_level` | string | 否 | `public` / `trusted` / `restricted`。AI 通话走 `public`，房间隐式只有用户 + AI worker |
 | `configuration` | object | 否 | 房间能力配置（参考 `RoomConfiguration` 模型）。AI 打电话当前不传 |
 | `pin_code` | string | 否 | 加入口令；AI 会话无需 |
@@ -111,7 +111,7 @@ App 端默认的 `AuthInterceptor` 会给每个请求注入 OIDC Bearer。**`sta
 ```json
 {
   "id": "1a2b3c4d-...-uuid",
-  "name": "__JUSI_AI_SESSION__-...",
+  "name": "__WE_AI_SESSION__-...",
   "slug": "12345678",
   "configuration": {},
   "access_level": "public",
@@ -328,7 +328,7 @@ App 端默认的 `AuthInterceptor` 会给每个请求注入 OIDC Bearer。**`sta
 
 | 约定 | 取值 | 出处 |
 |------|------|------|
-| AI 会话房间名前缀 | `__JUSI_AI_SESSION__-<millis>` | `AiCallViewModel.runConnectFlow` |
+| AI 会话房间名前缀 | `__WE_AI_SESSION__-<millis>` | `AiCallViewModel.runConnectFlow` |
 | AI agent 识别 | `identity.startsWith("ai-agent")` | `AiCallViewModel.awaitAgentJoin` / `updateAudioLevel` |
 | agent 加入超时 | 10s | `AiCallViewModel.awaitAgentJoin` |
 | 摄像头发布超时 | 10s | `AiCallViewModel.publishCameraAndAwait` |

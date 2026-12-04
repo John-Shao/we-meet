@@ -33,7 +33,7 @@ Web 端已有消息 / 通讯录 / 日历 / 视频会议 4 大模块（另有审�
 
 ### M0 — duo-im-server Android SDK 升级（对齐 web alpha.7）
 
-`sdk/android/sdk-im/src/main/kotlin/com/jusi/lightim/`：
+`sdk/android/sdk-im/src/main/kotlin/com/we/lightim/`：
 
 - `Types.kt`：`ConversationSummary` 增加带默认值字段：`name`、`members`、`owner_uid`、`pinned`、`muted`、`mute_at_all`、`last_message`、`last_message_ts`、`last_sender_uid`、`last_content_type`；新增 `FrameType.CONV`、`ConvOutPayload(event,cid,conv_type,name,members)`、`ReadMarker(uid,seq)`、`ConvMember(uid,role,joined_at,nickname)`。
 - `rest/ImService.kt` 新增：`GET /v1/conversations/{cid}/members`、`GET /v1/conversations/{cid}/reads`、`DELETE /v1/conversations/{cid}`（带 body 需 `@HTTP(method="DELETE", hasBody=true)`）、`PATCH .../owner`、`PATCH .../settings`（partial 语义用只装非空字段的 Map）、`POST .../clear`。

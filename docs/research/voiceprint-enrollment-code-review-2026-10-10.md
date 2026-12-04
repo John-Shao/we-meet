@@ -33,8 +33,8 @@
 
 ```powershell
 # 后端：使用已有本地隔离验证环境
-& 'D:/workspace/jusi-meet/we-meet/src/backend/.venv/Scripts/python.exe' `
-  'D:/workspace/jusi-meet/work/run-speaker-identity-validation.py' `
+& 'D:/workspace/we-meet/we-meet/src/backend/.venv/Scripts/python.exe' `
+  'D:/workspace/we-meet/work/run-speaker-identity-validation.py' `
   core/tests/services/test_voiceprint_enrollment.py -q
 ```
 

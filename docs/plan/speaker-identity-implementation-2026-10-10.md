@@ -46,7 +46,7 @@ Linux 编码器镜像与私有部署资源已接通，见[Linux 走查](../resea
 
 用户已要求从 `aliyun-dev` 建 feature 分支完成开发，本次开发授权取代方案中的“尚未允许开始实施”状态。需求仍以[声纹方案 v1.5](speaker-identity-voiceprint-plan-2026-10-09.md)为准；模型按 Qwen 优先、未满足要求后再考虑 CAM++ 的顺序执行。开发授权不代表已通过真人效果或生产发布验收。
 
-分支：`feature/speaker-identity-voiceprint`；基线：`origin/aliyun-dev`，`cd18782df`。独立 worktree：`D:/workspace/jusi-meet/.worktrees/we-meet-speaker-identity`。
+分支：`feature/speaker-identity-voiceprint`；基线：`origin/aliyun-dev`，`cd18782df`。独立 worktree：`D:/workspace/we-meet/.worktrees/we-meet-speaker-identity`。
 
 ## 完整开发范围与验收证据
 

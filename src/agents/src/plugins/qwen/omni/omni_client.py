@@ -4,7 +4,7 @@ Wraps ``dashscope.audio.qwen_omni.OmniRealtimeConversation`` and bridges
 its background-thread callbacks into an asyncio event loop via
 ``call_soon_threadsafe``.
 
-Adapted from jusi_meet_suite — kept intentionally close to the reference
+Adapted from we-meet_suite — kept intentionally close to the reference
 implementation so future bug fixes can be back-ported either way.
 """
 

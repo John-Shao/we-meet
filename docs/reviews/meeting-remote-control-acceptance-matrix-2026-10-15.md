@@ -17,7 +17,7 @@
 | E7 | 第二十三批；独立 `we-meet-remote-control-ci` 工作树的 `src/desktop/test-results/ci-*.log` | 无前端依赖时桌面 109 通过、1 个 Work 包测试跳过；随后原生无输入 harness 和独立安装前端后的 SDK 7 项通过。Windows 步骤在本机重现，托管 GitHub Actions 尚未运行 |
 | E8 | `src/desktop/test-results/remote-ipc-OV7ZJq/report.json`、`scripts/remote-control-ipc-smoke.cjs` | 实际 Electron 主进程、生产 preload 正向调用和真实 IPC；独立 profile，合成登录/cloud，loopback 页面。7 组检查、2 次合成 cloud、0 次 native；默认子 frame 无 preload，未直接触发其 IPC handler |
 
-测试结果文件在忽略目录，本机路径均相对于开发工作树；E6 位于 `D:/workspace/jusi-meet/.worktrees/we-meet-remote-control-verify`。可持续复查的测试源码、命令和结论在 Git 中。源码或测试文件存在本身不算通过证据。
+测试结果文件在忽略目录，本机路径均相对于开发工作树；E6 位于 `D:/workspace/we-meet/.worktrees/we-meet-remote-control-verify`。可持续复查的测试源码、命令和结论在 Git 中。源码或测试文件存在本身不算通过证据。
 
 ## 2. 功能、授权与交付契约
 

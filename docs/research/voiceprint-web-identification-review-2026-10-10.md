@@ -47,7 +47,7 @@ Web 仅在已完成导入、当前可编辑且可播放媒体，并开启匹配�
 
 `src/frontend/scripts/review-speaker-identification-web.mjs` 使用实际 RecordWorkspace、实际播放器及 Chromium，以本地合成 WAV 和模拟 HTTP 契约检查一次提交、两次确认、中间 409 恢复、只读用户不读取识别目录，以及片段播放自动停止。脚本禁止真人媒体采集和外部 HTTP／WebSocket。后端并未参与这次浏览器模拟，不能把它当作真实模型匹配验收。
 
-桌面 1280px、手机 390px、手机 24px 字号分别检查浅色和暗色，无横向溢出；12 张可见视口截图和 result.json 位于 `D:/workspace/jusi-meet/work/speaker-identification-web-review-2026-10-10/`，不入库。滚动面板的整元素截图会含被祖先裁切的空白，因此改为分别截取入口和建议的可见视口。
+桌面 1280px、手机 390px、手机 24px 字号分别检查浅色和暗色，无横向溢出；12 张可见视口截图和 result.json 位于 `D:/workspace/we-meet/work/speaker-identification-web-review-2026-10-10/`，不入库。滚动面板的整元素截图会含被祖先裁切的空白，因此改为分别截取入口和建议的可见视口。
 
 收尾同步走查补齐多面板未确认命令保护，新增两个不同用例；私有客户端 13 项和识别面板 14 项复验通过，TypeScript、修改文件 ESLint／Prettier 通过。这两项加入本阶段的 147 个不同用例后，共覆盖 149 项，不累计重跑次数。
 

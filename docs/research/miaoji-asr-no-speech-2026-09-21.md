@@ -39,7 +39,7 @@ Helm 389 的历史静音任务 `9bdbbbe5-6c7d-4985-b514-5e0ada5f0ef0` 只保存�
 
 we-meet 实现 `a89178bab`、紧凑布局补充 `ae4db984b` 已推送；Android `6f372546` 已推送。149 项本地相关测试通过；生产 agents 镜像内另复跑 54 项运行链路测试通过（与本地重复，不累加为独立用例）。构建使用固定提交的 Git archive，隔离其他窗口的未提交改动。
 
-Android debug APK：`we-meet-android-6f372546-no-speech.apk`，本机保存在 `D:/workspace/jusi-meet/.tmp/`；SHA-256 `f5083ee4b6b92d140b765c4355fa4cabb68e5d1fbd82038ff2444df82a891881`。正式分发和安装后的画面验收仍待完成。
+Android debug APK：`we-meet-android-6f372546-no-speech.apk`，本机保存在 `D:/workspace/we-meet/.tmp/`；SHA-256 `f5083ee4b6b92d140b765c4355fa4cabb68e5d1fbd82038ff2444df82a891881`。正式分发和安装后的画面验收仍待完成。
 
 以下 production 镜像已构建并推送到 `duo-agent-cn-guangzhou.cr.volces.com/we-meet/`，统一 tag **ae4db984b**：
 

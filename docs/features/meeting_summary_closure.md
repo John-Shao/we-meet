@@ -142,7 +142,7 @@ edited_at = models.DateTimeField(null=True, blank=True)
   - 编辑语义:regen 不覆盖编辑版、`ai_updated_after_edit`、空串恢复、权限拒绝。
   - 推送路由:有群走群、无群 2 人走 DM(开关关/开)、多人不推、`dm_pushed_at` 幂等、sub→uid resolve 失败降级不炸。
 - 验收动线(端到端):开会 → 说话产生转写 → 结束 → 会议群收到卡片 → Web 详情页三板块齐 → 编辑摘要 → regen 后编辑版保留且有提示。
-- 本机后端:先 build app-dev 再 `bin/pytest`;注意 jusi_meet_suite19 抢 15432/9000,只起 pg+redis + `--no-deps`。
+- 本机后端:先 build app-dev 再 `bin/pytest`;注意 we_meet 抢 15432/9000,只起 pg+redis + `--no-deps`。
 
 ## 7. 分期
 

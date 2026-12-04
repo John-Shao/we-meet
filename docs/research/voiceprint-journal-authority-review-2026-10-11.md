@@ -62,7 +62,7 @@ python manage.py export_voiceprint_journal_recovery \
 | 清理                 | 本轮 2 个容器、internal 网络、named volume 和临时凭证均移除    |
 | 音频／模型           | 真人音频 0、模型请求 0                                         |
 
-主机诊断位于 Git 外 `D:/workspace/jusi-meet/work/backend-voiceprint-journal-final-2026-10-11.log` 和 `D:/workspace/jusi-meet/work/voiceprint-journal-runtime-final-2026-10-11/result.json`，仅包含聚合结果。没有生产部署或镜像仓库上传。
+主机诊断位于 Git 外 `D:/workspace/we-meet/work/backend-voiceprint-journal-final-2026-10-11.log` 和 `D:/workspace/we-meet/work/voiceprint-journal-runtime-final-2026-10-11/result.json`，仅包含聚合结果。没有生产部署或镜像仓库上传。
 
 ## 后续必须完成
 

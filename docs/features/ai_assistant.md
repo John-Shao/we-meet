@@ -6,7 +6,7 @@
 
 we-meet 此前没有 AI 助手能力。本功能让会议参与者可以一键召唤一个"会听、会看、会说"的 AI 加入 LiveKit 房间——AI 通过 Doubao（豆包）或 Qwen（千问）多模态实时大模型，与用户进行音视频交互。
 
-参考实现位于 `D:\workspace\Meeting\jusi_meet_suite1.9`。该项目采用**手写 WebSocket 客户端 + 裸 livekit-rtc**的方式构建 worker（约 2970 行 Python）。但 we-meet 的 `src/agents/` 子项目**已经在使用 livekit-agents 1.4.5 + AgentSession 范式**（见 `multi_user_transcriber.py`），完全照搬手写方式属于反向迁移。
+参考实现位于 `D:\workspace\Meeting\we-meet_suite1.9`。该项目采用**手写 WebSocket 客户端 + 裸 livekit-rtc**的方式构建 worker（约 2970 行 Python）。但 we-meet 的 `src/agents/` 子项目**已经在使用 livekit-agents 1.4.5 + AgentSession 范式**（见 `multi_user_transcriber.py`），完全照搬手写方式属于反向迁移。
 
 本方案采用**更轻量、可演进的集成方式**：MVP 阶段直接复用 dashscope SDK（其已经包装好 ws 协议与回调），统一在 `src/agents/ai_assistant.py` 入口下；Sprint 2 阶段加入 Doubao 二进制协议适配；后期视 livekit-agents 上游进度逐步迁移到 `RealtimeModel` 抽象。整体新增代码量约 960 LoC，相比完全照搬减少约 73%，并与现有 agent 范式同构。
 
@@ -51,15 +51,15 @@ we-meet 此前没有 AI 助手能力。本功能让会议参与者可以一键�
 - 仿照 `multi_user_transcriber.py` 写法：`entrypoint(ctx)` + `WorkerOptions(agent_name=...)`
 - 从 `ctx.job.metadata` 解析 `provider / voice / prompt / requester_identity`
 - 路由到对应的 bridge（Qwen / Doubao S2S）
-- agent identity 命名为 `ai-agent-{room.id[:20]}`，与 jusi_meet 的 stop 逻辑对齐
+- agent identity 命名为 `ai-agent-{room.id[:20]}`，与 we-meet 的 stop 逻辑对齐
 
 **新增** `src/agents/plugins/qwen/omni_client.py`（~180 LoC）
-- 直接复用 jusi_meet 实现，包装 `dashscope.audio.qwen_omni.OmniRealtimeConversation`
+- 直接复用 we-meet 实现，包装 `dashscope.audio.qwen_omni.OmniRealtimeConversation`
 - 暴露 `send_audio` / `send_video` / `audio_output_queue` / `close` 接口
 - 默认模型 `qwen3-omni-flash-realtime`，默认音色 `Cherry`
 
 **新增** `src/agents/plugins/doubao_s2s/`（Sprint 2，~600 LoC）
-- `protocol.py`：二进制帧编解码（直接迁移 jusi_meet）
+- `protocol.py`：二进制帧编解码（直接迁移 we-meet）
 - `s2s_client.py`：ws 客户端，暴露与 Qwen 同形的接口（`send_audio` / `audio_output_queue`）
 - 配置：`DOUBAO_S2S_APP_ID`、`DOUBAO_S2S_ACCESS_KEY`、voice（jupiter 系列）、model（默认 `1.2.1.1`）
 
@@ -69,8 +69,8 @@ we-meet 此前没有 AI 助手能力。本功能让会议参与者可以一键�
 ### Step 2 — Backend Service
 
 **新增** `src/backend/core/services/ai_agent.py`（~100 LoC）
-- 直接基于 jusi_meet `ai_agent.py`（96 行）迁移
-- 简化：单一 `AI_AGENT_NAME`，provider 通过 metadata 传递（jusi_meet 是 1 provider 1 worker）
+- 直接基于 we-meet `ai_agent.py`（96 行）迁移
+- 简化：单一 `AI_AGENT_NAME`，provider 通过 metadata 传递（we-meet 是 1 provider 1 worker）
 - 复用现有 `core.utils.create_livekit_client()`
 
 **新增** `src/backend/core/services/ai_agent_providers.py`（~120 LoC）
@@ -81,7 +81,7 @@ we-meet 此前没有 AI 助手能力。本功能让会议参与者可以一键�
 **新增** `src/backend/core/models.py` 中追加 `AIVoice`、`AIPrompt` 模型（+ migration）
 - `AIVoice`：provider、value、label、sort_order、is_active
 - `AIPrompt`：label、content、category、sort_order、is_active
-- 简化版，不照搬 jusi_meet 全部字段
+- 简化版，不照搬 we-meet 全部字段
 
 **修改** `src/backend/core/api/viewsets.py` RoomViewSet 新增 3 个 `@action`（~80 LoC）
 - `POST /rooms/{id}/start-ai-agent/`：通过 LiveKit token 鉴权 → 调用 service
@@ -144,9 +144,9 @@ we-meet 此前没有 AI 助手能力。本功能让会议参与者可以一键�
 - `src/backend/core/authentication/livekit.py` — token 解析逻辑
 
 ### 跨项目迁移
-- `jusi_meet ai_agent.py` — 96 行，迁入 we-meet `core/services/ai_agent.py`
-- `jusi_meet plugins/qwen/omni_client.py` — DashScope SDK 包装
-- `jusi_meet plugins/doubao_s2s/protocol.py` — 二进制协议（Sprint 2）
+- `we-meet ai_agent.py` — 96 行，迁入 we-meet `core/services/ai_agent.py`
+- `we-meet plugins/qwen/omni_client.py` — DashScope SDK 包装
+- `we-meet plugins/doubao_s2s/protocol.py` — 二进制协议（Sprint 2）
 
 ### 新增文件（合计 ~960 LoC）
 - `src/agents/ai_assistant.py`

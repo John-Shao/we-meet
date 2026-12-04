@@ -21,8 +21,8 @@
 | ASR | 工厂默认 deepgram，可选 kyutai/doubao；本地 development 配置为 kyutai | 默认代码值不等于实际部署；新增适配层后按会话固定正式原文提供者 |
 | 转写写入 | ingest_id 重试保持稳定，最多三次；失败后返回，不具备持久待补传队列 | 独立录音阶段需 ACK、持久补传与缺口状态；不能宣称当前无丢失 |
 | 数据/队列/存储 | Compose 定义 PostgreSQL、Redis、Celery、MinIO、LiveKit；本地可见 PostgreSQL 与测试 Redis | 配置存在不等于完整服务可用；本轮没有完整会议服务运行证明 |
-| 现有测试容器 | `meet-pytest` 的 /app 挂载 `jusi-team/jusi-meet-suite/src/backend` | 不在此容器运行并声称本仓库后端测试通过；后续需独立挂载/测试容器 |
-| 百炼配置 | 用户指定后已定位 `D:/workspace/jusi-team/jusi-meet-suite/deploy/k8s_deploy/meet-secrets.values.yaml` 的 runtimeSecrets.data；包含 API Key 与 Workspace；翻译部署 manifest 指定 cn-beijing | 凭证仅在测试进程内读取，不复制进本仓库；真实调用结果在下表更新 |
+| 现有测试容器 | `meet-pytest` 的 /app 挂载 `we-team/we-meet-suite/src/backend` | 不在此容器运行并声称本仓库后端测试通过；后续需独立挂载/测试容器 |
+| 百炼配置 | 用户指定后已定位 `D:/workspace/we-team/we-meet-suite/deploy/k8s_deploy/meet-secrets.values.yaml` 的 runtimeSecrets.data；包含 API Key 与 Workspace；翻译部署 manifest 指定 cn-beijing | 凭证仅在测试进程内读取，不复制进本仓库；真实调用结果在下表更新 |
 | 运行依赖 | 本机 Python 3.13，pytest/websockets 可用；openai/dashscope 未安装 | 可用标准库执行总结 HTTP smoke；ASR SDK 依赖在隔离环境准备，不改全局生产环境 |
 | 通知 | 已有纪要优先推送来源会话，否则推送本场已识别用户；文档授予实际参会用户读取 | 新默认策略必须显式迁移，不能直接替换为仅主持人并丢失既有分发 |
 
@@ -39,7 +39,7 @@
 | 检查 | 实际执行 | 结果与边界 |
 | --- | --- | --- |
 | 转写幂等/重试基线 | we-meet/src/agents 下 `python -m pytest tests/test_transcript_writer.py -q -p no:cacheprovider` | 2 passed；mock HTTP，无真实采集/后端写入 |
-| 翻译协议基线 | jusi-meet-suite/src/agents 下 `python -m pytest tests/test_qwen_live_translate.py -q -p no:cacheprovider` | 5 passed；mock WebSocket，覆盖握手/错误清理/参数与音频拒绝/空闲重连/语音段断线；无真实模型 |
+| 翻译协议基线 | we-meet-suite/src/agents 下 `python -m pytest tests/test_qwen_live_translate.py -q -p no:cacheprovider` | 5 passed；mock WebSocket，覆盖握手/错误清理/参数与音频拒绝/空闲重连/语音段断线；无真实模型 |
 | Android 设备发现 | `adb devices`、系统 SDK 与包查询 | emulator-5554，API 36，已安装 com.we.meet；没有执行录音、锁屏或来电验收 |
 | 合成样本/配置预检 | `python bin/meeting-ai-phase0.py` | 合成段 ID/正文检查通过；默认不调用模型；未上传用户会议 |
 
@@ -64,7 +64,7 @@ ASR usage 两次出现 duration=11，连续翻译也有多次 usage 事件。本
 真实总结 smoke 命令：先在进程环境注入 `MEETING_SUMMARY_BASE_URL` 与 `MEETING_SUMMARY_API_KEY`，运行 `python bin/meeting-ai-phase0.py --live-summary`；也可使用下述已验证的配置读取方式。默认只读固定合成样本，单次有输出预算和超时；控制台不打印密钥、完整端点或模型正文。返回 PASS 仅表示 API/最小结构与引用有效，语义需人工复核，不代表 A02 整体通过。
 
 ```powershell
-python bin/meeting-ai-phase0.py --secrets-file D:\workspace\jusi-team\jusi-meet-suite\deploy\k8s_deploy\meet-secrets.values.yaml --region cn-beijing --live-summary
+python bin/meeting-ai-phase0.py --secrets-file D:\workspace\we-team\we-meet-suite\deploy\k8s_deploy\meet-secrets.values.yaml --region cn-beijing --live-summary
 ```
 
 可选参数：`--long-summary` 构造超过旧截断阈值的合成转写；`--live-asr --audio <已授权短WAV>` 验证实时转写；`--live-translation --target en/zh --translation-mode manual/server_vad` 验证语音模式；`--text-only` 验证纯文本输出。音频限制 30 秒，单次 WebSocket 流程限制 60 秒，不自动重试。`--output` 保存测试正文与结果时，使用明确的测试目录；不要将真实会议原文提交仓库。
@@ -91,7 +91,7 @@ python bin/meeting-ai-phase0.py --secrets-file D:\workspace\jusi-team\jusi-meet-
 
 ## 4. A04：Android 与 Web 能力清单
 
-Android 工程已找到：`D:/workspace/jusi-meet/we-meet-android`。Kotlin/Compose，app/core-design/core-directory/feature-assistant/feature-docs/feature-im；通过 composite build 引用同级 `duo-im-server/sdk/android`。app 配置 minSdk 29、compile/targetSdk 34；README 部分基线可能滞后，以实际配置为准。
+Android 工程已找到：`D:/workspace/we-meet/we-meet-android`。Kotlin/Compose，app/core-design/core-directory/feature-assistant/feature-docs/feature-im；通过 composite build 引用同级 `duo-im-server/sdk/android`。app 配置 minSdk 29、compile/targetSdk 34；README 部分基线可能滞后，以实际配置为准。
 
 | 能力 | 证据 | 判定 |
 | --- | --- | --- |

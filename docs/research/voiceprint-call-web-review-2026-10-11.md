@@ -41,7 +41,7 @@
 浏览器复现（先安装既有依赖并执行 `npx panda codegen`）：
 
 ```powershell
-$env:VOICEPRINT_REVIEW_ARTIFACT_DIR = 'D:/workspace/jusi-meet/work/voiceprint-call-web-review-2026-10-11'
+$env:VOICEPRINT_REVIEW_ARTIFACT_DIR = 'D:/workspace/we-meet/work/voiceprint-call-web-review-2026-10-11'
 node scripts/review-voiceprint-call-web.mjs
 ```
 

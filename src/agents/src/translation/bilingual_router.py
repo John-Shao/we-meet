@@ -1,4 +1,4 @@
-"""Audio-first routing adapted from jusi-meet-suite's utterance router."""
+"""Audio-first routing adapted from we-meet-suite's utterance router."""
 
 import logging
 import time

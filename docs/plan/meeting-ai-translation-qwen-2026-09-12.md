@@ -22,7 +22,7 @@
 
 ## 2. 已有项目代码检查结果
 
-复用来源：`D:/workspace/jusi-team/jusi-meet-suite/src/agents/`。只做了静态阅读，未启动服务、读取实际密钥或调用模型，未修改来源项目。
+复用来源：`D:/workspace/we-team/we-meet-suite/src/agents/`。只做了静态阅读，未启动服务、读取实际密钥或调用模型，未修改来源项目。
 
 | 文件 | 已观察到的实现 | 对 we-meet 的意义 |
 | --- | --- | --- |

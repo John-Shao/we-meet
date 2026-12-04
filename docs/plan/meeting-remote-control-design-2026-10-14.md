@@ -654,7 +654,7 @@ P1 技术准入须确认 §6.2 的保证范围、本机 consent 匹配与不可�
 
 §16.1–16.2 及 §13 中“待批准”是设计评审历史；用户现已明确要求完成方案实现，无需重复取得阶段实施许可。仍按技术门槛验证结果，不把实施授权当作测试通过或发布批准。
 
-独立分支：`feature/meeting-remote-control`；起点为拉取后的 `origin/aliyun-dev`，commit `d9e81a9ea`；工作目录为 `D:/workspace/jusi-meet/.worktrees/we-meet-remote-control`。只复制本方案与对应评审报告，未带入原 enterprise-ai-platform 工作区的业务修改。此基线 desktop 为 0.4.0-delivery.6，存在 0222_merge_photo_qa_voiceprint 迁移；后续迁移需基于该分支分配。
+独立分支：`feature/meeting-remote-control`；起点为拉取后的 `origin/aliyun-dev`，commit `d9e81a9ea`；工作目录为 `D:/workspace/we-meet/.worktrees/we-meet-remote-control`。只复制本方案与对应评审报告，未带入原 enterprise-ai-platform 工作区的业务修改。此基线 desktop 为 0.4.0-delivery.6，存在 0222_merge_photo_qa_voiceprint 迁移；后续迁移需基于该分支分配。
 
 已实现原生执行器与 guardian、服务端授权状态机/API、桌面许可校验和主进程协调器、Win32 受信确认/控制条、显示器/采集轨道绑定及 A/B 会议界面，并完成实施记录所列隔离测试。完整双机闭环、最新原生实际输入及系统竞态、签名安装、性能稳定性与部署验收仍未完成。逐项要求和证据范围见[验收矩阵](../reviews/meeting-remote-control-acceptance-matrix-2026-10-15.md)，详细执行记录见[实施记录](../reviews/meeting-remote-control-implementation-2026-10-15.md)；源码已接入不代表技术验收已通过。
 

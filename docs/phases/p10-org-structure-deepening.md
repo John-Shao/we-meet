@@ -771,7 +771,7 @@ GET  /admin/stats/activity/?days=30 · /admin/stats/ai-usage/ · GET/PUT /admin/
 
 **`crowdin/config.yml` 暂留**（上游也仍保留这份），但启用前必须先决策：它把 **`fr` 当作 Crowdin 的 source**，而 `zh` 根本不在这份配置里。本 fork 的 fr 现已手工维护为完整语言包，一旦打开上传，这批法文会被当作源串推出、覆盖上游源串；执行下载则会把上游法文派生的 de/en/nl 覆盖本次补齐成果。启用前需先定「谁是源语言」——换成 zh，或把 fr 从 source 摘出、只保留下载目标。
 
-复现脚本、逐条译文产出与语义扫描报告留档在仓库外 `D:\workspace\jusi-meet\.i18n-scratch\`。
+复现脚本、逐条译文产出与语义扫描报告留档在仓库外 `D:\workspace\we-meet\.i18n-scratch\`。
 
 ---
 

@@ -7,7 +7,6 @@
 ## 1. 背景与目标
 
 - **we-meet 现状**：v1.16.0，纯 web 客户端，后端（`suitenumerique/meet` 的 rebase）原本无任何移动端能力。
-- **参考实现**：同团队早期 fork `jusi_meet_suite1.9`（v1.9.0）已建成完整移动端后端，其 `docs/mobile-integration-*.md` 是现有 Android App 依赖的 API 契约。
 - **目标**：把 duo-im-server 已验证的移动端后端按"只扩展不修改"方式移植进 we-meet，使现有 Android App 经少量适配即可对接；App 首版聚焦**会议核心 + 个人资料**。
 - **本期不纳入**：device-api（IoT 推流）、discover/UGC、AI 智能体 —— 列为后续阶段。
 
@@ -107,4 +106,4 @@ OTP 用户首次携 token 调 API 时，`OIDCAuthentication`（`OIDC_CREATE_USER
 
 **扩展**：`core/urls.py`、`core/utils.py`、`core/api/viewsets.py`、`core/api/serializers.py`、`core/models.py`、`core/services/participants_management.py`、`meet/settings.py`、`pyproject.toml`
 
-**参考源**：`jusi_meet_suite1.9/src/backend/` + `docs/mobile-integration-*.md`
+**参考源**：`we-meet_suite1.9/src/backend/` + `docs/mobile-integration-*.md`

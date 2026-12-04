@@ -42,7 +42,7 @@ Elevation 表达的是层级，不是装饰。边框、焦点环、选中内描�
 ## 4. 平台接入
 
 - Web：Panda 从两份 DTCG 文件生成 radii 与 light/dark semantic shadows；组件使用 `borderRadius: 'control'`、`boxShadow: 'overlay'` 等名称。
-- Android：`JusiShapes` 注入 `MaterialTheme.shapes`；高程使用 `Dimens.Elevation*`。业务层不得把 `Dimens.Space*` 当作 shape 或 elevation。
+- Android：`weShapes` 注入 `MaterialTheme.shapes`；高程使用 `Dimens.Elevation*`。业务层不得把 `Dimens.Space*` 当作 shape 或 elevation。
 - Figma：Radius Variables 与 Effect Styles 使用相同名称。语义变量指向基础 scale，避免组件保存孤立数值。
 
 ## 5. 自动校验

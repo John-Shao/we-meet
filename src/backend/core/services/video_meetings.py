@@ -24,7 +24,7 @@ def overview(user):
     """
     rooms = (
         models.Room.objects.filter(users=user)
-        .exclude(name__startswith="__JUSI_AI_SESSION__-")
+        .exclude(name__startswith="__WE_AI_SESSION__-")
         .distinct()
     )
     for room in rooms.filter(ended_at__isnull=True, scheduled_at__isnull=False):

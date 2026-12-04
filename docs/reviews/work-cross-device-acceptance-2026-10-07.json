@@ -49,7 +49,7 @@
     },
     "signed_runtime_test": {
       "passed": true,
-      "installed": "D:\\workspace\\jusi-meet\\we-meet\\.work-acceptance\\work-cross-device-20261007\\installed",
+      "installed": "D:\\workspace\\we-meet\\we-meet\\.work-acceptance\\work-cross-device-20261007\\installed",
       "checks": [
         "installed-payload-inventory",
         "native-ready-and-grant-without-system-Python-or-Node-in-PATH",
